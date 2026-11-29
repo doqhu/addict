@@ -8,3 +8,6 @@
 __pycache__/
 /.idea/
 /.flatpak-builder/
+/macos/Bridge/Generated/
+/macos/Bridge/.build-xcframework.*/
+/macos/Addict.xcodeproj/**/xcuserdata/

@@ -1,0 +1,22 @@
+[package]
+name = "addict-ffi"
+version.workspace = true
+description = "Addict's macOS controller bridge"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+addict-controller = { path = "../addict-controller" }
+addict-core = { path = "../addict-core" }
+addict-deepl = { path = "../addict-deepl" }
+addict-engine = { path = "../addict-engine" }
+thiserror = "2"
+uniffi = { version = "=0.32.2", default-features = false }
+
+[dev-dependencies]
+addict-dictionary = { path = "../addict-dictionary" }
+tempfile = "3"

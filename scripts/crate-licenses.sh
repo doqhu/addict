@@ -10,8 +10,10 @@ cd "$(dirname "$0")/.."
 
 # Offline after the fetch: the license texts come from the crate files alone,
 # so the list depends on Cargo.lock and nothing else.
+# Scope the notice to the Flatpak binary and its dependency graph.
 cargo fetch --locked --quiet
 cargo about generate --frozen \
+    --manifest-path crates/addict-app/Cargo.toml \
     --config packaging/licenses/about.toml \
     --output-file packaging/licenses/crate-licenses.txt \
     packaging/licenses/crates.hbs
