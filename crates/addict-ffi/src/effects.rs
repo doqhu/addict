@@ -1,5 +1,7 @@
 use std::{os::unix::ffi::OsStrExt, sync::Arc};
 
+use addict_core::failure::{Ended, recognize::OcrFailure};
+
 use crate::{ForeignImage, Language, Timing, capture, controller};
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CaptureEvidence {
@@ -152,9 +154,14 @@ pub enum PanelEffect {
         on: bool,
     },
 }
-impl From<controller::Effect> for PanelEffect {
-    fn from(value: controller::Effect) -> Self {
-        match value {
+/// Every effect reaches Swift except a Recognize whose image this shell did
+/// not create. That request ends instead: the error is the NoImage result to
+/// dispatch for it, so the request still gets exactly one terminal result.
+impl TryFrom<controller::Effect> for PanelEffect {
+    type Error = controller::Event;
+
+    fn try_from(value: controller::Effect) -> Result<Self, controller::Event> {
+        Ok(match value {
             controller::Effect::HidePanel => Self::HidePanel,
             controller::Effect::Quit => Self::Quit,
             controller::Effect::ReadLoginItem => Self::ReadLoginItem,
@@ -176,12 +183,21 @@ impl From<controller::Effect> for PanelEffect {
                 image,
                 language,
                 read_sequence,
-            } => Self::Recognize {
-                id: id.into(),
-                image: capture::foreign_image(&image),
-                language: language.into(),
-                read_sequence,
-            },
+            } => {
+                let Some(image) = capture::foreign_image(&image) else {
+                    return Err(controller::Event::TextRecognized {
+                        id,
+                        result: Err(Ended::Shell(OcrFailure::NoImage)),
+                        timing: Default::default(),
+                    });
+                };
+                Self::Recognize {
+                    id: id.into(),
+                    image,
+                    language: language.into(),
+                    read_sequence,
+                }
+            }
             controller::Effect::Cancel(id) => Self::Cancel { id: id.into() },
             controller::Effect::ReadSelection { id, read_sequence } => Self::ReadSelection {
                 id: id.into(),
@@ -215,7 +231,7 @@ impl From<controller::Effect> for PanelEffect {
                 key: key.secret().to_owned(),
             },
             controller::Effect::SetLoginItem { id, on } => Self::SetLoginItem { id: id.into(), on },
-        }
+        })
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

@@ -1,7 +1,7 @@
 //! The macOS slice of the controller contract. The Swift shell sends facts and
 //! events, and receives a complete render batch from the controller thread.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use addict_controller as controller;
 use addict_core::dirs::Dirs;
@@ -150,17 +150,35 @@ impl LookupController {
             login_item: login_item.map(Into::into),
             bindings: bindings.map(Into::into),
         };
+        // An image enters the controller only through `dispatch`, which Swift
+        // can call once `start` has returned, so the dispatcher is set before
+        // any Recognize effect can be refused.
+        let dispatcher = Arc::new(OnceLock::<controller::Dispatcher>::new());
+        let refusals = Arc::clone(&dispatcher);
         let owner = controller::start(
             dirs,
             platform,
             facts,
-            move |state: controller::ViewState, effects: Vec<_>| {
-                renderer.render(state.into(), effects.into_iter().map(Into::into).collect());
+            move |state: controller::ViewState, effects: Vec<controller::Effect>| {
+                let effects = effects
+                    .into_iter()
+                    .filter_map(|effect| {
+                        PanelEffect::try_from(effect)
+                            .map_err(|ending| {
+                                if let Some(dispatcher) = refusals.get() {
+                                    dispatcher.dispatch(ending);
+                                }
+                            })
+                            .ok()
+                    })
+                    .collect();
+                renderer.render(state.into(), effects);
             },
         )
         .map_err(|error| StartupError::Controller {
             message: error.to_string(),
         })?;
+        let _ = dispatcher.set(owner.dispatcher());
         Ok(Arc::new(Self(owner)))
     }
 

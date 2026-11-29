@@ -28,6 +28,11 @@ enum Profile {
                      data: root.appending(path: "data").path,
                      cache: root.appending(path: "cache").path)
     }
+
+    /// Whether the app opens at login, as startup and every later read report it.
+    static func loginItemShown() -> LoginItemShown {
+        LoginItemShown(on: SMAppService.mainApp.status == .enabled, legacy: false)
+    }
 }
 
 @MainActor
@@ -45,7 +50,7 @@ func startLookup(in profile: ProfilePaths, renderer: LookupRenderer) throws -> L
             screenRecording: CGPreflightScreenCaptureAccess() ? .granted : .notDetermined,
             key: .failed(failure: .missing), recording: false,
             release: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            loginItem: LoginItemShown(on: SMAppService.mainApp.status == .enabled, legacy: false),
+            loginItem: Profile.loginItemShown(),
             bindings: nil
         ),
         renderer: renderer

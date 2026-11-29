@@ -61,11 +61,11 @@ impl From<CaptureResult>
     }
 }
 
-pub(crate) fn foreign_image(image: &controller::ImageRef) -> Arc<dyn ForeignImage> {
-    image
-        .downcast_ref::<Arc<dyn ForeignImage>>()
-        .expect("image from this shell")
-        .clone()
+/// The Swift image inside `image`, or None for an image this shell did not
+/// create. Callers end the request with NoImage rather than panic on the
+/// controller thread.
+pub(crate) fn foreign_image(image: &controller::ImageRef) -> Option<Arc<dyn ForeignImage>> {
+    image.downcast_ref::<Arc<dyn ForeignImage>>().cloned()
 }
 
 impl From<Result<controller::ImageRef, Ended<addict_core::failure::capture::CaptureFailure>>>
@@ -75,8 +75,11 @@ impl From<Result<controller::ImageRef, Ended<addict_core::failure::capture::Capt
         value: Result<controller::ImageRef, Ended<addict_core::failure::capture::CaptureFailure>>,
     ) -> Self {
         match value {
-            Ok(image) => Self::Success {
-                image: foreign_image(&image),
+            Ok(image) => match foreign_image(&image) {
+                Some(image) => Self::Success { image },
+                None => Self::Failed {
+                    failure: CaptureFailure::NoImage,
+                },
             },
             Err(Ended::Shell(failure)) => Self::Failed {
                 failure: failure.into(),

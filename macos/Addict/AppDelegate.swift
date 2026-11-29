@@ -98,9 +98,10 @@ struct EffectHandlers {
             if case .success = result { dispatch(.keyChanged(key: .loaded(key: key))) }
             dispatch(.keyStored(id: id, result: result))
         case let .setLoginItem(id, _):
-            dispatch(.loginItemSet(id: id, result: .failed(failure: .unavailable), runnerMissing: true))
+            dispatch(.loginItemSet(id: id, result: .failed(failure: .unavailable), runnerMissing: false))
         case .readLoginItem:
-            dispatch(.loginItemRead(shown: nil, runnerMissing: true))
+            // The same fact startup reports, so Settings keeps the real state.
+            dispatch(.loginItemRead(shown: Profile.loginItemShown(), runnerMissing: false))
         case .bindShortcuts:
             dispatch(.shortcutChanged(state: .failed(detail: "Shortcuts are unavailable.")))
         case .configureShortcuts:

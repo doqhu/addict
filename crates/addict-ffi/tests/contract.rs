@@ -148,7 +148,7 @@ fn recognition_gets_the_original_image_and_preserves_effect_payloads() {
         image,
         language,
         read_sequence,
-    } = effect.into()
+    } = effect.try_into().unwrap()
     else {
         panic!("expected recognition effect");
     };
@@ -163,13 +163,39 @@ fn recognition_gets_the_original_image_and_preserves_effect_payloads() {
     let record = evidence::token_consumption("fixture-27", true);
     let expected = record.details().to_string();
     let bridge::PanelEffect::RecordOnline { record } =
-        controller::Effect::RecordOnline(record).into()
+        controller::Effect::RecordOnline(record).try_into().unwrap()
     else {
         panic!("expected evidence record");
     };
     assert_eq!(record.event, "frontend-event");
     assert_eq!(record.invocation_id.as_deref(), Some("fixture-27"));
     assert_eq!(record.details_json, expected);
+}
+
+#[test]
+fn an_image_from_elsewhere_ends_its_request_instead_of_reaching_swift() {
+    let elsewhere = controller::ImageRef::new(7_u8);
+    let effect = controller::Effect::Recognize {
+        id: (u64::MAX - 9).into(),
+        image: elsewhere.clone(),
+        language: addict_core::translation::Source::Ca,
+        read_sequence: 3,
+    };
+    let Err(controller::Event::TextRecognized { id, result, timing }) =
+        bridge::PanelEffect::try_from(effect)
+    else {
+        panic!("expected the recognition to end");
+    };
+    assert_eq!(u64::from(id), u64::MAX - 9);
+    assert_eq!(result, Err(Ended::Shell(recognize::OcrFailure::NoImage)));
+    assert_eq!(timing, Default::default());
+
+    let bridge::CaptureResult::Failed {
+        failure: bridge::CaptureFailure::NoImage,
+    } = bridge::CaptureResult::from(Ok(elsewhere))
+    else {
+        panic!("expected a NoImage capture result");
+    };
 }
 
 #[test]

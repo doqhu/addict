@@ -494,12 +494,18 @@ with tarfile.open(sys.argv[1], 'r:xz') as t:
         print(relative + '=' + t.extractfile('addict-0.2.0/' + relative).read().decode().replace('\n', '|'))
     print('config=' + t.extractfile('addict-0.2.0/.cargo/config.toml').read().decode().replace('\n', '|'))
 PY2
-listing() { grep -q -- "$1" "$tmp/source-listing"; }
+listing() { grep -q -- "$1" "${2:-$tmp/source-listing}"; }
+# Plain grep reads | literally, so each bridge name is its own check.
+no_bridge() { ! listing addict-ffi "$1" && ! listing uniffi "$1" && ! listing addict-0.2.0/macos "$1"; }
 expect_source "source tarball: one top directory addict-0.2.0" 'listing "^tops=addict-0.2.0$"'
 expect_source "source tarball: owner 0 and the commit time on every member" 'listing "^owners=0:0$" && listing "^mtimes=$commit_time$"'
 expect_source "source tarball: tracked Linux source content and executable modes" 'listing "^member=addict-0.2.0/Cargo.lock 644$" && listing "^crates/addict-app/src/lib.rs=pub fn app() {}" && listing "^member=addict-0.2.0/scripts/tool.sh 755$"'
 expect_source "source tarball: no untracked file" '! listing "untracked.txt"'
-expect_source "source tarball: no bridge workspace members, sources or lock entries" '! listing "addict-ffi|uniffi|addict-0.2.0/macos"'
+expect_source "source tarball: no bridge workspace members, sources or lock entries" 'no_bridge "$tmp/source-listing"'
+for leak in 'member=addict-0.2.0/crates/addict-ffi/Cargo.toml 644' 'Cargo.lock=name = "uniffi"' 'member=addict-0.2.0/macos/Addict.swift 644'; do
+    printf '%s\n' "$leak" > "$tmp/bridge-listing"
+    expect_source "source tarball: the bridge check refuses $leak" '! no_bridge "$tmp/bridge-listing"'
+done
 expect_source "source tarball: the crate in vendor/" 'listing "^member=addict-0.2.0/vendor/fake-1.0.0/Cargo.toml " && listing "^member=addict-0.2.0/vendor/fake-1.0.0/.cargo-checksum.json "'
 expect_source "source tarball: .cargo/config.toml replaces crates-io with the relative directory vendor" 'listing "^config=.*\[source.crates-io\]|replace-with = \"vendored-sources\"|.*\[source.vendored-sources\]|directory = \"vendor\"|$" && ! listing "^config=.*$tmp"'
 expect_source "source tarball: the offline check ran in the unpacked tarball, not the checkout" 'grep -q "^cwd=.*/addict-0.2.0$" "$CARGO_STUB/metadata" && ! grep -q "^cwd=$tmp/repo" "$CARGO_STUB/metadata"'

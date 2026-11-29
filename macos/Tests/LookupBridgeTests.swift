@@ -252,7 +252,7 @@ final class LookupBridgeTests: XCTestCase {
               case let .keyChanged(.loaded(key)) = events[2],
               case let .keyStored(keyId, keyResult) = events[3],
               case let .loginItemSet(loginId, login, runnerMissing) = events[4],
-              case .loginItemRead(shown: nil, runnerMissing: true) = events[5],
+              case let .loginItemRead(shown, readRunnerMissing) = events[5],
               case .shortcutChanged(state: .failed) = events[6],
               case .shortcutChanged(state: .configureAnswered) = events[7] else {
             return XCTFail("Expected one matching response per effect, with key change before store completion")
@@ -266,7 +266,9 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(keyResult, .success)
         XCTAssertEqual(loginId, request + 3)
         XCTAssertEqual(login, .failed(failure: .unavailable))
-        XCTAssertTrue(runnerMissing)
+        XCTAssertFalse(runnerMissing)
+        XCTAssertEqual(shown, Profile.loginItemShown())
+        XCTAssertFalse(readRunnerMissing)
 
         events.removeAll()
         EffectHandlers { events.append($0) }.perform(.storeKey(id: request, key: fixtureKey), panel: panel)
