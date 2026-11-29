@@ -4,7 +4,7 @@ use addict_engine::view;
 
 use crate::{
     Article, ArticleChoice, ArticleId, Bindings, English, InputSource, KeyReadFailure, Language,
-    Permission, controller,
+    Listed, Permission, controller,
 };
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum WindowState {
@@ -389,6 +389,121 @@ pub struct OnlineRow {
     pub kind: OnlineKind,
     pub no_key: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AnswerLine {
+    pub text: String,
+    pub state: OnlineState,
+}
+
+impl From<view::AnswerLine<'_>> for AnswerLine {
+    fn from((text, state): view::AnswerLine<'_>) -> Self {
+        Self {
+            text: text.into_owned(),
+            state: state.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Answer {
+    pub label: String,
+    pub word: Option<AnswerLine>,
+    pub sentence: Option<AnswerLine>,
+    pub pills: Vec<String>,
+    pub missing: Option<String>,
+    pub source: String,
+    pub whole: Option<Listed>,
+    pub no_key: bool,
+}
+
+impl From<view::Answer<'_>> for Answer {
+    fn from(value: view::Answer<'_>) -> Self {
+        Self {
+            label: value.label.into(),
+            word: value.word.map(Into::into),
+            sentence: value.sentence.map(Into::into),
+            pills: value.pills.to_vec(),
+            missing: value.missing.map(Into::into),
+            source: value.source.into(),
+            whole: value.whole.map(Into::into),
+            no_key: value.no_key,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReadingOption {
+    pub language: Language,
+    pub label: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PanelLabels {
+    pub title: String,
+    pub capture: String,
+    pub reading: String,
+    pub more_pronunciations: String,
+    pub pronunciation_preview: u64,
+    pub synonym_preview: u64,
+    pub show_less: String,
+    pub play: String,
+    pub commons_file: String,
+    pub no_key_line: String,
+    pub no_key_hint: String,
+    pub add_key: String,
+    pub gloss_no_key: String,
+    pub look_up_english: String,
+    pub whole_word: String,
+    pub form: String,
+    pub analysis_dash: String,
+    pub analysis_separator: String,
+}
+
+impl PanelLabels {
+    fn shared() -> Self {
+        Self {
+            title: "Addict".into(),
+            capture: view::CAPTURE_LABEL.into(),
+            reading: view::LANGUAGE_TOOLTIP.into(),
+            more_pronunciations: view::MORE_PRONUNCIATIONS.into(),
+            pronunciation_preview: view::PRONUNCIATION_PREVIEW as u64,
+            synonym_preview: view::SYNONYM_PREVIEW as u64,
+            show_less: view::SHOW_LESS.into(),
+            play: view::PLAY_TOOLTIP.into(),
+            commons_file: view::COMMONS_FILE_LABEL.into(),
+            no_key_line: view::NO_KEY_LINE.into(),
+            no_key_hint: view::NO_KEY_HINT.into(),
+            add_key: view::ADD_KEY_LABEL.into(),
+            gloss_no_key: view::GLOSS_NO_KEY.into(),
+            look_up_english: view::LOOK_UP_ENGLISH.into(),
+            whole_word: view::WHOLE_WORD_LABEL.into(),
+            form: view::FORM_TAG.into(),
+            analysis_dash: view::ANALYSIS_DASH.into(),
+            analysis_separator: view::ANALYSIS_SEPARATOR.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum BannerAction {
+    Copy { label: String },
+    Retry { label: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PanelBanner {
+    pub text: String,
+    pub detail: Option<String>,
+    pub action: Option<BannerAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DefinitionAction {
+    pub label: String,
+    pub enabled: bool,
+}
 impl From<view::OnlineRow<'_>> for OnlineRow {
     fn from(value: view::OnlineRow<'_>) -> Self {
         let view::OnlineRow {
@@ -693,6 +808,12 @@ pub struct LookupSnapshot {
     pub playback: Option<Playback>,
     pub fatal: Option<Fatal>,
     pub pressed: Language,
+    pub panel_labels: PanelLabels,
+    pub reading_options: Vec<ReadingOption>,
+    pub banner: Option<PanelBanner>,
+    pub answer: Option<Answer>,
+    pub definition_action: Option<DefinitionAction>,
+    pub lone_word_tip: Option<String>,
 }
 impl From<controller::ViewState> for LookupSnapshot {
     fn from(state: controller::ViewState) -> Self {
@@ -735,36 +856,71 @@ impl From<controller::ViewState> for LookupSnapshot {
             fatal,
         } = state;
         let labels = view::texts(window_state, source);
-        let article = shown.lookup().map(|lookup| {
-            let texts = view::choice_texts(
+        let my = settings.my_language;
+        let reading_options = addict_core::translation::reading_languages(my)
+            .into_iter()
+            .map(|language| ReadingOption {
+                language: language.into(),
+                label: view::language_label(language).into(),
+                name: view::dictionary_language(language).into(),
+            })
+            .collect();
+        let banner = project_banner(
+            source_failure.as_deref(),
+            source_copy.is_some(),
+            &settings.binding,
+            downloads.indexes,
+            my,
+        );
+        let (action_visible, action_enabled) = shown.definition_action();
+        let definition_action = action_visible.then(|| DefinitionAction {
+            label: view::definition_action_label(my).into(),
+            enabled: action_enabled,
+        });
+        let answer_language = shown.translating().answer_language(shown.lookup());
+        let contents = shown.lookup().map(|lookup| {
+            view::choice_texts(
                 lookup,
                 shown.choice(),
                 shown.definition(),
                 key_location.as_view_location(),
                 shown.elsewhere(),
                 shown.translating(),
-            );
-            Article {
-                headword: input.as_ref().map(|i| i.word().to_owned()),
-                message: texts
-                    .line
-                    .as_deref()
-                    .map(str::to_owned)
-                    .or_else(|| texts.elsewhere.clone()),
-                definitions_label: texts.senses_label.to_owned(),
-                definitions: texts
-                    .senses
-                    .iter()
-                    .map(|s| s.definition.to_owned())
-                    .collect(),
-                contents: texts.into(),
-            }
+            )
+        });
+        let answer = view::answer_texts(
+            contents
+                .as_ref()
+                .and_then(|texts| texts.translations.as_ref()),
+            &online,
+            answer_language,
+        )
+        .map(Into::into);
+        let lone_word_tip = (words.len() == 1
+            && contents
+                .as_ref()
+                .is_some_and(|texts| texts.senses.len() > 1))
+        .then(|| view::LONE_WORD_TIP.into());
+        let article = contents.map(|texts| Article {
+            headword: input.as_ref().map(|i| i.word().to_owned()),
+            message: texts
+                .line
+                .as_deref()
+                .map(str::to_owned)
+                .or_else(|| texts.elsewhere.clone()),
+            definitions_label: texts.senses_label.to_owned(),
+            definitions: texts
+                .senses
+                .iter()
+                .map(|s| s.definition.to_owned())
+                .collect(),
+            contents: texts.into(),
         });
         Self {
             revision,
             field_text,
             field_revision,
-            field_placeholder: "Type or paste a word".into(),
+            field_placeholder: view::FIELD_PLACEHOLDER.into(),
             source: labels.source.into(),
             status: labels.status.into(),
             article,
@@ -806,6 +962,45 @@ impl From<controller::ViewState> for LookupSnapshot {
             downloads: downloads.into(),
             playback: playback.map(Into::into),
             fatal: fatal.map(Into::into),
+            panel_labels: PanelLabels::shared(),
+            reading_options,
+            banner,
+            answer,
+            definition_action,
+            lone_word_tip,
         }
     }
+}
+
+fn project_banner(
+    failure: Option<&str>,
+    can_copy: bool,
+    binding: &view::Binding,
+    indexes: Option<addict_engine::dictionaries::Indexes>,
+    my: addict_core::translation::Source,
+) -> Option<PanelBanner> {
+    if let Some(text) = failure {
+        return Some(PanelBanner {
+            text: text.into(),
+            detail: None,
+            action: can_copy.then(|| BannerAction::Copy {
+                label: view::COPY_LABEL.into(),
+            }),
+        });
+    }
+    if let Some(binding) = view::binding_texts(binding).filter(|binding| binding.retry) {
+        return Some(PanelBanner {
+            text: binding.text.into(),
+            detail: binding.detail.map(Into::into),
+            action: Some(BannerAction::Retry {
+                label: view::RETRY_LABEL.into(),
+            }),
+        });
+    }
+    let text = view::indexes_text(indexes?, my);
+    (!text.is_empty()).then_some(PanelBanner {
+        text,
+        detail: None,
+        action: None,
+    })
 }

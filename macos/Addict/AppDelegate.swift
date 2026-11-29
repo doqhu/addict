@@ -1,11 +1,14 @@
 import AddictBridge
 import AppKit
+import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: LookupController?
     private var statusItem: NSStatusItem?
-    private lazy var panel = LookupPanelController { [weak self] event in
+    private lazy var panel = LookupPanelController(restart: { [weak self] in
+        self?.handlers.restart()
+    }) { [weak self] event in
         _ = self?.controller?.dispatch(event: event)
     }
 
@@ -61,24 +64,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @MainActor
-struct EffectHandlers {
-    let dispatch: (LookupEvent) -> Void
-    let storeKey: (String) -> KeyStoreResult
+final class EffectHandlers {
+    private let dispatch: (LookupEvent) -> Void
+    private let storeKey: (String) -> KeyStoreResult
+    private let openURL: (URL) -> Void
+    private let playback: PlaybackAdapter
+    private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
+    private var restarting = false
 
     init(storeKey: @escaping (String) -> KeyStoreResult = { _ in .failed(failure: .unavailable) },
+         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
          dispatch: @escaping (LookupEvent) -> Void) {
         self.storeKey = storeKey
         self.dispatch = dispatch
+        self.openURL = openURL
+        playback = PlaybackAdapter(dispatch: dispatch)
     }
+
+    nonisolated deinit {}
 
     func perform(_ effect: PanelEffect, panel: LookupPanelController) {
         switch effect {
-        case .showPanel, .presentCapture:
+        case .showPanel:
             panel.show()
+        case let .presentCapture(_, retry):
+            panel.show(focusCapture: retry)
         case .hidePanel:
             panel.hide()
         case let .openUrl(url):
-            if let target = URL(string: url) { NSWorkspace.shared.open(target) }
+            guard let target = URL(string: url), let scheme = target.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", target.host?.isEmpty == false else {
+                log.notice("Discarded a panel URL with an unsupported scheme or invalid address")
+                return
+            }
+            openURL(target)
         case let .writeClipboard(text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
@@ -91,8 +110,8 @@ struct EffectHandlers {
                                      timing: Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil)))
         case let .chooseFile(id):
             dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
-        case let .play(id, _):
-            dispatch(.played(id: id, result: .failed(failure: .failed(detail: "Playback is unavailable."))))
+        case let .play(id, path):
+            playback.play(id: id, path: path)
         case let .storeKey(id, key):
             let result = storeKey(key)
             if case .success = result { dispatch(.keyChanged(key: .loaded(key: key))) }
@@ -108,11 +127,33 @@ struct EffectHandlers {
             dispatch(.shortcutChanged(state: .configureAnswered(detail: "Shortcut configuration is unavailable.")))
         case .quit:
             NSApp.terminate(nil)
-        case .cancel:
-            // Fallbacks complete synchronously. Their terminal event is already queued.
-            break
+        case let .cancel(id):
+            playback.cancel(id: id)
         case .recordCapture, .recordLookup, .recordOnline:
             break
+        }
+    }
+
+    func restart() {
+        guard !restarting else { return }
+        restarting = true
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = false
+        if let fixture = ProcessInfo.processInfo.environment["ADDICT_FIXTURE_PROFILE"] {
+            configuration.environment = ["ADDICT_FIXTURE_PROFILE": fixture]
+        }
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) {
+            [weak self] application, _ in
+            let launched = application != nil
+            DispatchQueue.main.async { [weak self] in
+                if launched {
+                    NSApp.terminate(nil)
+                } else {
+                    self?.restarting = false
+                    self?.log.error("Could not restart Addict")
+                }
+            }
         }
     }
 }

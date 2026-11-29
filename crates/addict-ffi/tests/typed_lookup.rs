@@ -45,7 +45,9 @@ fn start(profile: &Path, capture: bool) -> (Arc<LookupController>, mpsc::Receive
         StartupFacts {
             accessibility: Permission::NotDetermined,
             screen_recording: Permission::NotDetermined,
-            key: None,
+            key: Some(addict_ffi::KeyRead::Failed {
+                failure: addict_ffi::KeyReadFailure::Missing,
+            }),
             login_item: None,
             recording: false,
             release: String::new(),
@@ -87,6 +89,10 @@ fn typed_lookup_uses_the_index_and_renders_on_the_controller_thread() {
         revision += 1;
         assert_eq!(snapshot.revision, revision);
         assert_eq!(snapshot.field_revision, 0);
+        assert_eq!(
+            snapshot.field_placeholder,
+            addict_engine::view::FIELD_PLACEHOLDER
+        );
         effects.extend(panel_effects.into_iter().filter_map(|effect| match effect {
             PanelEffect::ShowPanel {
                 read_sequence: None,
@@ -95,15 +101,37 @@ fn typed_lookup_uses_the_index_and_renders_on_the_controller_thread() {
             _ => None,
         }));
         assert!(expected.starts_with(&effects));
-        let definition_found = snapshot.article.is_some_and(|article| {
+        let definition_found = snapshot.article.as_ref().is_some_and(|article| {
             article.headword.as_deref() == Some("bank")
                 && article
                     .definitions
                     .iter()
                     .any(|definition| definition == "the ground alongside a river")
         });
-        if effects == expected && definition_found {
+        let offline_answer = snapshot.answer.as_ref().is_some_and(|answer| {
+            answer
+                .word
+                .as_ref()
+                .is_some_and(|word| word.state == addict_ffi::OnlineState::Translated)
+        });
+        if effects == expected && definition_found && offline_answer {
             assert_eq!(snapshot.field_text, "bank");
+            assert_eq!(
+                snapshot.article.unwrap().contents.pronunciation_more,
+                Some(addict_engine::view::show_more(1))
+            );
+            assert_eq!(
+                snapshot.panel_labels.synonym_preview,
+                addict_engine::view::SYNONYM_PREVIEW as u64
+            );
+            assert_eq!(
+                snapshot.panel_labels.show_less,
+                addict_engine::view::SHOW_LESS
+            );
+            let answer = snapshot.answer.expect("offline answer");
+            assert_eq!(answer.word.unwrap().text, "берег");
+            assert_eq!(answer.pills, ["банк"]);
+            assert_eq!(answer.source, addict_engine::view::OFFLINE_SOURCE);
             break;
         }
     }

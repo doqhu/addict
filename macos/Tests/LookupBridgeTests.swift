@@ -1,6 +1,8 @@
 import AddictBridge
 @testable import Addict
 import AppKit
+import ApplicationServices
+import CoreGraphics
 import XCTest
 
 nonisolated private final class FixtureImage: ForeignImage {
@@ -229,7 +231,7 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
-    func testShellHandlersReturnOneResultAndPublishAStoredKeyFirst() throws {
+    func testShellHandlersReturnOneResultAndPublishAStoredKeyFirst() async {
         let panel = LookupPanelController { _ in }
         let request = UInt64.max - 6
         let fixtureKey = "fixture-only"
@@ -279,6 +281,523 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testPanelControlsDriveTheFixtureLookupAndHistory() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        var controller: LookupController?
+        var snapshot: LookupSnapshot?
+        var issued: [LookupEvent] = []
+        var played: [UInt64] = []
+        let panel = LookupPanelController { event in
+            issued.append(event)
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        let handlers = EffectHandlers { event in
+            if case let .played(id, result) = event {
+                XCTAssertEqual(result, .success)
+                played.append(id)
+            }
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        controller = try startLookup(in: Profile.fixture(at: profile), renderer: MainQueueRenderer { view, effects, _ in
+            guard controller != nil else { return }
+            snapshot = view
+            panel.apply(view)
+            for effect in effects { handlers.perform(effect, panel: panel) }
+        })
+        defer {
+            panel.window.orderOut(nil)
+            controller = nil
+        }
+        XCTAssertEqual(controller?.dispatch(event: .reopened), true)
+        XCTAssertEqual(controller?.dispatch(event: .fieldEdited(text: "bank", replaced: true, source: nil)), true)
+        XCTAssertEqual(controller?.dispatch(event: .fieldSubmitted), true)
+        try await waitFor { snapshot?.answer?.word?.text == "берег" && panel.window.isVisible }
+        let bank = try XCTUnwrap(snapshot)
+        XCTAssertEqual(bank.answer?.pills, ["банк"])
+        XCTAssertEqual(bank.readingOptions.map(\.label), ["EN", "ES", "CA"])
+        XCTAssertFalse(bank.captureSensitive)
+        XCTAssertFalse(bank.canBack)
+        XCTAssertFalse(bank.canForward)
+        try sendKey("[", to: panel)
+        try sendKey("]", to: panel)
+        XCTAssertTrue(issued.allSatisfy { event in
+            switch event {
+            case .back, .forward: false
+            default: true
+            }
+        }, String(describing: issued))
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        let reading = try XCTUnwrap(accessibleElement(in: panel.window, label: bank.panelLabels.reading))
+        XCTAssertEqual(reading.accessibilityValue() as? String, "English")
+        for label in [bank.fieldPlaceholder, bank.backTooltip, bank.forwardTooltip,
+                      bank.panelLabels.capture] {
+            XCTAssertNotNil(accessibleElement(in: panel.window, label: label), "Missing AX label: \(label)")
+        }
+        let back = try XCTUnwrap(accessibleElement(in: panel.window, label: bank.backTooltip))
+        XCTAssertFalse(back.isAccessibilityEnabled())
+
+        let audio = try XCTUnwrap(bank.article?.contents.pronunciations.compactMap(\.audio).first)
+        let play = LookupEvent.playPressed(article: bank.articleId, url: audio)
+        XCTAssertEqual(controller?.dispatch(event: play), true)
+        try await waitFor {
+            guard case .ended? = snapshot?.playback?.state else { return false }
+            return played.count == 1
+        }
+        XCTAssertEqual(played.first, snapshot?.playback?.id)
+        let senses = try XCTUnwrap(bank.article?.contents.senses)
+        let river = try XCTUnwrap(senses.first { $0.definition == "the ground alongside a river" })
+        XCTAssertEqual(controller?.dispatch(event: .senseChosen(article: bank.articleId, index: river.number - 1)), true)
+        try await waitFor { snapshot?.choice == .sense(index: river.number - 1) }
+        let explained = try XCTUnwrap(snapshot)
+        guard let selected = explained.article?.contents.senses.first(where: { $0.number == river.number }),
+              case let .items(_, synonyms)? = selected.explained?.synonyms else {
+            return XCTFail("Expected synonyms for the selected sense")
+        }
+        XCTAssertEqual(synonyms, ["shore"])
+        XCTAssertEqual(controller?.dispatch(event: .synonymChosen(article: explained.articleId, word: synonyms[0])), true)
+        try await waitFor { snapshot?.article?.headword == "shore" && snapshot?.canBack == true }
+        XCTAssertEqual(panel.field.stringValue, "shore")
+
+        try sendKey("[", to: panel)
+        try await waitFor { snapshot?.article?.headword == "bank" && snapshot?.canForward == true }
+        XCTAssertEqual(panel.field.stringValue, "bank")
+        try pressControl(in: panel, label: bank.forwardTooltip)
+        try await waitFor { snapshot?.article?.headword == "shore" && snapshot?.canForward == false }
+        XCTAssertEqual(panel.field.stringValue, "shore")
+        XCTAssertEqual(issued.filter { if case .back = $0 { true } else { false } }.count, 1)
+        XCTAssertEqual(issued.filter { if case .forward = $0 { true } else { false } }.count, 1)
+
+        let sentence = "café bank ó соло\u{301}"
+        XCTAssertEqual(controller?.dispatch(event: .fieldEdited(text: sentence, replaced: false, source: nil)), true)
+        try await waitFor { snapshot?.sentence == sentence && snapshot?.words.count == 4 }
+        let contextual = try XCTUnwrap(snapshot)
+        let parts = LookupSentenceLine.parts(of: contextual.sentence, ranges: contextual.words)
+        let index = try XCTUnwrap(parts.first { $0.text == "bank" }?.index)
+        XCTAssertEqual(index, 1)
+        XCTAssertEqual(controller?.dispatch(event: .wordChosen(text: contextual.textNumber, index: index)), true)
+        try await waitFor { snapshot?.chosen == index && snapshot?.article?.headword == "bank" }
+
+        let open = try XCTUnwrap(snapshot)
+        panel.window.makeFirstResponder(panel.field)
+        let editor = try XCTUnwrap(panel.field.currentEditor())
+        editor.string = "typing é🙂"
+        let selection = NSRange(location: 7, length: 1)
+        editor.selectedRange = selection
+        XCTAssertGreaterThan(open.fieldRevision, bank.fieldRevision)
+        panel.apply(bank)
+        panel.apply(open)
+        XCTAssertEqual(editor.string, "typing é🙂")
+        XCTAssertEqual(editor.selectedRange, selection)
+        XCTAssertEqual(controller?.dispatch(event: .synonymChosen(article: open.articleId, word: "ó🙂")), true)
+        try await waitFor { snapshot?.fieldRevision == open.fieldRevision + 1 }
+        XCTAssertEqual(panel.field.stringValue, "ó🙂")
+        XCTAssertEqual(editor.string, "ó🙂")
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 3, length: 0))
+
+        try sendKey(",", to: panel)
+        guard case .settingsOpened? = issued.last else { return XCTFail("Expected SettingsOpened") }
+        try sendKey("\u{1B}", modifiers: [], keyCode: 53, to: panel)
+        try await waitFor { !panel.window.isVisible }
+        XCTAssertEqual(played.count, 1)
+    }
+
+    @MainActor
+    func testPanelSwipesAndSideButtonsRespectHistoryAvailability() async throws {
+        let snapshot = try await fixtureSnapshot()
+        var issued: [String] = []
+        var inverted = false
+        var enabledBySystem = true
+        let panel = LookupPanelController(swipeEnabled: { enabledBySystem }, swipeInverted: { _ in inverted }) { event in
+            switch event {
+            case .back: issued.append("Back")
+            case .forward: issued.append("Forward")
+            default: issued.append(String(describing: event))
+            }
+        }
+        panel.apply(snapshot)
+        panel.show()
+        defer { panel.window.orderOut(nil) }
+
+        for (canBack, canForward) in [(true, false), (false, true)] {
+            panel.apply(snapshot.withPanelState(canBack: canBack, canForward: canForward))
+            for (direction, button, sign, enabled) in [
+                // Fingers moving right go back: a negative raw delta without Natural scrolling.
+                ("Back", 3, Int32(-1), canBack),
+                ("Forward", 4, 1, canForward),
+            ] {
+                let expected = enabled ? [direction] : []
+                for naturalScrolling in [false, true] {
+                    inverted = naturalScrolling
+                    issued.removeAll()
+                    try sendHistorySwipe(sign: inverted ? -sign : sign, to: panel)
+                    XCTAssertEqual(issued, expected,
+                                   "\(direction), enabled: \(enabled), inverted deltas: \(inverted)")
+                }
+
+                issued.removeAll()
+                try sendSideButton(button, to: panel)
+                XCTAssertEqual(issued, expected, "Mouse button \(button), enabled: \(enabled)")
+            }
+        }
+        panel.apply(snapshot.withPanelState(canBack: true, canForward: true))
+        XCTAssertTrue(panel.fieldShowsFocus, "The focused field shows its ring before any keystroke")
+        issued.removeAll()
+        // The Russian layout reports х and ъ for the bracket keys.
+        try sendKey("х", keyCode: 0x21, to: panel)
+        try sendKey("ъ", keyCode: 0x1E, to: panel)
+        XCTAssertEqual(issued, ["Back", "Forward"])
+        issued.removeAll()
+        enabledBySystem = false
+        try sendHistorySwipe(sign: 1, to: panel)
+        XCTAssertTrue(issued.isEmpty)
+    }
+
+    @MainActor
+    func testPronunciationDisclosureUsesSharedLabelsAndPlayRemainsEnabled() async throws {
+        var snapshot = try await fixtureSnapshot(typing: "bank")
+        let article = try XCTUnwrap(snapshot.article)
+        let audio = try XCTUnwrap(article.contents.pronunciations.compactMap(\.audio).first)
+        let more = try XCTUnwrap(article.contents.pronunciationMore)
+        XCTAssertEqual(more, "1 more")
+        snapshot = snapshot.withPanelState(playback: Playback(id: 1, url: audio, state: .fetching))
+        var played: [String] = []
+        let panel = LookupPanelController { event in
+            if case let .playPressed(_, url) = event { played.append(url) }
+        }
+        panel.apply(snapshot)
+        panel.show()
+        defer { panel.window.orderOut(nil) }
+        initializeHostedAccessibility(in: panel)
+
+        for status in [PlaybackState.fetching, .playing] {
+            snapshot = snapshot.withPanelState(playback: Playback(id: 1, url: audio, state: status))
+            panel.apply(snapshot)
+            panel.window.contentView?.layoutSubtreeIfNeeded()
+            let play = try XCTUnwrap(swiftUIElement(in: panel.window, label: snapshot.panelLabels.play))
+            XCTAssertEqual(play.accessibilityRole?(), .button)
+            XCTAssertEqual(play.isAccessibilityEnabled?(), true)
+            XCTAssertEqual(play.accessibilityPerformPress?(), true)
+        }
+        XCTAssertEqual(played, [audio, audio])
+
+        let transcription = try XCTUnwrap(article.contents.pronunciations.last?.transcription)
+        XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
+        try pressSwiftUIControl(in: panel, label: more)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: transcription) != nil }
+        try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.showLess)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: more) != nil }
+        XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
+    }
+
+    @MainActor
+    func testBothSynonymListsPreviewAndKeepExpandedPillsAccessible() async throws {
+        let fixture = try await fixtureSnapshot(typing: "bank")
+        let article = try XCTUnwrap(fixture.article)
+        let count = Int(fixture.panelLabels.synonymPreview)
+        let senseWords = (0..<(count + 2)).map { "Sense synonym \($0)" }
+        let groupWords = (0..<(count + 3)).map { "Group synonym \($0)" }
+        var senses = article.contents.senses
+        let first = senses[0]
+        senses[0] = SenseText(
+            number: first.number, pos: first.pos, definition: first.definition, count: first.count,
+            explained: Explained(
+                mark: "Selected sense", definition: nil,
+                synonyms: .items(label: "Sense synonyms", items: senseWords), synonymMore: "2 more"
+            )
+        )
+        let synonyms = SynonymTexts.groups(
+            label: "Word synonyms", count: "1 group",
+            groups: [SynonymGroup(headword: "bank", definition: "", metadata: nil,
+                                  synonyms: groupWords, synonymMore: "3 more")]
+        )
+        let snapshot = fixture.withPanelState(
+            article: article.with(contents: article.contents.with(senses: senses, wordSynonyms: synonyms))
+        )
+        var chosen: [String] = []
+        let panel = LookupPanelController { event in
+            if case let .synonymChosen(_, word) = event { chosen.append(word) }
+        }
+        panel.apply(snapshot)
+        panel.show()
+        defer { panel.window.orderOut(nil) }
+        initializeHostedAccessibility(in: panel)
+
+        for (words, more) in [(senseWords, "2 more"), (groupWords, "3 more")] {
+            if words == groupWords { try pressSwiftUIControl(in: panel, label: "Word synonyms, 1 group") }
+            let hidden = words[count]
+            let lastPreview = words[count - 1]
+            try await waitFor { self.swiftUIElement(in: panel.window, label: lastPreview) != nil }
+            XCTAssertNil(swiftUIElement(in: panel.window, label: hidden))
+            try pressSwiftUIControl(in: panel, label: more)
+            try await waitFor { self.swiftUIElement(in: panel.window, label: hidden) != nil }
+            try pressSwiftUIControl(in: panel, label: hidden)
+            try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.showLess)
+            try await waitFor { self.swiftUIElement(in: panel.window, label: hidden) == nil }
+        }
+        XCTAssertEqual(chosen, [senseWords[count], groupWords[count]])
+    }
+
+    @MainActor
+    func testBannerAndSentenceStayOutsideArticleScrollAndGlossHasNoAction() async throws {
+        let fixture = try await fixtureSnapshot(typing: "bank")
+        let article = try XCTUnwrap(fixture.article)
+        let glosses = GlossTexts.glosses(glosses: Glosses(
+            label: "Fixture glosses", count: "1 gloss", hint: "Choose a gloss",
+            groups: [GlossGroup(pos: nil, rows: [GlossRow(index: 0, number: 1, head: "Fixture gloss",
+                                                       qualifier: nil, lookup: nil)])], forms: [], all: ["Fixture gloss"]
+        ))
+        let gloss = ChosenGloss(index: 0, definition: Block(label: "Online", line: "Gloss definition"),
+                                noKey: false)
+        let snapshot = fixture.withPanelState(
+            article: article.with(contents: article.contents.with(glosses: glosses, gloss: gloss)),
+            sentence: "café bank", words: [ByteRange(start: 0, end: 5), ByteRange(start: 6, end: 10)], chosen: 1,
+            banner: PanelBanner(text: "Fixture warning", detail: nil, action: .retry(label: "Retry fixture")),
+            definitionAction: DefinitionAction(label: "Translate this definition", enabled: true)
+        )
+        let panel = LookupPanelController { _ in }
+        panel.apply(snapshot)
+        panel.show()
+        defer { panel.window.orderOut(nil) }
+        initializeHostedAccessibility(in: panel)
+
+        let scroll = try XCTUnwrap(accessibilityElement(in: panel.window) { $0.accessibilityRole?() == .scrollArea })
+        XCTAssertNotNil(swiftUIElement(in: scroll, label: "Gloss definition"))
+        for label in ["Fixture warning", "Retry fixture", "café"] {
+            XCTAssertNotNil(swiftUIElement(in: panel.window, label: label))
+            XCTAssertNil(swiftUIElement(in: scroll, label: label))
+        }
+        XCTAssertNil(swiftUIElement(in: panel.window, label: "Translate this definition"))
+    }
+
+    @MainActor
+    func testFatalSnapshotExposesRestartAndHidesLookupControls() async throws {
+        let snapshot = try await fixtureSnapshot()
+        var restarts = 0
+        let panel = LookupPanelController(restart: { restarts += 1 }) { _ in }
+        panel.apply(snapshot)
+        panel.show()
+        defer { panel.window.orderOut(nil) }
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+
+        let controlLabels = [snapshot.backTooltip, snapshot.forwardTooltip, snapshot.fieldPlaceholder,
+                             snapshot.panelLabels.reading, snapshot.panelLabels.capture]
+        for label in controlLabels {
+            XCTAssertNotNil(accessibleElement(in: panel.window, label: label), "Missing lookup control: \(label)")
+        }
+
+        let fatal = Fatal(heading: "Addict encountered an error", text: "Restart Addict to continue.",
+                          restart: "Restart")
+        panel.apply(snapshot.withPanelState(fatal: fatal))
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertTrue(panel.field.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(restarts, 0)
+
+        // An AX request to this process initializes the provider for SwiftUI's virtual elements.
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows), .success)
+
+        for text in [fatal.heading, fatal.text] {
+            XCTAssertNotNil(accessibilityElement(in: panel.window) {
+                let value: Any? = $0.accessibilityValue?()
+                return $0.accessibilityLabel?() == text || value as? String == text
+            }, "Missing fatal text: \(text)")
+        }
+        for label in controlLabels {
+            XCTAssertNil(accessibilityElement(in: panel.window) { $0.accessibilityLabel?() == label },
+                         "Still exposes lookup control: \(label)")
+        }
+        let restart = try XCTUnwrap(accessibilityElement(in: panel.window) {
+            $0.accessibilityLabel?() == fatal.restart
+        })
+        XCTAssertEqual(restart.accessibilityRole?(), .button)
+        XCTAssertEqual(restart.accessibilityPerformPress?(), true)
+        XCTAssertEqual(restarts, 1)
+    }
+
+    @MainActor
+    func testSentenceByteRangesKeepTheirOriginalWordIndices() async {
+        let sentence = "café ó со\u{301}ло"
+        let ranges = [ByteRange(start: 0, end: 5), ByteRange(start: 6, end: 7),
+                      ByteRange(start: 6, end: 8), ByteRange(start: 9, end: 13),
+                      ByteRange(start: 9, end: 19), ByteRange(start: 21, end: .max)]
+        let parts = LookupSentenceLine.parts(of: sentence, ranges: ranges)
+        XCTAssertEqual(parts.map(\.text).joined(), sentence)
+        XCTAssertEqual(parts.filter { $0.index != nil }, [
+            .init(text: "café", index: 0), .init(text: "ó", index: 2), .init(text: "со\u{301}ло", index: 4),
+        ])
+    }
+
+    @MainActor
+    func testPlaybackReplacementCancellationAndBadFileEachCompleteOnce() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let recordings = profile.appending(path: "cache/recordings")
+        let recording = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: recordings, includingPropertiesForKeys: nil
+        ).first)
+        let audio = Data(recording.path.utf8)
+        var results: [UInt64: [PlaybackResult]] = [:]
+        let panel = LookupPanelController { _ in }
+        let handlers = EffectHandlers { event in
+            if case let .played(id, result) = event { results[id, default: []].append(result) }
+        }
+        for effect: PanelEffect in [
+            .play(id: 1, path: audio), .play(id: 1, path: audio), .play(id: 2, path: audio),
+            .cancel(id: 1), .cancel(id: 2),
+            .play(id: 3, path: Data(recordings.appending(path: "missing.wav").path.utf8)),
+        ] {
+            handlers.perform(effect, panel: panel)
+        }
+        try await waitFor { results[3] != nil }
+        XCTAssertEqual(results[1], [.failed(failure: .cancelled)])
+        XCTAssertEqual(results[2], [.failed(failure: .cancelled)])
+        XCTAssertEqual(results[3]?.count, 1)
+        guard case .failed(failure: .failed)? = results[3]?.first else {
+            return XCTFail("An unreadable file must fail once")
+        }
+    }
+
+    @MainActor
+    func testOnlyWebURLsAreOpened() async {
+        let panel = LookupPanelController { _ in }
+        var opened: [URL] = []
+        let handlers = EffectHandlers(openURL: { opened.append($0) }) { _ in }
+        for address in ["https://example.org/entry", "HTTP://example.org", "file:///tmp/entry",
+                        "javascript:alert(1)", "https:/missing-host", "relative"] {
+            handlers.perform(.openUrl(url: address), panel: panel)
+        }
+        XCTAssertEqual(opened.map(\.absoluteString), ["https://example.org/entry", "HTTP://example.org"])
+    }
+
+    @MainActor
+    private func fixtureProfile() throws -> URL {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "FixtureProfile", withExtension: nil))
+        let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.copyItem(at: fixture, to: temporary)
+        return temporary
+    }
+
+    @MainActor
+    private func fixtureSnapshot(typing word: String? = nil) async throws -> LookupSnapshot {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        var snapshot: LookupSnapshot?
+        var controller: LookupController? = try startLookup(
+            in: Profile.fixture(at: profile), renderer: MainQueueRenderer { view, _, _ in snapshot = view }
+        )
+        defer { controller = nil }
+        XCTAssertEqual(controller?.dispatch(event: .reopened), true)
+        if let word {
+            XCTAssertEqual(controller?.dispatch(event: .fieldEdited(text: word, replaced: true, source: nil)), true)
+            XCTAssertEqual(controller?.dispatch(event: .fieldSubmitted), true)
+            try await waitFor { snapshot?.article?.headword == word }
+        } else {
+            try await waitFor { snapshot != nil }
+        }
+        return try XCTUnwrap(snapshot)
+    }
+
+    @MainActor
+    private func sendHistorySwipe(sign: Int32, to panel: LookupPanelController) throws {
+        // Cross the history threshold, then keep moving in the same gesture.
+        let segments: [(CGScrollPhase, Int32)] = [(.began, 20), (.changed, 25), (.changed, 60), (.ended, 0)]
+        for (phase, delta) in segments {
+            let event = try XCTUnwrap(CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                wheel1: 0, wheel2: sign * delta, wheel3: 0
+            ))
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            try sendPointerEvent(event, to: panel)
+        }
+    }
+
+    @MainActor
+    private func sendSideButton(_ button: Int, to panel: LookupPanelController) throws {
+        for type in [CGEventType.otherMouseDown, .otherMouseUp] {
+            let event = try XCTUnwrap(CGEvent(
+                mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .center
+            ))
+            event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button))
+            try sendPointerEvent(event, to: panel)
+        }
+    }
+
+    @MainActor
+    private func sendPointerEvent(_ event: CGEvent, to panel: LookupPanelController) throws {
+        let window = panel.window
+        let content = try XCTUnwrap(window.contentView)
+        let center = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
+        let screenPoint = window.convertPoint(toScreen: content.convert(center, to: nil))
+        let primaryScreen = try XCTUnwrap(NSScreen.screens.first)
+        event.location = CGPoint(x: screenPoint.x, y: primaryScreen.frame.maxY - screenPoint.y)
+        window.sendEvent(try XCTUnwrap(NSEvent(cgEvent: event)))
+    }
+
+    @MainActor
+    private func sendKey(
+        _ character: String, modifiers: NSEvent.ModifierFlags = .command,
+        keyCode: UInt16 = 0, to panel: LookupPanelController
+    ) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+            windowNumber: panel.window.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode
+        ))
+        panel.window.sendEvent(event)
+    }
+
+    @MainActor
+    private func accessibleElement(in root: Any, label: String) -> NSAccessibilityProtocol? {
+        accessibilityElement(in: root) { $0.accessibilityLabel?() == label } as? NSAccessibilityProtocol
+    }
+
+    @MainActor
+    private func initializeHostedAccessibility(in panel: LookupPanelController) {
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows), .success)
+    }
+
+    @MainActor
+    private func swiftUIElement(in root: Any, label: String) -> AnyObject? {
+        accessibilityElement(in: root) {
+            let value: Any? = $0.accessibilityValue?()
+            return $0.accessibilityLabel?() == label || value as? String == label
+        }
+    }
+
+    @MainActor
+    private func pressSwiftUIControl(in panel: LookupPanelController, label: String) throws {
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        let control = try XCTUnwrap(accessibilityElement(in: panel.window) {
+            $0.accessibilityLabel?() == label && $0.accessibilityPerformPress != nil
+        }, "Missing control: \(label)")
+        XCTAssertEqual(control.accessibilityPerformPress?(), true, label)
+    }
+
+    @MainActor
+    private func accessibilityElement(in root: Any, matching predicate: (AnyObject) -> Bool) -> AnyObject? {
+        // SwiftUI nodes expose the AX selectors without adopting the full NSAccessibility protocol.
+        guard let object = root as? NSObject else { return nil }
+        let element: AnyObject = object
+        if predicate(element) { return element }
+        for child in element.accessibilityChildren?() ?? [] {
+            if let match = accessibilityElement(in: child, matching: predicate) { return match }
+        }
+        return nil
+    }
+
+    @MainActor
+    private func pressControl(in panel: LookupPanelController, label: String) throws {
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        let control = try XCTUnwrap(accessibleElement(in: panel.window, label: label))
+        _ = control.accessibilityPerformPress()
+    }
+
+    @MainActor
     private func waitFor(_ condition: () -> Bool) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(10))
@@ -286,5 +805,50 @@ final class LookupBridgeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(condition(), "Expected controller state before the deadline")
+    }
+}
+
+private extension LookupSnapshot {
+    func withPanelState(
+        canBack: Bool? = nil, canForward: Bool? = nil, fatal: Fatal? = nil, article: Article?? = nil,
+        playback: Playback?? = nil, sentence: String? = nil, words: [ByteRange]? = nil, chosen: UInt64?? = nil,
+        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil
+    ) -> Self {
+        Self(
+            revision: revision, fieldText: fieldText, fieldRevision: fieldRevision,
+            fieldPlaceholder: fieldPlaceholder, source: source, status: status,
+            article: article ?? self.article, articleId: articleId, choice: choice, choiceRevision: choiceRevision,
+            inputSource: inputSource, windowState: windowState, readSequence: readSequence,
+            ocrFieldRevision: ocrFieldRevision, captureSensitive: captureSensitive,
+            sourceFailure: sourceFailure, sourceCopy: sourceCopy, permissions: permissions,
+            keyLocation: keyLocation, online: online, sentence: sentence ?? self.sentence,
+            words: words ?? self.words, chosen: chosen ?? self.chosen,
+            canBack: canBack ?? self.canBack, canForward: canForward ?? self.canForward,
+            backTooltip: backTooltip, forwardTooltip: forwardTooltip, textNumber: textNumber,
+            readingSource: readingSource, input: input, context: context, lookingUp: lookingUp,
+            answered: answered, settings: settings, downloads: downloads, playback: playback ?? self.playback,
+            fatal: fatal ?? self.fatal, pressed: pressed, panelLabels: panelLabels,
+            readingOptions: readingOptions, banner: banner ?? self.banner, answer: answer,
+            definitionAction: definitionAction ?? self.definitionAction, loneWordTip: loneWordTip
+        )
+    }
+}
+
+private extension Article {
+    func with(contents: ArticleContents) -> Self {
+        Self(headword: headword, message: message, definitionsLabel: definitionsLabel,
+             definitions: definitions, contents: contents)
+    }
+}
+
+private extension ArticleContents {
+    func with(
+        senses: [SenseText]? = nil, wordSynonyms: SynonymTexts?? = nil,
+        glosses: GlossTexts?? = nil, gloss: ChosenGloss?? = nil
+    ) -> Self {
+        Self(line: line, analysis: analysis, elsewhere: elsewhere, sensesLabel: sensesLabel, hint: hint,
+             senses: senses ?? self.senses, translations: translations,
+             wordSynonyms: wordSynonyms ?? self.wordSynonyms, glosses: glosses ?? self.glosses,
+             gloss: gloss ?? self.gloss, pronunciations: pronunciations, pronunciationMore: pronunciationMore)
     }
 }

@@ -20,6 +20,7 @@ pub struct ArticleContents {
     pub glosses: Option<GlossTexts>,
     pub gloss: Option<ChosenGloss>,
     pub pronunciations: Vec<PronunciationText>,
+    pub pronunciation_more: Option<String>,
 }
 impl From<view::ResultTexts<'_>> for ArticleContents {
     fn from(value: view::ResultTexts<'_>) -> Self {
@@ -47,6 +48,7 @@ impl From<view::ResultTexts<'_>> for ArticleContents {
             word_synonyms: word_synonyms.map(Into::into),
             glosses: glosses.map(Into::into),
             gloss: gloss.map(Into::into),
+            pronunciation_more: more_label(pronunciations.len(), view::PRONUNCIATION_PREVIEW),
             pronunciations: pronunciations.into_iter().map(Into::into).collect(),
         }
     }
@@ -82,6 +84,7 @@ pub struct Explained {
     pub mark: String,
     pub definition: Option<Block>,
     pub synonyms: Listed,
+    pub synonym_more: Option<String>,
 }
 impl From<view::Explained<'_>> for Explained {
     fn from(value: view::Explained<'_>) -> Self {
@@ -93,6 +96,10 @@ impl From<view::Explained<'_>> for Explained {
         Self {
             mark: mark.into(),
             definition: definition.map(Into::into),
+            synonym_more: match &synonyms {
+                view::Listed::Items { items, .. } => more_label(items.len(), view::SYNONYM_PREVIEW),
+                view::Listed::Missing(_) => None,
+            },
             synonyms: synonyms.into(),
         }
     }
@@ -165,6 +172,7 @@ pub struct PronunciationText {
     pub transcription: Option<String>,
     pub labels: Vec<String>,
     pub audio: Option<String>,
+    pub commons_url: Option<String>,
 }
 impl From<view::PronunciationText<'_>> for PronunciationText {
     fn from(value: view::PronunciationText<'_>) -> Self {
@@ -179,6 +187,9 @@ impl From<view::PronunciationText<'_>> for PronunciationText {
             transcription: transcription.map(Into::into),
             labels: labels.into_iter().map(Into::into).collect(),
             audio: audio.map(Into::into),
+            commons_url: audio
+                .and_then(addict_engine::recording::CommonsFile::from_recording_url)
+                .map(|file| file.page_url().into()),
         }
     }
 }
@@ -332,6 +343,7 @@ pub struct SynonymGroup {
     pub definition: String,
     pub metadata: Option<String>,
     pub synonyms: Vec<String>,
+    pub synonym_more: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum SynonymTexts {
@@ -367,6 +379,7 @@ impl From<view::SynonymTexts<'_>> for SynonymTexts {
                             headword,
                             definition,
                             metadata: metadata.map(|m| m.label().to_owned()),
+                            synonym_more: more_label(synonyms.len(), view::SYNONYM_PREVIEW),
                             synonyms,
                         },
                     )
@@ -375,4 +388,8 @@ impl From<view::SynonymTexts<'_>> for SynonymTexts {
             view::SynonymTexts::Missing(line) => Self::Missing { line: line.into() },
         }
     }
+}
+
+fn more_label(count: usize, preview: usize) -> Option<String> {
+    (count > preview).then(|| view::show_more(count - preview))
 }

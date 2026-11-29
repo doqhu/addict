@@ -374,7 +374,7 @@ const NO_DICTIONARY_AFTER: &str = ".";
 
 /// The name of `language` in the line of a missing dictionary. No wildcard arm: a new language does not compile until it is
 /// given its name.
-fn dictionary_language(language: Language) -> &'static str {
+pub fn dictionary_language(language: Language) -> &'static str {
     match language {
         Language::En => "English",
         Language::Es => "Spanish",
