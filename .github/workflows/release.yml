@@ -3,9 +3,9 @@ name: Release
 # Attaches the Flatpak bundle and its SHA-256 file, the source tarball with
 # the crates vendored and its SHA-256 file, and the AppImage with its
 # checksum, its metadata and its corresponding-source set, to the GitHub
-# draft of a vX.Y.Z tag, then publishes after every upload succeeds. Every
-# CI job must pass in the same run. Started
-# by hand, it is a dry run that fills the draft release `dry-run` instead.
+# draft of a vX.Y.Z tag, then publishes after every upload succeeds. The
+# universal Mac app stays in a workflow artifact. CI and both Mac jobs must
+# pass in the same run. Started by hand, it fills the draft release `dry-run`.
 # See docs/release.md.
 on:
   push:
@@ -94,13 +94,133 @@ jobs:
           compression-level: 0 # Already xz.
           retention-days: 7
 
-  # Runs only when the guard, every CI job and the source job passed. The
+  mac-app:
+    needs: guard
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Prepare Developer ID signing and notarization credentials
+        shell: bash
+        env:
+          MACOS_DEVELOPER_ID_P12: ${{ secrets.MACOS_DEVELOPER_ID_P12 }}
+          MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=0
+          for name in MACOS_DEVELOPER_ID_P12 MACOS_DEVELOPER_ID_P12_PASSWORD MACOS_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [[ -z "${!name:-}" ]]; then
+              printf '::error::Missing required secret %s\n' "$name" >&2
+              missing=1
+            fi
+          done
+          if [[ "$missing" != 0 ]]; then
+            exit 1
+          fi
+
+          umask 077
+          cert="$RUNNER_TEMP/addict-signing.p12"
+          trap 'rm -f -- "$cert"' EXIT
+          keychain="$RUNNER_TEMP/addict-signing.keychain-db"
+          password=$(openssl rand -hex 32)
+          printf '%s' "$MACOS_DEVELOPER_ID_P12" | base64 -D > "$cert"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$cert" -f pkcs12 -k "$keychain" -P "$MACOS_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/addict-notary.p8"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Xcode and install the Darwin targets
+        shell: bash
+        run: |
+          xcodebuild -version | tee "$RUNNER_TEMP/xcode-version"
+          grep -Fx "Xcode 26.3" "$RUNNER_TEMP/xcode-version"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-controller-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-controller-${{ runner.arch }}-
+
+      - name: Build, sign and notarize the universal app
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          MACOS_SIGN_IDENTITY: Developer ID Application
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+          MACOS_KEYCHAIN: ${{ runner.temp }}/addict-signing.keychain-db
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/addict-notary.p8
+        run: scripts/release-macos.sh "$VERSION" "$RUNNER_TEMP/mac-app"
+
+      - name: Retain the stapled Mac app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Addict-${{ needs.guard.outputs.version }}-macos-universal
+          path: ${{ runner.temp }}/mac-app/*
+          if-no-files-found: error
+          compression-level: 0 # Already zipped.
+          retention-days: 7
+
+      - name: Remove the signing keychain and credentials
+        if: ${{ always() }}
+        run: |
+          rm -f -- "$RUNNER_TEMP/addict-notary.p8" "$RUNNER_TEMP/addict-signing.p12"
+          keychain="$RUNNER_TEMP/addict-signing.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
+
+  mac-gatekeeper:
+    needs: [guard, mac-app]
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Addict-${{ needs.guard.outputs.version }}-macos-universal
+          path: ${{ runner.temp }}/mac-app
+
+      - name: Check the quarantined Mac app
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          zip="Addict-$VERSION-macos-universal.zip"
+          unpacked="$RUNNER_TEMP/mac-app-unpacked"
+          (
+            cd "$RUNNER_TEMP/mac-app"
+            shasum -a 256 -c --strict "$zip.sha256"
+            ditto -x -k "$zip" "$unpacked"
+          )
+          app="$unpacked/Addict.app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");GitHub Actions;" "$app"
+          scripts/check-macos-app.sh "$app"
+
+  # Runs only when the guard, CI, source and both Mac jobs passed. The
   # bundle is the artifact the `flatpak` job of this run built and linted;
   # the source tarball is the one the `source` job of this run built and
   # checked; the AppImage assets come from the handoff the `appimage` job of
   # this run built and checked. Nothing is built a second time.
   upload:
-    needs: [guard, ci, source]
+    needs: [guard, ci, source, mac-app, mac-gatekeeper]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
