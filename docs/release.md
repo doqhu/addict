@@ -242,8 +242,8 @@ gh workflow run release.yml --ref <branch>
 
 A dry run runs the same guard, checks and Mac artifact jobs. Its Linux assets
 go to the draft release `dry-run`, which it creates when missing. A draft
-has no tag, so a dry run never creates a tag, never publishes, and never touches a `vX.Y.Z` or
-`indexes-v<N>` release. Each dry run replaces the draft's assets with its
+has no tag, so a dry run never creates a tag, never publishes, and never
+touches a `vX.Y.Z` or `indexes-v<N>` release. Each dry run replaces the draft's assets with its
 own, the Flatpak, source tarball and AppImage assets above, deletes every
 other asset, and records its branch, commit and run in the notes.
 All dry runs, from any branch, share one concurrency group, so a dry run
