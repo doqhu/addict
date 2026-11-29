@@ -142,6 +142,7 @@ fi
 step=release-build
 cd "$root"
 export CARGO_HOME=/build/.cargo CARGO_TARGET_DIR=/build/target
+python3 scripts/linux-workspace.py stage .
 cargo build --release --locked -p addict-app --bin addict
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
 name=Addict-$version-x86_64.AppImage

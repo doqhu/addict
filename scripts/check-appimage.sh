@@ -45,10 +45,14 @@ PY
     appdir=$work/AppDir
     [[ -d $appdir ]] || { echo "missing extracted AppDir: $artifact" >&2; exit 1; }
 fi
+notice=$appdir/share/licenses/addict/crate-licenses.txt
+[[ -f $notice ]] || { echo 'missing component: share/licenses/addict/crate-licenses.txt' >&2; exit 1; }
+python3 "$(dirname "${BASH_SOURCE[0]}")/linux-workspace.py" notices "$notice"
 python3 - "$appdir" "$(dirname "${BASH_SOURCE[0]}")/../packaging/appimage/inputs.lock.json" "${artifact:-}" \
     "$(dirname "${BASH_SOURCE[0]}")/../packaging/appimage/static-closures.json" <<'PY'
 import hashlib, json, os, pathlib, re, sys
 root = pathlib.Path(sys.argv[1]).resolve()
+bridge = re.compile(r'^(?:lib)?(?:addict[-_]?(?:ffi|bridge)|uniffi)(?:[-_.]|$)', re.IGNORECASE)
 def fail(message):
     raise SystemExit(message)
 def require(pattern):
@@ -94,6 +98,8 @@ for pattern in ['bin/tesseract', 'shared/bin/tesseract', 'lib/libtesseract.so*',
         if str(path.relative_to(root)) not in inventory and str(path.resolve().relative_to(root)) not in inventory:
             fail('unrecorded OCR component: '+str(path.relative_to(root)))
 for p in root.rglob('*'):
+    if bridge.match(p.name) or p.suffix.lower() == '.xcframework':
+        fail('macOS bridge payload: ' + str(p.relative_to(root)))
     if p.is_symlink():
         target = p.resolve()
         if not target.is_relative_to(root) or not target.exists():
@@ -125,6 +131,8 @@ for directory, dirs, names in os.walk(root):
     for name in names + [d for d in dirs if os.path.islink(os.path.join(directory, d))]:
         present.append(os.path.relpath(os.path.join(directory, name), root))
 for name, component in sorted(components.items()):
+    if bridge.match(name):
+        fail('macOS bridge component: '+name)
     if not component.get('license') or not component.get('license_files'):
         fail('component without license: '+name)
     for rel in component['license_files']:

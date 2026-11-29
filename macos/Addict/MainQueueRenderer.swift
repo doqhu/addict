@@ -11,8 +11,8 @@ nonisolated final class MainQueueRenderer: LookupRenderer {
 
     func render(snapshot: LookupSnapshot, effects: [PanelEffect]) {
         let callbackOnMain = Thread.isMainThread
-        // The controller calls us serially. A single FIFO submission preserves both
-        // revision order and the pairing between a snapshot and its effects.
+        // Deliver every batch together. An older snapshot may still carry effects
+        // that must run before the effects paired with the next snapshot.
         DispatchQueue.main.async { [apply] in
             precondition(Thread.isMainThread)
             apply(snapshot, effects, callbackOnMain)

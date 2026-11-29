@@ -6,7 +6,7 @@
 #       .flatpak-builder/build packaging/flatpak/io.github.doqhu.Addict.yml
 #
 # The build has no network: the crates come from cargo-sources.json, which
-# scripts/flatpak-sources.sh regenerates from Cargo.lock.
+# scripts/flatpak-sources.sh generates from the projected Linux workspace.
 #
 # flatpak-builder-lint checks a build the way Flathub's build makes it, with
 # the screenshot flags of Flathub's flathub-build: the screenshots mirrored
@@ -147,6 +147,8 @@ modules:
       - CREDITS
       - packaging/licenses/crate-licenses.txt
     build-commands:
+      - python3 scripts/linux-workspace.py check . "$CARGO_HOME/vendor"
+      - python3 scripts/linux-workspace.py notices packaging/licenses/crate-licenses.txt
       - cargo --offline build --release --locked -p addict-app
       - install -Dm755 target/release/addict /app/bin/addict
       - install -Dm644 data/io.github.doqhu.Addict.desktop /app/share/applications/io.github.doqhu.Addict.desktop
@@ -158,13 +160,43 @@ modules:
         done
     sources:
       - type: dir
-        path: ../..
-        skip:
-          - .git
-          - .flatpak-builder
-          - target
-          - .idea
-          - _bmad
-          - _bmad-output
-          - experiments
+        path: ../../crates/addict-core
+        dest: crates/addict-core
+      - type: dir
+        path: ../../crates/addict-platform
+        dest: crates/addict-platform
+      - type: dir
+        path: ../../crates/addict-dictionary
+        dest: crates/addict-dictionary
+      - type: dir
+        path: ../../crates/addict-deepl
+        dest: crates/addict-deepl
+      - type: dir
+        path: ../../crates/addict-engine
+        dest: crates/addict-engine
+      - type: dir
+        path: ../../crates/addict-controller
+        dest: crates/addict-controller
+      - type: dir
+        path: ../../crates/addict-app
+        dest: crates/addict-app
+      - type: dir
+        path: ../../data
+        dest: data
+      - type: file
+        path: linux-Cargo.toml
+        dest-filename: Cargo.toml
+      - type: file
+        path: linux-Cargo.lock
+        dest-filename: Cargo.lock
+      - type: file
+        path: ../../scripts/linux-workspace.py
+        dest: scripts
+      - type: file
+        path: ../licenses/crate-licenses.txt
+        dest: packaging/licenses
+      - type: file
+        path: ../../LICENSE
+      - type: file
+        path: ../../CREDITS
       - cargo-sources.json

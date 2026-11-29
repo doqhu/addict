@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = self?.controller?.dispatch(event: event)
     }
 
+    private lazy var handlers = EffectHandlers { [weak self] event in
+        _ = self?.controller?.dispatch(event: event)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The hosted test owns its own controller and temporary profile.
         guard ProcessInfo.processInfo.environment["ADDICT_HOSTED_TEST"] != "1" else { return }
@@ -19,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 panel.apply(snapshot)
                 for effect in effects {
-                    panel.perform(effect)
+                    handlers.perform(effect, panel: panel)
                 }
             })
         } catch {
@@ -53,5 +57,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller = nil
+    }
+}
+
+@MainActor
+struct EffectHandlers {
+    let dispatch: (LookupEvent) -> Void
+    let storeKey: (String) -> KeyStoreResult
+
+    init(storeKey: @escaping (String) -> KeyStoreResult = { _ in .failed(failure: .unavailable) },
+         dispatch: @escaping (LookupEvent) -> Void) {
+        self.storeKey = storeKey
+        self.dispatch = dispatch
+    }
+
+    func perform(_ effect: PanelEffect, panel: LookupPanelController) {
+        switch effect {
+        case .showPanel, .presentCapture:
+            panel.show()
+        case .hidePanel:
+            panel.hide()
+        case let .openUrl(url):
+            if let target = URL(string: url) { NSWorkspace.shared.open(target) }
+        case let .writeClipboard(text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        case let .readSelection(id, _):
+            dispatch(.selectionRead(id: id, result: .failed(failure: .unavailable)))
+        case let .captureArea(id, _, _):
+            dispatch(.areaCaptured(id: id, result: .failed(failure: .unavailable), captureMs: nil))
+        case let .recognize(id, _, _, _):
+            dispatch(.textRecognized(id: id, result: .failed(failure: .unavailable),
+                                     timing: Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil)))
+        case let .chooseFile(id):
+            dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
+        case let .play(id, _):
+            dispatch(.played(id: id, result: .failed(failure: .failed(detail: "Playback is unavailable."))))
+        case let .storeKey(id, key):
+            let result = storeKey(key)
+            if case .success = result { dispatch(.keyChanged(key: .loaded(key: key))) }
+            dispatch(.keyStored(id: id, result: result))
+        case let .setLoginItem(id, _):
+            dispatch(.loginItemSet(id: id, result: .failed(failure: .unavailable), runnerMissing: true))
+        case .readLoginItem:
+            dispatch(.loginItemRead(shown: nil, runnerMissing: true))
+        case .bindShortcuts:
+            dispatch(.shortcutChanged(state: .failed(detail: "Shortcuts are unavailable.")))
+        case .configureShortcuts:
+            dispatch(.shortcutChanged(state: .configureAnswered(detail: "Shortcut configuration is unavailable.")))
+        case .quit:
+            NSApp.terminate(nil)
+        case .cancel:
+            // Fallbacks complete synchronously. Their terminal event is already queued.
+            break
+        case .recordCapture, .recordLookup, .recordOnline:
+            break
+        }
     }
 }

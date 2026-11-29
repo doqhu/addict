@@ -13,9 +13,8 @@
 #   runtime, and unexpected entitlements;
 # - scripts/release-upload.sh against a stub gh that keeps its releases in a
 #   temporary directory and records its calls;
-# - scripts/release-source.sh on a fixture git repository, with a stub cargo
-#   whose `vendor` writes one fake crate and whose `metadata` records where
-#   and with which CARGO_HOME it ran;
+# - scripts/release-source.sh on a mixed fixture git repository, with a stub
+#   cargo for lock pruning, vendoring and isolated offline resolution;
 # - scripts/release-appimage-assets.sh on a small fixture handoff, and the
 #   upload job's own two steps, read from release.yml, run on that fixture
 #   and a fixture source tarball against the stub gh.
@@ -354,8 +353,8 @@ code=0
 out=$(PATH="$tmp/bin:$PATH" GITHUB_SHA=0123abc "$root/scripts/release-upload.sh" dry-run "$tmp/many/a.txt" "$tmp/many/a.txt" 2>&1) || code=$?
 expect "many files: two files of one name are refused before any gh call" '[[ $code != 0 ]] && [[ $out == *"Two files named a.txt"* ]] && [[ ! -s $GH_STUB/calls ]]'
 
-# scripts/release-source.sh on a fixture git repository with one crate that
-# depends on one crates.io crate, and a stub cargo: `vendor` writes that
+# scripts/release-source.sh on a mixed fixture git repository. The Linux
+# binary depends on one crates.io crate, and the stub `vendor` writes that
 # crate into vendor/ and prints a configuration with an absolute path, as
 # cargo does; `metadata` records its working directory, its CARGO_HOME and
 # what that holds in $CARGO_STUB/metadata, and fails with the content of
@@ -365,13 +364,20 @@ cat > "$tmp/bin/cargo" <<'STUB'
 set -euo pipefail
 echo "$*" >> "$CARGO_STUB/calls"
 case ${1:-} in
+    update)
+        [[ "$*" == 'update --workspace --quiet' && -f Cargo.lock && ! -e macos && ! -e crates/addict-ffi ]] || exit 99
+        sed -i '/^# macOS packages/,$d' Cargo.lock ;;
     vendor)
         [[ "$*" == "vendor --locked --quiet vendor" ]] || { echo "stub cargo: unexpected call: $*" >&2; exit 99; }
         [[ -f Cargo.lock ]] || { echo "stub cargo: no Cargo.lock" >&2; exit 99; }
         mkdir -p vendor/fake-1.0.0/src
         printf '[package]\nname = "fake"\nversion = "1.0.0"\n' > vendor/fake-1.0.0/Cargo.toml
         echo 'pub fn fake() {}' > vendor/fake-1.0.0/src/lib.rs
-        echo '{"files":{},"package":"00"}' > vendor/fake-1.0.0/.cargo-checksum.json
+        printf '{"files":{},"package":"%064d"}\n' 0 > vendor/fake-1.0.0/.cargo-checksum.json
+        if [[ -f $CARGO_STUB/vendor-bridge ]]; then
+            cp -r vendor/fake-1.0.0 vendor/uniffi-0.32.2
+            sed -i 's/fake/uniffi/; s/1.0.0/0.32.2/' vendor/uniffi-0.32.2/Cargo.toml
+        fi
         printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s/vendor"\n' "$PWD" ;;
     metadata)
         { echo "cwd=$PWD"; echo "home=${CARGO_HOME:-}"; echo "home_entries=$(ls -A -- "${CARGO_HOME:-/nonexistent}" 2>/dev/null | wc -l)"
@@ -389,18 +395,29 @@ chmod +x "$tmp/bin/cargo"
 fixture_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"; }
 commit_time=1767225600 # 2026-01-01T00:00:00Z
 
-# source_repo DIR [MUTATION]: a fresh repository in DIR with one commit;
+# source_repo DIR [MUTATION]: a fresh mixed repository in DIR with one commit;
 # MUTATION, a shell command run in DIR before the commit, changes it. An
 # untracked file is left beside the commit.
 source_repo() {
     local dir=$1
-    mkdir -p "$dir/src" "$dir/scripts"
-    printf '[package]\nname = "app"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nfake = "1"\n' > "$dir/Cargo.toml"
+    mkdir -p "$dir/crates/"{addict-app,addict-ffi,uniffi-bindgen}/src "$dir/macos" "$dir/scripts"
+    cp "$root/scripts/linux-workspace.py" "$dir/scripts/"
+    cat > "$dir/Cargo.toml" <<'TOML'
+[workspace]
+members = [
+    "crates/addict-app",
+    "crates/addict-ffi",
+    "crates/uniffi-bindgen",
+]
+TOML
+    printf '[package]\nname = "addict-app"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nfake = "1"\n' > "$dir/crates/addict-app/Cargo.toml"
+    printf '[package]\nname = "addict-ffi"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nuniffi = "0.32"\n' > "$dir/crates/addict-ffi/Cargo.toml"
+    printf '[package]\nname = "uniffi-bindgen"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nuniffi = "0.32"\n' > "$dir/crates/uniffi-bindgen/Cargo.toml"
     cat > "$dir/Cargo.lock" <<'LOCK'
 version = 4
 
 [[package]]
-name = "app"
+name = "addict-app"
 version = "0.2.0"
 dependencies = [
  "fake",
@@ -411,8 +428,28 @@ name = "fake"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+
+# macOS packages
+[[package]]
+name = "addict-ffi"
+version = "0.2.0"
+dependencies = ["uniffi"]
+
+[[package]]
+name = "uniffi-bindgen"
+version = "0.2.0"
+dependencies = ["uniffi"]
+
+[[package]]
+name = "uniffi"
+version = "0.32.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1111111111111111111111111111111111111111111111111111111111111111"
 LOCK
-    echo 'pub fn app() {}' > "$dir/src/lib.rs"
+    echo 'pub fn app() {}' > "$dir/crates/addict-app/src/lib.rs"
+    echo 'pub fn ffi() {}' > "$dir/crates/addict-ffi/src/lib.rs"
+    echo 'fn main() {}' > "$dir/crates/uniffi-bindgen/src/main.rs"
+    echo 'import AppKit' > "$dir/macos/Addict.swift"
     printf '#!/bin/sh\necho tool\n' > "$dir/scripts/tool.sh"
     chmod +x "$dir/scripts/tool.sh"
     if [[ -n ${2:-} ]]; then (cd "$dir" && eval "$2"); fi
@@ -427,6 +464,7 @@ LOCK
 make_source() {
     export CARGO_STUB
     CARGO_STUB=$(mktemp -d "$tmp/cargo-stub.XXXXXX")
+    if [[ ${3:-} == vendor-bridge ]]; then touch "$CARGO_STUB/vendor-bridge"; fi
     code=0
     out=$( (cd "$1" && PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
         CARGO_HOME=$tmp/user-cargo-home "$root/scripts/release-source.sh" 0.2.0 "$2") 2>&1) || code=$?
@@ -437,6 +475,7 @@ expect_source() { if eval "$2"; then pass "$1"; else fail "$1"; echo "  output: 
 
 # Tagged tree.
 source_repo "$tmp/repo"
+echo 'uncommitted edit' > "$tmp/repo/crates/addict-app/src/lib.rs"
 mkdir "$tmp/user-cargo-home"; echo full > "$tmp/user-cargo-home/config.toml"
 make_source "$tmp/repo" "$tmp/source-out"
 expect_source "source tarball: exit 0" '[[ $code == 0 ]]'
@@ -451,13 +490,16 @@ with tarfile.open(sys.argv[1], 'r:xz') as t:
     print('mtimes=' + ' '.join(sorted({str(int(m.mtime)) for m in members})))
     for m in members:
         print('member=%s %o' % (m.name, m.mode))
+    for relative in ('Cargo.toml', 'Cargo.lock', 'crates/addict-app/src/lib.rs'):
+        print(relative + '=' + t.extractfile('addict-0.2.0/' + relative).read().decode().replace('\n', '|'))
     print('config=' + t.extractfile('addict-0.2.0/.cargo/config.toml').read().decode().replace('\n', '|'))
 PY2
 listing() { grep -q -- "$1" "$tmp/source-listing"; }
 expect_source "source tarball: one top directory addict-0.2.0" 'listing "^tops=addict-0.2.0$"'
 expect_source "source tarball: owner 0 and the commit time on every member" 'listing "^owners=0:0$" && listing "^mtimes=$commit_time$"'
-expect_source "source tarball: the tracked tree, the executable kept" 'listing "^member=addict-0.2.0/Cargo.lock 644$" && listing "^member=addict-0.2.0/src/lib.rs 644$" && listing "^member=addict-0.2.0/scripts/tool.sh 755$"'
+expect_source "source tarball: tracked Linux source content and executable modes" 'listing "^member=addict-0.2.0/Cargo.lock 644$" && listing "^crates/addict-app/src/lib.rs=pub fn app() {}" && listing "^member=addict-0.2.0/scripts/tool.sh 755$"'
 expect_source "source tarball: no untracked file" '! listing "untracked.txt"'
+expect_source "source tarball: no bridge workspace members, sources or lock entries" '! listing "addict-ffi|uniffi|addict-0.2.0/macos"'
 expect_source "source tarball: the crate in vendor/" 'listing "^member=addict-0.2.0/vendor/fake-1.0.0/Cargo.toml " && listing "^member=addict-0.2.0/vendor/fake-1.0.0/.cargo-checksum.json "'
 expect_source "source tarball: .cargo/config.toml replaces crates-io with the relative directory vendor" 'listing "^config=.*\[source.crates-io\]|replace-with = \"vendored-sources\"|.*\[source.vendored-sources\]|directory = \"vendor\"|$" && ! listing "^config=.*$tmp"'
 expect_source "source tarball: the offline check ran in the unpacked tarball, not the checkout" 'grep -q "^cwd=.*/addict-0.2.0$" "$CARGO_STUB/metadata" && ! grep -q "^cwd=$tmp/repo" "$CARGO_STUB/metadata"'
@@ -486,6 +528,8 @@ refuse_source "config in tree" "the tree already has .cargo/config.toml" "$tmp/s
 source_repo "$tmp/repo-vendor" 'mkdir vendor && echo x > vendor/x'
 make_source "$tmp/repo-vendor" "$tmp/source-out-vendor"
 refuse_source "vendor/ in tree" "the tree already has vendor" "$tmp/source-out-vendor"
+make_source "$tmp/repo" "$tmp/source-out-bridge" vendor-bridge
+refuse_source "vendored bridge dependency" "unexpected vendored crate: uniffi-0.32.2" "$tmp/source-out-bridge"
 source_repo "$tmp/repo-old-config" 'mkdir .cargo && echo "[net]" > .cargo/config'
 make_source "$tmp/repo-old-config" "$tmp/source-out-old-config"
 refuse_source "old config name in tree" "the tree already has .cargo/config:" "$tmp/source-out-old-config"

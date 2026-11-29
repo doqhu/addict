@@ -102,20 +102,19 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         result.rootView = LookupResultView(article: snapshot.article)
     }
 
-    func perform(_ effect: PanelEffect) {
-        switch effect {
-        case .showPanel:
-            panel.orderFrontRegardless()
-            panel.makeKey()
-            panel.makeFirstResponder(field)
-        case .hidePanel:
-            panel.orderOut(nil)
-            dispatch(.panelClosed)
-        }
+    func show() {
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        panel.makeFirstResponder(field)
+    }
+
+    func hide() {
+        panel.orderOut(nil)
+        dispatch(.panelClosed)
     }
 
     func controlTextDidChange(_ notification: Notification) {
-        dispatch(.fieldEdited(text: field.stringValue, replaced: false))
+        dispatch(.fieldEdited(text: field.stringValue, replaced: false, source: nil))
     }
 
     @objc private func submitField() {

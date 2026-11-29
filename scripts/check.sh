@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Check the product crates: format, lint, build, tests and guards.
-# The guards keep GTK and Linux dependencies out of the engine and controller
-# (AD-17), keep directory reads in the shell (AD-9) and require platform facts
-# to be injected into the controller (AD-22).
+# The guards keep GTK and Linux dependencies out of the engine, controller and
+# Swift bridge, and keep the bridge outside the Linux app. The controller
+# receives directory paths and platform facts from the shells (AD-9, AD-22).
 #
 # `scripts/check.sh guard` runs the guards and each standalone check.
 set -euo pipefail
@@ -19,7 +19,10 @@ case "$MODE" in
 esac
 
 PRODUCT=(addict-core addict-platform addict-dictionary addict-deepl addict-engine addict-controller addict-app)
-GUARDED=(addict-core addict-platform addict-dictionary addict-deepl addict-engine addict-controller)
+GUARDED=(addict-core addict-platform addict-dictionary addict-deepl addict-engine addict-controller addict-app)
+if [[ -f crates/addict-ffi/Cargo.toml ]]; then
+    GUARDED+=(addict-ffi)
+fi
 PKG_ARGS=()
 for crate in "${PRODUCT[@]}"; do
     PKG_ARGS+=(-p "$crate")
@@ -27,15 +30,17 @@ done
 
 # GTK, its supporting libraries and their -sys crates.
 GTK='gtk4|gtk4-[a-z0-9-]+|gdk4|gdk4-[a-z0-9-]+|gsk4|gsk4-[a-z0-9-]+|gio|gio-sys|glib|glib-[a-z0-9-]+|gobject-sys|pango|pango-sys|gdk-pixbuf|gdk-pixbuf-sys|cairo-rs|cairo-sys-rs|graphene-rs|graphene-sys'
-# The Linux adapters and what only they bring: the portals, D-Bus, the tray.
-PLATFORM='addict-platform|ashpd|zbus|ksni'
+# The Linux shell adapters, display, portals, D-Bus, tray and audio stack.
+PLATFORM='addict-platform|ashpd|zbus|ksni|dbus([-_][a-z0-9-]+)?|wayland[-_][a-z0-9-]+|x11|x11rb([-_][a-z0-9-]+)?|gstreamer([-_][a-z0-9-]+)?|pipewire([-_][a-z0-9-]+)?'
 # The Swift bridge stays above the controller.
-UNIFFI='uniffi|uniffi[-_][a-z0-9_-]+'
+BRIDGE='addict-ffi|uniffi|uniffi[-_][a-z0-9_-]+'
 
 # The packages `crate` must not reach, as one anchored pattern.
 forbidden() {
     case "$1" in
-        addict-engine|addict-controller) echo "^($GTK|$PLATFORM|$UNIFFI)$" ;;
+        addict-engine|addict-controller) echo "^($GTK|$PLATFORM|$BRIDGE)$" ;;
+        addict-ffi) echo "^($GTK|$PLATFORM)$" ;;
+        addict-app) echo "^($BRIDGE)$" ;;
         *) echo "^($GTK)$" ;;
     esac
 }
@@ -59,7 +64,7 @@ fi
 echo "==> dependency guard"
 for crate in "${GUARDED[@]}"; do
     # Own assignment: a cargo tree failure aborts the script (set -e).
-    tree=$(cargo tree -p "$crate" --prefix none --edges normal,build,dev --target all --all-features)
+    tree=$(cargo tree --locked -p "$crate" --prefix none --edges normal,build,dev --target all --all-features)
     leaked=$(printf '%s\n' "$tree" | awk '{print $1}' | grep -E "$(forbidden "$crate")" | sort -u || true)
     if [[ -n "$leaked" ]]; then
         echo "error: $crate depends on forbidden packages:" >&2

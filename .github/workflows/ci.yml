@@ -72,7 +72,7 @@ jobs:
         run: runuser -u tester -- cargo test --locked --workspace
 
       # Check the shared engine and controller independently of the GTK app.
-      - name: Guard shared dependencies, directory reads and platform predicates
+      - name: Guard shared dependencies and the Linux and macOS boundary
         run: runuser -u tester -- scripts/check.sh guard
 
   macos:
@@ -184,8 +184,7 @@ jobs:
       - name: Scan the history for DeepL keys and home paths
         run: '"$RUNNER_TEMP/gitleaks" git --config .github/secret-scan.toml --redact --no-banner .'
 
-  # The Flatpak's generated files: the crate sources and the crate licenses
-  # must be regenerated with every change to Cargo.lock.
+  # The generated Linux workspace, crate sources and notices track Cargo's pins.
   flatpak-sources:
     runs-on: ubuntu-24.04
     env:
@@ -227,10 +226,13 @@ jobs:
 
       - name: Check that the committed files are current
         run: |
-          if ! git diff --exit-code --stat -- packaging/flatpak/cargo-sources.json packaging/licenses/crate-licenses.txt; then
-            echo "::error::The committed files differ from what Cargo.lock and packaging/licenses produce: run scripts/flatpak-sources.sh and scripts/crate-licenses.sh and commit what they write."
+          if ! git diff --exit-code --stat -- packaging/flatpak/linux-Cargo.toml packaging/flatpak/linux-Cargo.lock packaging/flatpak/cargo-sources.json packaging/licenses/crate-licenses.txt; then
+            echo "::error::The generated workspace, sources or notices differ: run scripts/flatpak-sources.sh and scripts/crate-licenses.sh and commit what they write."
             exit 1
           fi
+
+      - name: Build and verify the committed Linux source archive
+        run: scripts/release-source.sh ci "$RUNNER_TEMP/linux-source"
 
   flatpak:
     needs: flatpak-sources
@@ -261,8 +263,9 @@ jobs:
 
       # The screenshots mirrored, with full URLs and committed to their own
       # ref, as Flathub's build makes them: the repo lint needs that. The
-      # build and the repo stay outside the checkout, which the addict module
-      # copies as its source. The bundle is uploaded as a workflow artifact.
+      # build and the repo stay outside the checkout. The addict module checks
+      # its staged Rust crates and compiles offline. The bundle is uploaded
+      # as a workflow artifact.
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: packaging/flatpak/io.github.doqhu.Addict.yml
@@ -270,6 +273,18 @@ jobs:
           mirror-screenshots-url: https://dl.flathub.org/media
           build-dir: ../flatpak-build
           repo-dir: ../flatpak-repo
+
+      - name: Check the installed Flatpak contents and Rust notices
+        run: |
+          bridge=$(find ../flatpak-build/files \( -iname '*addict-ffi*' -o -iname '*addict_ffi*' -o -iname '*addictbridge*' -o -iname '*uniffi*' -o -iname '*.xcframework' \) -print -quit)
+          if [ -n "$bridge" ]; then
+            echo "::error::macOS bridge payload in the Flatpak: $bridge"
+            exit 1
+          fi
+          notices=$(find ../flatpak-build/files/share/licenses -name crate-licenses.txt)
+          test -n "$notices"
+          cmp packaging/licenses/crate-licenses.txt "$notices"
+          python3 scripts/linux-workspace.py notices "$notices"
 
       - name: Lint the manifest
         run: flatpak-builder-lint manifest packaging/flatpak/io.github.doqhu.Addict.yml

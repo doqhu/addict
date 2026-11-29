@@ -32,15 +32,21 @@ enum Profile {
 
 @MainActor
 func startLookup(in profile: ProfilePaths, renderer: LookupRenderer) throws -> LookupController {
-    try LookupController.start(
+    let hint = InstallHint(engine: nil, data: nil)
+    return try LookupController.start(
         profile: profile,
         capabilities: PlatformCapabilities(
-            hasCapture: false, readBeforeShow: true, backShortcut: "⌘[", forwardShortcut: "⌘]"
+            name: "macOS", keyLocationHint: "Saved in the Keychain.",
+            hasCapture: false, readBeforeShow: true, ocrLanguages: [],
+            installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]"
         ),
         facts: StartupFacts(
             accessibility: AXIsProcessTrusted() ? .granted : .notDetermined,
             screenRecording: CGPreflightScreenCaptureAccess() ? .granted : .notDetermined,
-            startsAtLogin: SMAppService.mainApp.status == .enabled
+            key: .failed(failure: .missing), recording: false,
+            release: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            loginItem: LoginItemShown(on: SMAppService.mainApp.status == .enabled, legacy: false),
+            bindings: nil
         ),
         renderer: renderer
     )

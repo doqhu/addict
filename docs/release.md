@@ -62,10 +62,10 @@ this repository, which apps 0.2.x and 0.4.x read, is never touched either.
 The source tarball:
 
 - `addict-<version>-vendored.tar.xz`, such as
-  `addict-0.2.0-vendored.tar.xz`: the tree of the tag's commit
-  (`git archive`), with every crate of its `Cargo.lock` in `vendor/`
-  (`cargo vendor --locked`) and a `.cargo/config.toml` that replaces
-  crates.io with `directory = "vendor"`, relative to the tree. Everything is
+  `addict-0.2.0-vendored.tar.xz`: the Linux workspace from the tag's commit
+  (`git archive`), with its pinned crates in `vendor/` (`cargo vendor
+  --locked`) and a `.cargo/config.toml` that replaces crates.io with
+  `directory = "vendor"`, relative to the tree. Everything is
   under one top directory, `addict-<version>/`. 0.1.1's is 28 MB.
 - `addict-<version>-vendored.tar.xz.sha256`: its SHA-256, in the format of
   `sha256sum`.

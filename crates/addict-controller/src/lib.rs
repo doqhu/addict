@@ -170,6 +170,25 @@ pub struct ArticleId {
     generation: u64,
 }
 
+impl ArticleId {
+    pub fn from_parts(text: u64, generation: u64) -> Self {
+        Self { text, generation }
+    }
+    pub fn parts(self) -> (u64, u64) {
+        (self.text, self.generation)
+    }
+}
+impl From<u64> for RequestId {
+    fn from(id: u64) -> Self {
+        Self(id)
+    }
+}
+impl From<RequestId> for u64 {
+    fn from(id: RequestId) -> Self {
+        id.0
+    }
+}
+
 /// The text field: what it holds and how often the controller set it.
 ///
 /// The shell keeps its own text while typing; it replaces its text only

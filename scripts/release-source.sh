@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The source tarball of the release: the tree of the checked-out commit with
-# every crate vendored, so it builds with no network.
+# The Linux source tarball of the release: the Linux workspace from the
+# checked-out commit with its crates vendored for offline builds.
 #
 #   release-source.sh VERSION OUT_DIR
 #
@@ -8,9 +8,9 @@
 # with NAME = addict-VERSION-vendored.tar.xz:
 #
 #   NAME           the tree under the one top directory addict-VERSION/: the
-#                  `git archive` of HEAD, plus vendor/ (`cargo vendor --locked`
-#                  of its Cargo.lock) and .cargo/config.toml, which replaces
-#                  crates-io with `directory = "vendor"`
+#                  `git archive` of HEAD projected to the Linux workspace,
+#                  with vendor/ (`cargo vendor --locked` of its Cargo.lock)
+#                  and .cargo/config.toml pointing at that vendor directory
 #   NAME.sha256    its SHA-256, in the format of sha256sum
 #
 # With the same cargo, tar and xz, the same commit gives the same bytes:
@@ -74,6 +74,8 @@ while IFS= read -r line; do
     fi
 done < <(grep -E '^source = ' -- "$src/Cargo.lock" || true)
 
+python3 "$src/scripts/linux-workspace.py" stage "$src"
+
 # The crates. cargo prints a configuration with an absolute path; the
 # tarball carries its own, relative one, so it works wherever it is
 # unpacked, also with the top directory stripped.
@@ -103,6 +105,7 @@ size=$(stat -c %s -- "$work/$name")
 mkdir -- "$work/check" "$work/cargo-home"
 tar -C "$work/check" -xJf "$work/$name"
 [[ $(ls -A -- "$work/check") == "$top" ]] || die "the tarball has more than the top directory $top: no source tarball is written."
+python3 "$src/scripts/linux-workspace.py" check "$work/check/$top" "$work/check/$top/vendor"
 (cd -- "$work/check/$top" && CARGO_HOME=$work/cargo-home cargo metadata --offline --locked --format-version 1 > /dev/null) \
     || die "cargo metadata --offline --locked fails in the unpacked tarball: no source tarball is written."
 

@@ -185,6 +185,7 @@ for name, entry in json.load(open(sys.argv[4]))['components'].items():
 for component in components.values():
     for name in component['license_files']:
         p = r/name; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(b'fixture notice')
+(r/'share/licenses/addict/crate-licenses.txt').write_text('Used by:\n  fixture 1.0.0\n')
 inventory = r/'share/licenses/components.json'
 inventory.write_text('{}')
 files = {}
@@ -196,6 +197,14 @@ inventory.write_text(json.dumps({'schema': 1, 'components': components, 'files':
 PY
 check=("$root/scripts/check-appimage.sh" --appdir "$work/AppDir")
 "${check[@]}" > /dev/null
+touch "$work/AppDir/lib/libaddict_ffi.a"
+refuse 'macOS bridge payload: lib/libaddict_ffi.a' "${check[@]}"
+rm "$work/AppDir/lib/libaddict_ffi.a"
+notices=$work/AppDir/share/licenses/addict/crate-licenses.txt
+cp "$notices" "$work/clean-notices"
+printf '  uniffi_core 0.32.2\n' >> "$notices"
+refuse 'bridge dependency in Linux notices: uniffi_core' "${check[@]}"
+mv "$work/clean-notices" "$notices"
 for plugin in autodetect pulseaudio ogg vorbis; do
     path="lib/gstreamer-1.0/libgst$plugin.so"
     mv "$work/AppDir/$path" "$work/removed"

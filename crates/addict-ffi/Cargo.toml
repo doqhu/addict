@@ -10,6 +10,7 @@ publish.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+addict-dictionary = { path = "../addict-dictionary" }
 addict-controller = { path = "../addict-controller" }
 addict-core = { path = "../addict-core" }
 addict-deepl = { path = "../addict-deepl" }
@@ -18,5 +19,4 @@ thiserror = "2"
 uniffi = { version = "=0.32.2", default-features = false }
 
 [dev-dependencies]
-addict-dictionary = { path = "../addict-dictionary" }
 tempfile = "3"

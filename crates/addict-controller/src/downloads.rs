@@ -41,6 +41,18 @@ pub struct OfferView {
 }
 
 impl OfferView {
+    pub fn into_parts(self) -> (OfferId, bool, Language, Vec<Published>, OfferPhase) {
+        let Self {
+            id,
+            recovery,
+            my_language,
+            listed,
+            phase,
+            finished_queue: _,
+        } = self;
+        (id, recovery, my_language, listed, phase)
+    }
+
     /// The per-source results remain available after the aggregate result.
     pub fn queue(&self) -> Option<&view::Queue> {
         match &self.phase {
