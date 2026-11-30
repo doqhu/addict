@@ -241,3 +241,29 @@ login item and Keychain even when launched with a fixture profile.
 
 Record the Mac model, macOS version and observations under the story plan's
 Implementation Notes.
+
+## Check first-run dictionary setup on both Macs
+
+Use a fresh disposable macOS account on each Mac with
+`ADDICT_FIXTURE_PROFILE` unset. In an existing disposable account, quit Addict
+and move `~/Library/Application Support/addict` aside before starting each
+fresh-profile scenario.
+
+1. Launch Addict and confirm **Welcome to Addict** opens at **Step 1 of 3**
+   without a permission prompt. Change **My language**, press Return to
+   continue, then go Back and confirm the selected language is retained.
+2. Record a new Read shortcut on step 2. Check that the displayed binding
+   updates and matches Settings. Continue and check that each dictionary has a
+   size and the total names the chosen language and approximate download size.
+3. Start downloading. Check the queue, progress, and **How it works**.
+   Close the window with its red button or Esc during the download. Confirm
+   that it reopens when installation ends and shows the ready page when all
+   dictionaries installed. Press Return and check that the empty lookup panel
+   opens without a permission prompt.
+4. In a second fresh profile, choose **Not now** and relaunch. Confirm no
+   first-run window or permission prompt appears. Open **Settings → Dictionaries**
+   and request a download. Confirm recovery uses a single page without a step
+   counter or Back and Continue.
+
+Record the Intel and Apple silicon observations under Implementation Notes in
+the story plan.

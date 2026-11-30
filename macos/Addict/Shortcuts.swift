@@ -83,16 +83,20 @@ struct ShortcutRecorders: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingsRow(labels.readShortcut) {
-                KeyboardShortcuts.Recorder(for: .read)
-                    .shortcutValidation { validate($0, against: .capture) }
-                    .accessibilityLabel(Text(labels.readShortcut))
+                recorder(.read, title: labels.readShortcut)
             }
             SettingsRow(labels.captureShortcut) {
-                KeyboardShortcuts.Recorder(for: .capture)
-                    .shortcutValidation { validate($0, against: .read) }
-                    .accessibilityLabel(Text(labels.captureShortcut))
+                recorder(.capture, title: labels.captureShortcut)
             }
         }
+    }
+
+    func recorder(_ action: ShortcutAction, title: String) -> some View {
+        let name: KeyboardShortcuts.Name = action == .read ? .read : .capture
+        let other: KeyboardShortcuts.Name = action == .read ? .capture : .read
+        return KeyboardShortcuts.Recorder(for: name)
+            .shortcutValidation { validate($0, against: other) }
+            .accessibilityLabel(Text(title))
     }
 
     private func validate(_ shortcut: KeyboardShortcuts.Shortcut,

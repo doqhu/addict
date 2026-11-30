@@ -616,16 +616,26 @@ pub struct Published {
     pub format: u32,
     pub size: u64,
     pub sha256: String,
+    pub title: String,
+    pub size_text: String,
+    pub credit: Option<String>,
 }
 impl From<addict_dictionary::release::Published> for Published {
     fn from(value: addict_dictionary::release::Published) -> Self {
+        let size_text = view::first_run::offered_text(&value);
         let addict_dictionary::release::Published {
             name,
             format,
             size,
             sha256,
         } = value;
+        let title = view::first_run::describe(&name)
+            .map_or_else(|| name.clone(), |(_, title)| title.to_owned());
+        let credit = view::first_run::row_credit_text(&name);
         Self {
+            title,
+            size_text,
+            credit,
             name,
             format,
             size,
@@ -714,10 +724,15 @@ impl From<addict_engine::dictionaries::Indexes> for Indexes {
 pub struct QueueRow {
     pub index: Published,
     pub state: QueueState,
+    pub status_text: String,
+    pub percent: u64,
+    pub reason: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum OfferPhase {
-    Listing,
+    Listing {
+        step: Option<FirstRunStep>,
+    },
     Installing,
     Ended {
         heading: String,
@@ -725,7 +740,185 @@ pub enum OfferPhase {
         complete: bool,
     },
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FirstRunStep {
+    MyLanguage,
+    Shortcuts,
+    Confirm,
+}
+
+impl From<controller::FirstRunStep> for FirstRunStep {
+    fn from(value: controller::FirstRunStep) -> Self {
+        match value {
+            controller::FirstRunStep::MyLanguage => Self::MyLanguage,
+            controller::FirstRunStep::Shortcuts => Self::Shortcuts,
+            controller::FirstRunStep::Confirm => Self::Confirm,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ShortcutAction {
+    Read,
+    Capture,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FirstRunShortcut {
+    pub action: ShortcutAction,
+    pub title: String,
+    pub description: String,
+    pub binding: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FirstRun {
+    pub step_line: Option<String>,
+    pub total_line: String,
+    pub shortcuts_body: String,
+    pub shortcuts: Vec<FirstRunShortcut>,
+    pub how_it_works: Vec<String>,
+    pub ready_line: String,
+}
+
+impl From<controller::FirstRunView> for FirstRun {
+    fn from(value: controller::FirstRunView) -> Self {
+        let controller::FirstRunView {
+            step_line,
+            total_line,
+            shortcuts_body,
+            shortcuts,
+            how_it_works,
+            ready_line,
+        } = value;
+        let shortcuts = shortcuts
+            .into_iter()
+            .filter_map(|row| {
+                let controller::FirstRunShortcut {
+                    title,
+                    description,
+                    binding,
+                } = row;
+                let action = match title {
+                    view::settings::READ_SHORTCUT => ShortcutAction::Read,
+                    view::settings::CAPTURE_SHORTCUT => ShortcutAction::Capture,
+                    _ => return None,
+                };
+                Some(FirstRunShortcut {
+                    action,
+                    title: title.into(),
+                    description: description.into(),
+                    binding,
+                })
+            })
+            .collect();
+        Self {
+            step_line,
+            total_line,
+            shortcuts_body,
+            shortcuts,
+            how_it_works: how_it_works
+                .into_iter()
+                .enumerate()
+                .map(|(index, point)| format!("{}. {point}", index + 1))
+                .collect(),
+            ready_line,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OfferLabels {
+    pub window_title: String,
+    pub title: String,
+    pub heading: String,
+    pub eyebrow: String,
+    pub language_body: String,
+    pub my_language: String,
+    pub my_language_hint: String,
+    pub shortcuts_heading: String,
+    pub shortcuts_note: String,
+    pub how_it_works: String,
+    pub body: String,
+    pub installing_heading: String,
+    pub installing_body: String,
+    pub ready_body: String,
+    pub after_failure: String,
+    pub start: String,
+    pub credit: String,
+    pub not_now: String,
+    pub close: String,
+    pub cancel: String,
+    pub cancel_all: String,
+    pub retry: String,
+    pub recovery_heading: String,
+    pub continue_button: String,
+    pub back: String,
+    pub download: String,
+}
+
+impl OfferLabels {
+    fn shared() -> Self {
+        use view::first_run::*;
+        Self {
+            window_title: WINDOW_TITLE.into(),
+            title: TITLE.into(),
+            heading: HEADING.into(),
+            eyebrow: EYEBROW.into(),
+            language_body: LANGUAGE_BODY.into(),
+            my_language: MY_LANGUAGE.into(),
+            my_language_hint: MY_LANGUAGE_HINT.into(),
+            shortcuts_heading: SHORTCUTS_HEADING.into(),
+            shortcuts_note: SHORTCUTS_NOTE.into(),
+            how_it_works: HOW_IT_WORKS.into(),
+            body: BODY.into(),
+            installing_heading: INSTALLING_HEADING.into(),
+            installing_body: INSTALLING_BODY.into(),
+            ready_body: READY_BODY.into(),
+            after_failure: AFTER_FAILURE.into(),
+            start: START.into(),
+            credit: CREDIT.into(),
+            not_now: NOT_NOW.into(),
+            close: CLOSE.into(),
+            cancel: CANCEL.into(),
+            cancel_all: CANCEL_ALL.into(),
+            retry: RETRY.into(),
+            recovery_heading: RECOVERY_HEADING.into(),
+            continue_button: CONTINUE.into(),
+            back: BACK.into(),
+            download: DOWNLOAD.into(),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OfferProgress {
+    pub current: String,
+    pub bytes: String,
+    pub counts: String,
+    pub fraction: f64,
+    pub step: Option<String>,
+}
+
+impl From<view::first_run::Progress> for OfferProgress {
+    fn from(progress: view::first_run::Progress) -> Self {
+        let view::first_run::Progress {
+            current,
+            bytes,
+            counts,
+            fraction,
+            step,
+        } = progress;
+        Self {
+            current,
+            bytes,
+            counts,
+            fraction,
+            step,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Offer {
     pub id: u64,
     pub recovery: bool,
@@ -733,28 +926,61 @@ pub struct Offer {
     pub listed: Vec<Published>,
     pub phase: OfferPhase,
     pub queue: Option<Vec<QueueRow>>,
+    pub progress: Option<OfferProgress>,
+    pub first_run: Option<FirstRun>,
+    pub eyebrow: String,
 }
 impl From<controller::OfferView> for Offer {
     fn from(v: controller::OfferView) -> Self {
-        let queue = v.queue().map(|q| {
-            q.rows()
+        use view::first_run::{self, RowState};
+
+        let progress = v.queue().map(|queue| first_run::progress(queue).into());
+        let queue = v.queue().map(|queue| {
+            queue
+                .rows()
                 .iter()
                 .cloned()
-                .map(|(index, state)| QueueRow {
-                    index: index.into(),
-                    state: state.into(),
+                .map(|(index, state)| {
+                    let status_text = if !v.recovery && matches!(state, RowState::Running { .. }) {
+                        first_run::INSTALLING.to_owned()
+                    } else {
+                        state.text(index.size)
+                    };
+                    let percent = match &state {
+                        RowState::Running { received } => first_run::percent(*received, index.size),
+                        RowState::Installed => 100,
+                        RowState::Queued | RowState::Failed(_) | RowState::Cancelled => 0,
+                    };
+                    let reason = match &state {
+                        RowState::Failed(message) => {
+                            Some(first_run::reason_text(&index.name, message))
+                        }
+                        _ => None,
+                    };
+                    QueueRow {
+                        index: index.into(),
+                        state: state.into(),
+                        status_text,
+                        percent,
+                        reason,
+                    }
                 })
                 .collect()
         });
-        let (id, recovery, my_language, listed, phase) = v.into_parts();
+        let (id, recovery, my_language, listed, phase, first_run) = v.into_parts();
         Self {
             id: id.into(),
             recovery,
             my_language: my_language.into(),
+            first_run: first_run.map(Into::into),
+            eyebrow: view::first_run::eyebrow_text(recovery, listed.len()),
             listed: listed.into_iter().map(Into::into).collect(),
             queue,
+            progress,
             phase: match phase {
-                controller::OfferPhase::Listing { .. } => OfferPhase::Listing,
+                controller::OfferPhase::Listing { step } => OfferPhase::Listing {
+                    step: step.map(Into::into),
+                },
                 controller::OfferPhase::Installing(_) => OfferPhase::Installing,
                 controller::OfferPhase::Ended {
                     heading,
@@ -769,7 +995,7 @@ impl From<controller::OfferView> for Offer {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Downloads {
     pub indexes: Option<Indexes>,
     pub offer: Option<Offer>,
@@ -854,7 +1080,7 @@ impl From<controller::Permissions> for Permissions {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LookupSnapshot {
     pub revision: u64,
     pub field_text: String,
@@ -891,6 +1117,7 @@ pub struct LookupSnapshot {
     pub answered: Option<Language>,
     pub settings: Settings,
     pub settings_labels: SettingsLabels,
+    pub offer_labels: OfferLabels,
     pub downloads: Downloads,
     pub playback: Option<Playback>,
     pub fatal: Option<Fatal>,
@@ -1048,6 +1275,7 @@ impl From<controller::ViewState> for LookupSnapshot {
             answered: answered.map(Into::into),
             settings,
             settings_labels: SettingsLabels::shared(),
+            offer_labels: OfferLabels::shared(),
             downloads: downloads.into(),
             playback: playback.map(Into::into),
             fatal: fatal.map(Into::into),

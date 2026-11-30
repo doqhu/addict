@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 panel.apply(snapshot)
                 handlers.settings.apply(snapshot)
+                handlers.firstRun.apply(snapshot)
                 for effect in effects {
                     handlers.perform(effect, panel: panel)
                 }
@@ -74,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         handlers.settings.tearDown()
+        handlers.firstRun.tearDown()
         handlers.stopShortcuts()
         controller = nil
     }
@@ -86,6 +88,7 @@ final class EffectHandlers: NSObject {
     private let loginItem: any LoginItem
     private let chooseFile: @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void
     private(set) lazy var settings = SettingsWindow(dispatch: dispatch)
+    private(set) lazy var firstRun = FirstRunWindow(dispatch: dispatch)
     private let openURL: (URL) -> Void
     private let playback: PlaybackAdapter
     private let permissions: PermissionService

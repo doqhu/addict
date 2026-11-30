@@ -53,7 +53,36 @@ pub struct PlatformCapabilities {
     pub install_hints: InstallHints,
     pub back_shortcut: String,
     pub forward_shortcut: String,
+    pub first_run: FirstRunWording,
 }
+#[derive(Default, uniffi::Record)]
+pub struct FirstRunWording {
+    pub shortcuts_body: String,
+    pub read_fallback: String,
+    pub capture_fallback: String,
+    pub permission_note: Option<String>,
+    pub home: String,
+}
+
+impl From<FirstRunWording> for controller::FirstRunWording {
+    fn from(value: FirstRunWording) -> Self {
+        let FirstRunWording {
+            shortcuts_body,
+            read_fallback,
+            capture_fallback,
+            permission_note,
+            home,
+        } = value;
+        Self {
+            shortcuts_body,
+            read_fallback,
+            capture_fallback,
+            permission_note,
+            home,
+        }
+    }
+}
+
 #[derive(Default, uniffi::Record)]
 pub struct InstallHints {
     pub en: InstallHint,
@@ -71,6 +100,12 @@ pub struct StartupFacts {
     pub login_item: Option<LoginItemShown>,
     pub bindings: Option<Bindings>,
 }
+/// Production dictionary release endpoint. Tests can supply a local endpoint in StartupFacts.
+#[uniffi::export]
+pub fn dictionary_release_base_url() -> String {
+    addict_engine::download::BASE_URL.to_owned()
+}
+
 #[uniffi::export(with_foreign)]
 pub trait LookupRenderer: Send + Sync {
     fn render(&self, snapshot: LookupSnapshot, effects: Vec<PanelEffect>);
@@ -116,9 +151,10 @@ impl LookupController {
             install_hints: InstallHints { en, es, ca, ru },
             back_shortcut,
             forward_shortcut,
+            first_run,
         } = capabilities;
         let platform = controller::Platform {
-            first_run: controller::FirstRunWording::default(), // story 2.7
+            first_run: first_run.into(),
             name,
             key_location_hint,
             key_store_hint,

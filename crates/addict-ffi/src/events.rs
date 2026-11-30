@@ -143,6 +143,15 @@ pub enum LookupEvent {
     OfferPresented {
         id: u64,
     },
+    OfferContinuePressed {
+        id: u64,
+    },
+    OfferBackPressed {
+        id: u64,
+    },
+    OfferStartPressed {
+        id: u64,
+    },
     OfferDownloadPressed {
         id: u64,
     },
@@ -293,6 +302,9 @@ impl From<LookupEvent> for controller::Event {
             },
             LookupEvent::ShortcutChanged { state } => Self::ShortcutChanged(state.into()),
             LookupEvent::OfferPresented { id } => Self::OfferPresented(id.into()),
+            LookupEvent::OfferContinuePressed { id } => Self::OfferContinuePressed(id.into()),
+            LookupEvent::OfferBackPressed { id } => Self::OfferBackPressed(id.into()),
+            LookupEvent::OfferStartPressed { id } => Self::OfferStartPressed(id.into()),
             LookupEvent::OfferDownloadPressed { id } => Self::OfferDownloadPressed(id.into()),
             LookupEvent::OfferNotNowPressed { id } => Self::OfferNotNowPressed(id.into()),
             LookupEvent::OfferCancelPressed { id, name } => {
@@ -340,7 +352,7 @@ const _: fn(controller::Event) = |event| {
         | LoginItemToggled(_)
         | ShortcutChanged(_)
         | OfferPresented(_)
-        | OfferContinuePressed(_) // story 2.7
+        | OfferContinuePressed(_)
         | OfferBackPressed(_)
         | OfferStartPressed(_)
         | OfferDownloadPressed(_)

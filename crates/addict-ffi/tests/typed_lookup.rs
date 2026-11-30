@@ -1,3 +1,6 @@
+#[allow(dead_code)]
+#[path = "../../addict-engine/src/download/stub.rs"]
+mod stub;
 mod support;
 
 use std::{
@@ -25,6 +28,14 @@ impl LookupRenderer for Renderer {
 
 fn start(profile: &Path, capture: bool) -> (Arc<LookupController>, mpsc::Receiver<Batch>) {
     support::prepare_profile(profile).unwrap();
+    start_at_release(profile, capture, String::new())
+}
+
+fn start_at_release(
+    profile: &Path,
+    capture: bool,
+    release: String,
+) -> (Arc<LookupController>, mpsc::Receiver<Batch>) {
     let (send, receive) = mpsc::channel();
     let owner = LookupController::start(
         ProfilePaths {
@@ -43,6 +54,14 @@ fn start(profile: &Path, capture: bool) -> (Arc<LookupController>, mpsc::Receive
             read_before_show: true,
             back_shortcut: "⌘[".to_owned(),
             forward_shortcut: "⌘]".to_owned(),
+            first_run: addict_ffi::FirstRunWording {
+                shortcuts_body:
+                    "They work in every app. Keep these or click one and press new keys.".into(),
+                read_fallback: "the Selection or clipboard shortcut".into(),
+                capture_fallback: "the Screen region shortcut".into(),
+                permission_note: Some("The first time, macOS asks to allow Addict.".into()),
+                home: "Addict lives in the menu bar.".into(),
+            },
         },
         StartupFacts {
             accessibility: Permission::NotDetermined,
@@ -52,7 +71,7 @@ fn start(profile: &Path, capture: bool) -> (Arc<LookupController>, mpsc::Receive
             }),
             login_item: None,
             recording: false,
-            release: String::new(),
+            release,
             bindings: None,
         },
         Arc::new(Renderer(send)),
@@ -345,4 +364,240 @@ fn store_key_carries_the_entered_key_without_putting_it_in_a_snapshot() {
             break;
         }
     }
+}
+
+fn offer_release(root: &Path) -> stub::Stub {
+    use addict_dictionary::{
+        format::VERSION,
+        release::{self, Manifest, Published},
+    };
+    use stub::Route;
+
+    let fixture = root.join("fixture");
+    support::prepare_profile(&fixture).unwrap();
+    let mut routes = std::collections::HashMap::new();
+    let mut indexes = Vec::new();
+    for name in ["oewn", "freedict"] {
+        let index = std::fs::read(fixture.join(format!("data/{name}.index"))).unwrap();
+        let mut compressed = Vec::new();
+        lzma_rs::xz_compress(&mut index.as_slice(), &mut compressed).unwrap();
+        let published = Published::of(name, &compressed);
+        routes.insert(
+            format!("/{}/{}", release::tag(), published.asset()),
+            Route::File(compressed),
+        );
+        indexes.push(published);
+    }
+    let manifest = Manifest {
+        format: VERSION,
+        indexes,
+    };
+    routes.insert(
+        format!("/{}/{}", release::tag(), release::MANIFEST_3),
+        Route::File(manifest.to_json().into_bytes()),
+    );
+    stub::Stub::start(routes).unwrap()
+}
+
+fn fresh_offer_profile(root: &Path) -> std::path::PathBuf {
+    let profile = root.join("new-profile");
+    for kind in ["config", "data", "cache"] {
+        std::fs::create_dir_all(profile.join(kind)).unwrap();
+    }
+    profile
+}
+
+fn await_render(receive: &mpsc::Receiver<Batch>, matches: impl Fn(&Batch) -> bool) -> Batch {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let batch = receive
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("matching render batch within five seconds");
+        if matches(&batch) {
+            return batch;
+        }
+    }
+}
+
+fn await_listing(
+    receive: &mpsc::Receiver<Batch>,
+    step: Option<addict_ffi::FirstRunStep>,
+) -> addict_ffi::Offer {
+    use addict_ffi::OfferPhase;
+    await_render(receive, |(_, view, _)| {
+        view.downloads
+            .offer
+            .as_ref()
+            .is_some_and(|offer| offer.phase == OfferPhase::Listing { step })
+    })
+    .1
+    .downloads
+    .offer
+    .unwrap()
+}
+
+#[test]
+fn typed_first_run_steps_download_and_start() {
+    use addict_engine::view::first_run::{INSTALLED, INSTALLING, RETRY, WAITING};
+    use addict_ffi::{FirstRunStep::*, OfferPhase, ShortcutAction};
+
+    let temp = tempfile::tempdir().unwrap();
+    let stub = offer_release(temp.path());
+    let profile = fresh_offer_profile(temp.path());
+    let (owner, receive) = start_at_release(&profile, false, stub.base_url());
+    let initial = await_listing(&receive, Some(MyLanguage));
+    let id = initial.id;
+    assert_eq!(
+        initial.first_run.unwrap().step_line.as_deref(),
+        Some("Step 1 of 3")
+    );
+    assert!(owner.dispatch(LookupEvent::OfferPresented { id }));
+    let other = if initial.my_language == Language::En {
+        Language::Es
+    } else {
+        Language::En
+    };
+    assert!(owner.dispatch(LookupEvent::MyLanguageChosen {
+        language: other.clone()
+    }));
+    assert!(owner.dispatch(LookupEvent::OfferContinuePressed { id }));
+    let shortcuts = await_listing(&receive, Some(Shortcuts));
+    assert_eq!(shortcuts.my_language, other);
+    let texts = shortcuts.first_run.unwrap();
+    assert_eq!(texts.step_line.as_deref(), Some("Step 2 of 3"));
+    assert_eq!(texts.shortcuts.len(), 1);
+    assert_eq!(texts.shortcuts[0].action, ShortcutAction::Read);
+    assert!(texts.shortcuts_body.starts_with("They work in every app."));
+    let rebound = "⌃⌥B";
+    assert!(owner.dispatch(LookupEvent::ShortcutChanged {
+        state: addict_ffi::ShortcutState::Changed {
+            bindings: addict_ffi::Bindings {
+                clipboard: Some(rebound.into()),
+                screenshot: None,
+            },
+        },
+    }));
+    let updated = await_listing(&receive, Some(Shortcuts));
+    assert_eq!(updated.first_run.unwrap().shortcuts[0].binding, rebound);
+    assert!(owner.dispatch(LookupEvent::OfferBackPressed { id }));
+    assert_eq!(await_listing(&receive, Some(MyLanguage)).my_language, other);
+    assert!(owner.dispatch(LookupEvent::MyLanguageChosen {
+        language: Language::Ru
+    }));
+    assert!(owner.dispatch(LookupEvent::OfferContinuePressed { id }));
+    assert!(owner.dispatch(LookupEvent::OfferContinuePressed { id }));
+    let confirm = await_listing(&receive, Some(Confirm));
+    assert!(confirm.progress.is_none());
+    assert_eq!(confirm.listed.len(), 2);
+    assert!(
+        confirm
+            .listed
+            .iter()
+            .all(|index| index.size_text == "1 MB" && index.credit.is_some())
+    );
+    let texts = confirm.first_run.unwrap();
+    assert!(texts.total_line.contains("Russian · about 1 MB in all"));
+    assert!(owner.dispatch(LookupEvent::FieldEdited {
+        text: "old text".into(),
+        replaced: false,
+        source: None
+    }));
+    assert!(owner.dispatch(LookupEvent::OfferDownloadPressed { id }));
+    let (_, installing, _) = await_render(&receive, |(_, view, _)| {
+        view.downloads.offer.as_ref().is_some_and(|offer| {
+            offer.phase == OfferPhase::Installing
+                && offer
+                    .queue
+                    .as_ref()
+                    .is_some_and(|rows| rows.iter().any(|row| row.status_text == INSTALLING))
+        })
+    });
+    let offer = installing.downloads.offer.unwrap();
+    assert_eq!(installing.offer_labels.retry, RETRY);
+    let progress = offer.progress.unwrap();
+    assert_eq!(progress.step.as_deref(), Some("Installing 1 of 2"));
+    assert!(progress.current.starts_with("Installing "));
+    assert!(progress.bytes.ends_with("of 1 MB"));
+    assert_eq!(progress.counts, "2 to go");
+    assert!(
+        offer
+            .queue
+            .unwrap()
+            .iter()
+            .any(|row| row.status_text == WAITING)
+    );
+    let texts = offer.first_run.unwrap();
+    assert_eq!(texts.how_it_works.len(), 2);
+    assert!(texts.how_it_works[1].contains("macOS asks to allow Addict"));
+    let (_, done, _) = await_render(&receive, |(_, view, _)| {
+        view.downloads
+            .offer
+            .as_ref()
+            .is_some_and(|offer| matches!(offer.phase, OfferPhase::Ended { complete: true, .. }))
+    });
+    assert!(done.downloads.present > installing.downloads.present);
+    let offer = done.downloads.offer.unwrap();
+    let progress = offer.progress.unwrap();
+    assert_eq!(progress.fraction, 1.0);
+    assert_eq!(progress.counts, "2 installed");
+    assert!(progress.step.is_none());
+    assert!(
+        offer
+            .queue
+            .unwrap()
+            .iter()
+            .all(|row| row.status_text == INSTALLED && row.percent == 100)
+    );
+    assert!(
+        offer
+            .first_run
+            .unwrap()
+            .ready_line
+            .starts_with("Addict lives in the menu bar.")
+    );
+    assert!(owner.dispatch(LookupEvent::OfferStartPressed { id }));
+    let (_, started, _) = await_render(&receive, |(_, _, effects)| {
+        effects
+            .iter()
+            .any(|effect| matches!(effect, PanelEffect::ShowPanel { .. }))
+    });
+    assert!(started.field_text.is_empty());
+    assert!(started.downloads.offer.is_none());
+}
+
+#[test]
+fn typed_first_run_decline_persists_and_recovery_has_no_step() {
+    let temp = tempfile::tempdir().unwrap();
+    let stub = offer_release(temp.path());
+    let profile = fresh_offer_profile(temp.path());
+    let (owner, receive) = start_at_release(&profile, false, stub.base_url());
+    let offer = await_listing(&receive, Some(addict_ffi::FirstRunStep::MyLanguage));
+    assert!(owner.dispatch(LookupEvent::OfferNotNowPressed { id: offer.id }));
+    await_render(&receive, |(_, view, _)| view.downloads.offer.is_none());
+    let choice = addict_controller::first_run_choice_path(Some(&profile.join("config"))).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !choice.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(std::fs::read_to_string(choice).unwrap(), "declined\n");
+    drop(owner);
+
+    let manifest_requests = stub.seen();
+    let (owner, receive) = start_at_release(&profile, false, stub.base_url());
+    let (_, mut restarted, _) =
+        await_render(&receive, |(_, view, _)| view.downloads.indexes.is_some());
+    // Honoring the decline may produce no render after the background check.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while let Ok((_, snapshot, _)) =
+        receive.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    {
+        restarted = snapshot;
+    }
+    assert!(restarted.downloads.offer.is_none());
+    assert_eq!(restarted.downloads.present, 0);
+    assert_eq!(stub.seen(), manifest_requests);
+    assert!(owner.dispatch(LookupEvent::DownloadPressed));
+    let recovery = await_listing(&receive, None);
+    assert!(recovery.recovery);
+    assert!(recovery.first_run.is_none());
 }

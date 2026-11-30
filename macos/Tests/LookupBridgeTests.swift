@@ -276,7 +276,8 @@ final class LookupBridgeTests: XCTestCase {
             capabilities: PlatformCapabilities(
                 name: "Fixture", keyLocationHint: "Fixture key store", keyStoreHint: nil, shortcutsHint: nil, hasCapture: true, readBeforeShow: true,
                 ocrLanguages: [.en], installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint),
-                backShortcut: "⌘[", forwardShortcut: "⌘]"
+                backShortcut: "⌘[", forwardShortcut: "⌘]",
+                firstRun: FirstRunWording(shortcutsBody: "", readFallback: "", captureFallback: "", permissionNote: nil, home: "")
             ),
             facts: StartupFacts(
                 accessibility: .denied, screenRecording: .granted, key: .failed(failure: .missing),
@@ -470,6 +471,193 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstRunWindowFollowsOfferAndPresentationCounter() async throws {
+        let snapshot = try await fixtureSnapshot()
+        let labels = snapshot.offerLabels
+        let id: UInt64 = 17
+        let index = AddictBridge.Published(
+            name: "oewn", format: 1, size: 2_000_000, sha256: "",
+            title: "Open English WordNet", sizeText: "2 MB", credit: "Fixture credit"
+        )
+        let running = QueueRow(
+            index: index, state: .running(received: 1_000_000), statusText: "Installing…",
+            percent: 50, reason: nil
+        )
+        let progress = OfferProgress(
+            current: "Installing oewn…", bytes: "1 of 2 MB", counts: "1 to go",
+            fraction: 0.5, step: "Installing 1 of 1"
+        )
+        let shortcut = FirstRunShortcut(
+            action: .read, title: snapshot.settingsLabels.readShortcut,
+            description: "Reads fixture text", binding: "⌃⌥A"
+        )
+        let total = "For My language: Russian · about 2 MB in all."
+        let ready = "Addict lives in the menu bar."
+        let recoveryEyebrow = "Fixture recovery eyebrow"
+        var events: [LookupEvent] = []
+        let firstRun = FirstRunWindow { events.append($0) }
+        defer { firstRun.tearDown() }
+
+        func apply(_ phase: OfferPhase?, step: String? = nil, present: UInt64 = 1,
+                   recovery: Bool = false, listed: [AddictBridge.Published]? = nil,
+                   queue: [QueueRow]? = nil, progress: OfferProgress? = nil) {
+            let offer = phase.map {
+                Offer(id: recovery ? id + 1 : id, recovery: recovery, myLanguage: .ru,
+                      listed: listed ?? [index], phase: $0, queue: queue, progress: progress,
+                      firstRun: recovery ? nil : FirstRun(
+                        stepLine: step, totalLine: total, shortcutsBody: "Fixture shortcut guidance",
+                        shortcuts: [shortcut], howItWorks: ["Fixture instructions"], readyLine: ready
+                      ), eyebrow: recovery ? recoveryEyebrow : labels.eyebrow)
+            }
+            firstRun.apply(snapshot.withPanelState(downloads: Downloads(
+                indexes: snapshot.downloads.indexes, offer: offer, settingsBusy: false,
+                settingsLine: "", import: snapshot.downloads.import, present: present
+            )))
+        }
+
+        func expectText(_ label: String, in window: NSWindow) async throws {
+            try await waitFor {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return swiftUIElement(in: window, label: label) != nil
+            }
+        }
+
+        func key(_ characters: String, code: UInt16, in window: NSWindow) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            ))
+            window.sendEvent(event)
+        }
+
+        apply(.listing(step: .myLanguage), step: "Step 1 of 3")
+        let window = try XCTUnwrap(firstRun.window)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(window.title, labels.windowTitle)
+        apply(.listing(step: .myLanguage), step: "Step 1 of 3")
+        // Initialize SwiftUI's accessibility provider when this test runs by itself.
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows), .success)
+        try await expectText("Step 1 of 3", in: window)
+        XCTAssertEqual(events.count, 1)
+        guard case .offerPresented(id) = events.first else { return XCTFail("Expected OfferPresented") }
+
+        try key("\r", code: 36, in: window)
+        try await waitFor { events.count == 2 }
+        guard case .offerContinuePressed(id) = events.last else { return XCTFail("Expected Continue on Return") }
+
+        apply(.listing(step: .shortcuts), step: "Step 2 of 3")
+        try await expectText(shortcut.title, in: window)
+        try await expectText(shortcut.binding, in: window)
+        XCTAssertEqual(Self.recorderCount(in: try XCTUnwrap(window.contentView)), 1)
+        try pressSwiftUIControl(in: window, label: labels.back)
+        guard case .offerBackPressed(id) = events.last else { return XCTFail("Expected Back") }
+        try pressSwiftUIControl(in: window, label: labels.continueButton)
+        guard case .offerContinuePressed(id) = events.last else { return XCTFail("Expected Continue") }
+
+        apply(.listing(step: .confirm), step: "Step 3 of 3", listed: [])
+        try await expectText(labels.title, in: window)
+        let count = events.count
+        try key("\r", code: 36, in: window)
+        XCTAssertEqual(events.count, count)
+
+        apply(.listing(step: .confirm), step: "Step 3 of 3")
+        try await expectText(index.name, in: window)
+        try await expectText(index.title, in: window)
+        try await expectText(index.sizeText, in: window)
+        try await expectText(total, in: window)
+        try pressSwiftUIControl(in: window, label: labels.title)
+        guard case .offerDownloadPressed(id) = events.last else { return XCTFail("Expected Download") }
+
+        apply(.installing, step: "Step 3 of 3", queue: [running], progress: progress)
+        for label in [labels.installingBody, progress.current, progress.bytes, progress.counts] {
+            try await expectText(label, in: window)
+        }
+        try await expectText(running.statusText, in: window)
+        try await expectText(labels.howItWorks, in: window)
+        XCTAssertNil(swiftUIElement(in: window, label: labels.retry))
+        try pressSwiftUIControl(in: window, label: labels.cancel, value: index.name)
+        guard case .offerCancelPressed(id, .some("oewn")) = events.last else {
+            return XCTFail("Expected source cancellation")
+        }
+        try pressSwiftUIControl(in: window, label: labels.cancelAll)
+        guard case .offerCancelPressed(id, nil) = events.last else { return XCTFail("Expected Cancel all") }
+
+        let beforeClose = events.count
+        window.performClose(nil)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(events.count, beforeClose)
+        apply(.installing, step: "Step 3 of 3", queue: [running], progress: progress)
+        XCTAssertFalse(window.isVisible)
+        let failed = QueueRow(index: index, state: .failed(detail: "Fixture failure"),
+                              statusText: "Failed", percent: 0, reason: "Fixture failure")
+        apply(.ended(heading: "Download finished", text: "Fixture partial result", complete: false),
+              present: 2, queue: [failed])
+        XCTAssertTrue(window.isVisible)
+        try await expectText("Fixture partial result", in: window)
+        try await expectText(try XCTUnwrap(failed.reason), in: window)
+        try key("\u{1b}", code: 53, in: window)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(events.count, beforeClose)
+
+        apply(.ended(heading: "Dictionaries are ready", text: "", complete: true), present: 3)
+        XCTAssertTrue(window.isVisible)
+        try await expectText(ready, in: window)
+        try pressSwiftUIControl(in: window, label: labels.start)
+        guard case .offerStartPressed(id) = events.last else { return XCTFail("Expected Start") }
+        apply(nil, present: 3)
+        XCTAssertNil(firstRun.window)
+
+        apply(.listing(step: .myLanguage), step: "Step 1 of 3", present: 4)
+        let second = try XCTUnwrap(firstRun.window)
+        try await expectText(labels.notNow, in: second)
+        try pressSwiftUIControl(in: second, label: labels.notNow)
+        guard case .offerNotNowPressed(id) = events.last else { return XCTFail("Expected Not now") }
+        let beforeRecovery = events.count
+        apply(.listing(step: nil), present: 5, recovery: true)
+        let recovery = try XCTUnwrap(firstRun.window)
+        XCTAssertFalse(second.isVisible)
+        XCTAssertEqual(recovery.title, labels.title)
+        try await expectText(labels.recoveryHeading, in: recovery)
+        for label in [labels.back, labels.continueButton, "Step 1 of 3"] {
+            XCTAssertNil(swiftUIElement(in: recovery, label: label))
+        }
+        XCTAssertEqual(events.count, beforeRecovery)
+
+        try pressSwiftUIControl(in: recovery, label: labels.download)
+        let recoveryID = id + 1
+        guard case .offerDownloadPressed(recoveryID) = events.last else {
+            return XCTFail("Expected recovery Download")
+        }
+        apply(.installing, present: 5, recovery: true, queue: [running], progress: progress)
+        for label in [try XCTUnwrap(progress.step), progress.current, labels.retry] {
+            try await expectText(label, in: recovery)
+        }
+        XCTAssertNil(swiftUIElement(in: recovery, label: labels.howItWorks))
+        let unnumberedProgress = OfferProgress(
+            current: progress.current, bytes: progress.bytes, counts: progress.counts,
+            fraction: progress.fraction, step: nil
+        )
+        apply(.installing, present: 5, recovery: true, queue: [running], progress: unnumberedProgress)
+        try await expectText(recoveryEyebrow, in: recovery)
+    }
+
+    @MainActor
+    func testFirstRunWindowUsesNoQuotedEngineLabelLiterals() async throws {
+        let snapshot = try await fixtureSnapshot()
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Addict/FirstRunWindow.swift")
+        let swift = try String(contentsOf: source, encoding: .utf8)
+        for field in Mirror(reflecting: snapshot.offerLabels).children {
+            let label = try XCTUnwrap(field.value as? String)
+            XCTAssertFalse(swift.contains(String(reflecting: label)), "Quoted offer label: \(label)")
+        }
+    }
+
+    @MainActor
     func testSettingsWindowUsesNoQuotedEngineLabelLiterals() async throws {
         let snapshot = try await fixtureSnapshot()
         let source = URL(fileURLWithPath: #filePath)
@@ -513,7 +701,8 @@ final class LookupBridgeTests: XCTestCase {
             handlers.settings.apply(view)
             for effect in effects { handlers.perform(effect, panel: panel) }
         }
-        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem,
+                                     release: "fixture-release", renderer: renderer)
         defer {
             controller = nil
             handlers.settings.window?.close()
@@ -587,7 +776,8 @@ final class LookupBridgeTests: XCTestCase {
 
         controller = nil
         latest = nil
-        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem,
+                                     release: "fixture-release", renderer: renderer)
         try await waitFor {
             latest?.settings.languagesRead == true && latest?.settings.key == .free
                 && latest?.settings.myLanguage == .en && latest?.settings.english == .gb
@@ -615,7 +805,8 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(handlers.settings.selectedTab, .deepL)
         controller = nil
         keyStore.readFailure = .unreadable
-        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem,
+                                     release: "fixture-release", renderer: renderer)
         try await waitFor { latest?.settings.keyText == "The DeepL key could not be read from the Keychain." }
     }
 
@@ -724,11 +915,7 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertTrue(window.isVisible)
         let content = try XCTUnwrap(window.contentView)
         content.layoutSubtreeIfNeeded()
-        func recorderCount(in view: NSView) -> Int {
-            let ownCount = view is KeyboardShortcuts.RecorderCocoa ? 1 : 0
-            return view.subviews.reduce(ownCount) { $0 + recorderCount(in: $1) }
-        }
-        XCTAssertEqual(recorderCount(in: content), 2)
+        XCTAssertEqual(Self.recorderCount(in: content), 2)
         XCTAssertEqual(changes.last, .configureAnswered(detail: nil))
         XCTAssertEqual(probe.accessibilityRequests, 0)
         XCTAssertEqual(probe.screenRequests, 0)
@@ -1244,6 +1431,12 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    private static func recorderCount(in view: NSView) -> Int {
+        let ownCount = view is KeyboardShortcuts.RecorderCocoa ? 1 : 0
+        return view.subviews.reduce(ownCount) { $0 + recorderCount(in: $1) }
+    }
+
+    @MainActor
     private func fixtureProfile() throws -> URL {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "FixtureProfile", withExtension: nil))
         let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -1352,10 +1545,13 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
-    private func pressSwiftUIControl(in window: NSWindow, label: String) throws {
+    private func pressSwiftUIControl(in window: NSWindow, label: String, value: String? = nil) throws {
         window.contentView?.layoutSubtreeIfNeeded()
         let control = try XCTUnwrap(accessibilityElement(in: window) {
-            $0.accessibilityLabel?() == label && $0.accessibilityPerformPress != nil
+            guard $0.accessibilityLabel?() == label, $0.accessibilityPerformPress != nil else { return false }
+            guard let value else { return true }
+            let accessibilityValue: Any? = $0.accessibilityValue?()
+            return accessibilityValue as? String == value
         }, "Missing control: \(label)")
         XCTAssertEqual(control.accessibilityPerformPress?(), true, label)
     }
@@ -1394,7 +1590,8 @@ private extension LookupSnapshot {
     func withPanelState(
         canBack: Bool? = nil, canForward: Bool? = nil, fatal: Fatal? = nil, article: Article?? = nil,
         playback: Playback?? = nil, sentence: String? = nil, words: [ByteRange]? = nil, chosen: UInt64?? = nil,
-        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil, answer: Answer? = nil
+        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil, answer: Answer? = nil,
+        downloads: Downloads? = nil
     ) -> Self {
         Self(
             revision: revision, fieldText: fieldText, fieldRevision: fieldRevision,
@@ -1408,7 +1605,8 @@ private extension LookupSnapshot {
             canBack: canBack ?? self.canBack, canForward: canForward ?? self.canForward,
             backTooltip: backTooltip, forwardTooltip: forwardTooltip, textNumber: textNumber,
             readingSource: readingSource, input: input, context: context, lookingUp: lookingUp,
-            answered: answered, settings: settings, settingsLabels: settingsLabels, downloads: downloads, playback: playback ?? self.playback,
+            answered: answered, settings: settings, settingsLabels: settingsLabels, offerLabels: offerLabels,
+            downloads: downloads ?? self.downloads, playback: playback ?? self.playback,
             fatal: fatal ?? self.fatal, pressed: pressed, panelLabels: panelLabels,
             readingOptions: readingOptions, banner: banner ?? self.banner, answer: answer ?? self.answer,
             definitionAction: definitionAction ?? self.definitionAction, loneWordTip: loneWordTip

@@ -43,17 +43,26 @@ pub struct OfferView {
 }
 
 impl OfferView {
-    pub fn into_parts(self) -> (OfferId, bool, Language, Vec<Published>, OfferPhase) {
+    pub fn into_parts(
+        self,
+    ) -> (
+        OfferId,
+        bool,
+        Language,
+        Vec<Published>,
+        OfferPhase,
+        Option<FirstRunView>,
+    ) {
         let Self {
             id,
             recovery,
             my_language,
             listed,
             phase,
-            first_run: _, // story 2.7
+            first_run,
             finished_queue: _,
         } = self;
-        (id, recovery, my_language, listed, phase)
+        (id, recovery, my_language, listed, phase, first_run)
     }
 
     /// The per-source results remain available after the aggregate result.

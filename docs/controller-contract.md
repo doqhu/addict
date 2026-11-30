@@ -117,7 +117,9 @@ The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and 
 
 An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`Listing { step }`, `Installing` with the queue, or `Ended { heading, text, complete }`). Its `queue()` method provides the per-source outcomes when available.
 
-`Listing.step` is `Some(MyLanguage | Shortcuts | Confirm)` for first run and `None` for recovery. A first-run offer also supplies `first_run` with `step_line`, `total_line`, `shortcuts_body`, shortcut rows (`title`, `description`, `binding`), `how_it_works` points and `ready_line`. These use the current bindings and the offer's language and list. The `present` counter rises when installation ends so a shell can show a hidden offer again. The Swift bridge exports the existing offer fields and events until story 2.7 adds step rendering.
+`Listing.step` is `Some(MyLanguage | Shortcuts | Confirm)` for first run and `None` for recovery. A first-run offer also supplies `first_run` with `step_line`, `total_line`, `shortcuts_body`, shortcut rows (`title`, `description`, `binding`), `how_it_works` points and `ready_line`. These use the current bindings and the offer's language and list. The `present` counter rises when installation ends so a shell can show a hidden offer again.
+
+The Swift bridge exports the same phases and first-run text, with typed Read and Capture actions on the shortcut rows. The snapshot provides shared `offerLabels`, source titles, sizes and credits, and queue rows with status, percent and failure reason. When a queue exists, `offer.progress` supplies the current source, byte and count lines, overall fraction and optional step text. The Mac passes the engine’s dictionary release base URL through `StartupFacts.release`. The shell sends `OfferPresented` once per first-run offer and forwards Continue, Back, Download, Not now, Cancel and Start via the corresponding offer events. Closing the window hides it until the controller requests presentation.
 
 ## Platform and startup
 
@@ -130,6 +132,7 @@ An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`
 | `install_hints` | `InstallHints` has `en`, `es`, `ca` and `ru`, each an `InstallHint` with optional `engine` and `data` strings. Linux supplies both Fedora commands for each language. An absent hint omits the install instruction and Copy. |
 | `shortcut_names` | `ShortcutNames.back` and `ShortcutNames.forward`. Linux supplies `Alt+Left` and `Alt+Right`. |
 | `first_run` | `FirstRunWording` supplies `shortcuts_body`, `read_fallback`, `capture_fallback`, optional `permission_note` and the `home` line. Linux omits the permission note and names the tray. |
+| `first_run` (macOS) | macOS supplies global shortcut guidance and Read and Capture fallback names, explains the permissions that may be requested on first use, and names the menu bar as Addict’s home. |
 | `key_location_hint` | Wording for locating the DeepL key when there is no key file path. Linux names the XDG and home directory settings. |
 
 | `StartFacts` field | Meaning and Linux value |
