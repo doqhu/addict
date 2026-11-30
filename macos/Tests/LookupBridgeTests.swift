@@ -87,6 +87,207 @@ nonisolated private final class FixtureImage: ForeignImage {
 
 final class LookupBridgeTests: XCTestCase {
     @MainActor
+    func testStatusMenuAndSystemReopen() throws {
+        var reopens = 0
+        let delegate = AppDelegate(dispatch: { event in
+            if case .reopened = event { reopens += 1 }
+            return true
+        })
+        let menu = delegate.makeStatusMenu()
+        XCTAssertEqual(menu.items.map(\.title), ["Show", "Settings…", "Check for Updates…", "About Addict", "Quit Addict"])
+        XCTAssertEqual(menu.items.map(\.isEnabled), [true, true, false, true, true])
+        XCTAssertFalse(menu.autoenablesItems)
+        XCTAssertNil(menu.items[2].action)
+        XCTAssertNil(menu.items[2].target)
+        let show = menu.items[0]
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(show.action), to: show.target, from: show))
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))
+        XCTAssertEqual(reopens, 2)
+    }
+
+    @MainActor
+    func testAboutWindowReusesItsWindowAndShowsTheBridgeCredits() async throws {
+        let info = aboutInfo()
+        let about = AboutWindow()
+        about.show()
+        defer { about.tearDown() }
+        let window = try XCTUnwrap(about.window)
+        about.show()
+        XCTAssertTrue(about.window === window)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(window.title, info.windowTitle)
+
+        let app = AXUIElementCreateApplication(getpid())
+        var windows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows), .success)
+        window.contentView?.layoutSubtreeIfNeeded()
+        for label in [info.aboutLabel, info.creditsLabel, info.name, info.summary, info.versionLabel,
+                      info.version, info.licenseLabel, info.license, info.sourceLabel, info.repositoryText] {
+            XCTAssertNotNil(swiftUIElement(in: window, label: label), "Missing About text: \(label)")
+        }
+        let creditsTab = try XCTUnwrap(accessibilityElement(in: window) {
+            $0.accessibilityLabel?() == info.creditsLabel && $0.accessibilityPerformPress != nil
+        })
+        // The segmented control can report false even when the selected page changes.
+        _ = creditsTab.accessibilityPerformPress?()
+        try await waitFor { self.swiftUIElement(in: window, label: info.sections.last?.title ?? "") != nil }
+        for section in info.sections {
+            XCTAssertNotNil(swiftUIElement(in: window, label: section.title))
+            for row in section.rows {
+                XCTAssertNotNil(swiftUIElement(in: window, label: row.name), "Missing credit row: \(row.name)")
+                XCTAssertNotNil(swiftUIElement(in: window, label: row.credit), "Missing credit for \(row.name)")
+                XCTAssertNotNil(swiftUIElement(in: window, label: row.license), "Missing license for \(row.name)")
+            }
+        }
+
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
+        ))
+        window.sendEvent(escape)
+        XCTAssertFalse(window.isVisible)
+        about.show()
+        XCTAssertTrue(about.window === window)
+        XCTAssertTrue(window.isVisible)
+    }
+
+    @MainActor
+    func testQuitFinishesOnTheControllerEffectDuringTheModalRunLoop() async throws {
+        let snapshot = try await fixtureSnapshot()
+        var requests = 0
+        var replies = 0
+        var delivered = false
+        var repliedAfterDelivery = false
+        let delegate = AppDelegate(dispatch: { event in
+            if case .quitRequested = event { requests += 1 }
+            return true
+        }, quitLimit: 0.2, replyToTermination: { _ in
+            repliedAfterDelivery = delivered
+            replies += 1
+        })
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        XCTAssertEqual(requests, 1)
+
+        let renderer = MainQueueRenderer { snapshot, effects, _ in
+            delivered = true
+            delegate.apply(snapshot, effects: effects)
+        }
+        renderer.render(snapshot: snapshot, effects: [.quit])
+        driveModalRunLoop { replies == 1 }
+        XCTAssertTrue(delivered)
+        XCTAssertTrue(repliedAfterDelivery)
+        XCTAssertEqual(replies, 1)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(replies, 1)
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertEqual(requests, 1)
+    }
+
+    @MainActor
+    func testQuitFinishesAtTheDeadlineWithoutAControllerEffect() async throws {
+        let snapshot = try await fixtureSnapshot()
+        var requests = 0
+        var replies = 0
+        let delegate = AppDelegate(dispatch: { event in
+            if case .quitRequested = event { requests += 1 }
+            return true
+        }, quitLimit: 0.02, replyToTermination: { _ in replies += 1 })
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        XCTAssertEqual(replies, 0)
+        driveModalRunLoop { replies == 1 }
+        XCTAssertEqual(replies, 1)
+        delegate.apply(snapshot, effects: [.quit])
+        XCTAssertEqual(replies, 1)
+        XCTAssertEqual(requests, 1)
+    }
+
+    @MainActor
+    func testFatalStateTerminatesImmediatelyWithoutATimerReply() async throws {
+        let snapshot = try await fixtureSnapshot()
+        let fatal = Fatal(heading: "Addict encountered an error", text: "Restart Addict to continue.",
+                          restart: "Restart")
+        var requests = 0
+        var replies = 0
+        let delegate = AppDelegate(dispatch: { event in
+            if case .quitRequested = event { requests += 1 }
+            // Accept the request so the fatal state controls the termination decision.
+            return true
+        }, quitLimit: 0.02, replyToTermination: { _ in replies += 1 })
+
+        let existingWindows = Set(NSApp.windows.map(ObjectIdentifier.init))
+        delegate.apply(snapshot.withPanelState(fatal: fatal), effects: [])
+        let fatalWindows = NSApp.windows.filter { !existingWindows.contains(ObjectIdentifier($0)) }
+        defer { fatalWindows.forEach { $0.orderOut(nil) } }
+
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertEqual(requests, 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(replies, 0)
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertEqual(requests, 1)
+    }
+
+    @MainActor
+    func testRestartInProgressTerminatesImmediatelyWithoutATimerReply() async throws {
+        var replacementPID: String?
+        let handlers = EffectHandlers(relaunch: { _, configuration, _ in
+            // Leave the relaunch in progress by withholding its completion.
+            replacementPID = configuration.environment["ADDICT_REPLACES_PID"]
+        }) { _ in }
+        var requests = 0
+        var replies = 0
+        let delegate = AppDelegate(dispatch: { event in
+            if case .quitRequested = event { requests += 1 }
+            return true
+        }, quitLimit: 0.02, replyToTermination: { _ in replies += 1 }, handlers: handlers)
+
+        handlers.restart()
+        XCTAssertTrue(handlers.restarting)
+        XCTAssertEqual(replacementPID, String(getpid()))
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertEqual(requests, 1)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(replies, 0)
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertEqual(requests, 1)
+    }
+
+    @MainActor
+    func testSecondLaunchExitsAfterSignalingTheResidentAndIgnoresTheReplacementPID() {
+        let launchDate = Date(timeIntervalSince1970: 1)
+        let older = SingleInstance.Launch(pid: 30, date: launchDate)
+        let later = SingleInstance.Launch(pid: 10, date: launchDate.addingTimeInterval(1))
+        let simultaneous = SingleInstance.Launch(pid: 20, date: launchDate)
+        var signaled: [pid_t] = []
+        var waited: [pid_t] = []
+        var exits = 0
+
+        func yields(_ current: SingleInstance.Launch, among launches: [SingleInstance.Launch],
+                    replacing replacedPID: pid_t? = nil, terminating: pid_t? = nil) -> Bool {
+            SingleInstance.yieldToResident(
+                current: current, replacedPID: replacedPID, runningLaunches: { launches },
+                reopen: { signaled.append($0) }, waitForTermination: { pid, _ in
+                    XCTAssertEqual(signaled.last, pid)
+                    waited.append(pid)
+                    return pid == terminating
+                }, exit: { exits += 1 }
+            )
+        }
+
+        XCTAssertTrue(yields(later, among: [later, older]))
+        XCTAssertFalse(yields(later, among: [later, older], replacing: older.pid))
+        XCTAssertFalse(yields(later, among: [later, older], terminating: older.pid))
+        XCTAssertFalse(yields(older, among: [older, later]))
+        XCTAssertTrue(yields(older, among: [older, simultaneous]))
+        XCTAssertFalse(yields(simultaneous, among: [simultaneous, older]))
+        XCTAssertTrue(yields(later, among: [later, older, simultaneous], terminating: older.pid))
+        XCTAssertEqual(signaled, [30, 30, 20, 30, 20])
+        XCTAssertEqual(waited, signaled)
+        XCTAssertEqual(exits, 3)
+    }
+
+    @MainActor
     func testTypedLookupThroughTheProductionBridge() async throws {
         XCTAssertTrue(Thread.isMainThread)
         XCTAssertTrue(NSApplication.shared.isRunning)
@@ -1021,17 +1222,25 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(probe.screenRequests, 1)
 
         let beforeHeuristic = permissionEvents().count
+        func wakes() -> Int {
+            events.reduce(into: 0) { count, event in
+                if case .woke = event { count += 1 }
+            }
+        }
+        XCTAssertEqual(wakes(), 0)
         probe.seeOtherWindowNames = true
         workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
         try await waitFor { panel.explainer == .captureRestart }
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Restart Addict") != nil }
         XCTAssertEqual(permissionEvents().count, beforeHeuristic)
+        XCTAssertEqual(wakes(), 1)
 
         probe.screen = true
         workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
         try await waitFor { panel.explainer == nil }
         XCTAssertEqual(permissionEvents().count, beforeHeuristic + 1)
         XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .granted))
+        XCTAssertEqual(wakes(), 2)
         handlers.shortcutPressed(.capture, panel: panel)
         guard case .capturePressed(activationToken: nil) = events.last else {
             return XCTFail("Expected Capture to reach the controller")
@@ -1583,6 +1792,14 @@ final class LookupBridgeTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(condition(), "Expected controller state before the deadline")
+    }
+
+    @MainActor
+    private func driveModalRunLoop(until condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(0.5)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(mode: .modalPanel, before: min(Date().addingTimeInterval(0.02), deadline))
+        }
     }
 }
 

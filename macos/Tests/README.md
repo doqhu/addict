@@ -16,9 +16,9 @@ lipo -archs target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Ad
 
 Both `lipo` commands should list `arm64` and `x86_64`.
 
-The hosted test copies the generated fixture into a fresh temporary profile.
-To run the manual acceptance check on an Intel Mac, quit any running copy of
-Addict from Activity Monitor, then use a separate fixture profile.
+The hosted tests copy the generated fixture into a fresh temporary profile.
+For desktop acceptance on Intel and Apple silicon, quit any running copy of
+Addict, then launch the Release app with a separate fixture profile.
 
 ```sh
 fixture_root=$(mktemp -d)
@@ -34,7 +34,7 @@ ADDICT_FIXTURE_PROFILE="$fixture_root/profile" \
 4. Press Esc, then type another word. Confirm the panel hides and TextEdit gets
    the word at the original caret without a click.
 
-Stop the fixture app with Ctrl-C in the terminal. The fixture directory is
+Choose **Quit Addict** when you finish with the app. The fixture directory is
 disposable. Record the Mac model, macOS version and result separately from CI.
 
 ## Compare the fixture on Linux and macOS
@@ -76,38 +76,65 @@ XDG_CACHE_HOME="$fixture_root/xdg/cache" \
 - With the panel open over TextEdit, press Esc and type. Check that the text
   goes to the original TextEdit caret without a click.
 
+## Check the status menu and app lifecycle
+
+On each Mac, use the Release app and fixture profile above.
+
+1. Open the status menu. Confirm the order is **Show**, **Settings…**,
+   **Check for Updates…**, **About Addict**, **Quit Addict**. Confirm the update
+   item is disabled and opening the menu or About prompts for no permissions.
+2. Open **About Addict** twice and confirm that one window comes to the front.
+   Check the summary “A contextual dictionary for your desktop.”, version,
+   license and repository link. In **Credits**, scroll through all sections
+   and open a link in a credit. Press Esc and reopen About. On Linux, compare
+   the About summary and the names, credits and licenses in each section.
+3. Hide the lookup panel. Open the running app from Finder, then hide the panel
+   again and run the commands below. After each launch, the resident panel
+   should reopen and there should be one status item. The second invocation
+   should exit with status 0. Use the same fixture path in both terminals.
+
+   ```sh
+   open -n --env "ADDICT_FIXTURE_PROFILE=$fixture_root/profile" \
+     target/macos-app/Build/Products/Release/Addict.app
+   ADDICT_FIXTURE_PROFILE="$fixture_root/profile" \
+     target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Addict
+   ```
+
+4. Change **Settings → General → My language** and immediately choose
+   **Quit Addict**. Check that the process exits within two seconds and that
+   the new language is selected after relaunch with the same profile. Repeat
+   a normal quit with ⌘Q while the About or Settings window is active, and
+   with `osascript -e 'quit app "Addict"'`.
+
 ## Check the fatal restart
 
-In a disposable checkout, make two temporary edits to `AppDelegate.swift`.
-First, copy the `private extension LookupSnapshot { func withPanelState … }`
-block from the end of `macos/Tests/LookupBridgeTests.swift` to the end of the
-file. The generated bridge records are immutable, so a snapshot is changed by
-building a copy. Then add the following just before `panel.apply(snapshot)` in
-the renderer callback. Build a Debug app and launch it with the separate
-fixture profile above.
+Use a disposable checkout and the fixture profile above. Build the bridge with
+the Cargo feature and compile the app with the Swift condition that calls its
+test-only entry point.
 
-```swift
-#if DEBUG
-if ProcessInfo.processInfo.environment["ADDICT_FIXTURE_FATAL"] == "1", snapshot.article != nil {
-    panel.apply(snapshot.withPanelState(fatal: Fatal(
-        heading: "Addict encountered an error", text: "Restart Addict to continue.", restart: "Restart"
-    )))
-    return
-}
-#endif
+```sh
+ADDICT_FFI_FEATURES=fault-injection scripts/build-xcframework.sh
+xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Debug \
+  -derivedDataPath target/macos-fault \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ADDICT_FAULT_INJECTION' build
+ADDICT_FIXTURE_PROFILE="$fixture_root/profile" ADDICT_FIXTURE_FATAL=1 \
+  target/macos-fault/Build/Products/Debug/Addict.app/Contents/MacOS/Addict
 ```
 
-Set `ADDICT_FIXTURE_FATAL=1` alongside `ADDICT_FIXTURE_PROFILE` for the first
-launch. Record its PID in Activity Monitor. Choose **Show** and type `bank`.
-Check that the fatal heading, message and **Restart** replace the panel body.
-Press **Restart** once. Confirm the old PID exits and a new Addict process
-appears. Choose **Show** in the new process and look up `bank` again. The
-restart passes the fixture profile to the new process, which should show the
-normal fixture article. Quit the fixture app and discard the temporary edit.
+1. Check that the panel shows the fatal heading, message and **Restart**.
+   Record the PID in Activity Monitor.
+2. Press **Restart** once. Confirm the old PID exits and one replacement
+   Addict process and status item remain.
+3. Choose **Show** and look up `bank`. The replacement should use the fixture
+   profile and display the normal fixture article. Quit the fixture app.
+4. Regenerate the default bridge with `scripts/build-xcframework.sh`. Confirm
+   `grep -c inject_controller_panic macos/Bridge/Generated/Swift/*.swift`
+   reports zero matches. Build the app without the Swift condition for the
+   default Release check.
 
-Record the comparison and Mac interaction results under the story plan's
-Implementation Notes. Include the machine, macOS version and input devices
-used.
+Record the Linux comparison and the Intel and Apple silicon desktop results
+under the story plan's Implementation Notes. Include the machine, macOS
+version and input devices used.
 
 ## Check shortcuts and permissions on both Macs
 

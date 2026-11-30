@@ -10,7 +10,7 @@ use addict_engine::{at_once, english, language, my_language, view::fatal};
 
 use super::downloads::{TestDir, at_release, listing, startup, stub};
 use super::{FakeShell, marker};
-use crate::{Effect, Event, FatalView, Message, ViewState};
+use crate::{Effect, Event, FatalView, ViewState};
 
 #[test]
 fn reopening_presents_the_current_panel_without_reading() {
@@ -162,7 +162,7 @@ fn quit_waits_for_both_shell_write_results() {
 fn a_panic_renders_one_fatal_snapshot_and_disconnects_dispatch() {
     let mut shell = FakeShell::start(None);
     let previous = marker(&mut shell);
-    shell.controller.dispatch.0.send(Message::Panic).unwrap();
+    assert!(shell.controller.inject_panic());
     let (after, effects) = shell.next();
     assert!(effects.is_empty());
     assert_eq!(

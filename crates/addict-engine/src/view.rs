@@ -22,6 +22,7 @@
 //! without a display. This module owns no
 //! widget: `View` puts the results into its own.
 
+pub mod about;
 mod capture;
 pub mod fatal;
 pub mod file_choice;

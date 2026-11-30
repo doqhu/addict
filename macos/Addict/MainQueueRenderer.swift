@@ -1,5 +1,5 @@
 import AddictBridge
-import Dispatch
+import CoreFoundation
 import Foundation
 
 nonisolated final class MainQueueRenderer: LookupRenderer {
@@ -13,9 +13,12 @@ nonisolated final class MainQueueRenderer: LookupRenderer {
         let callbackOnMain = Thread.isMainThread
         // Deliver every batch together. An older snapshot may still carry effects
         // that must run before the effects paired with the next snapshot.
-        DispatchQueue.main.async { [apply] in
+        // AppKit waits in modal-panel mode after applicationShouldTerminate returns .terminateLater.
+        let modes = [RunLoop.Mode.common.rawValue, RunLoop.Mode.modalPanel.rawValue] as CFArray
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), modes) { [apply] in
             precondition(Thread.isMainThread)
-            apply(snapshot, effects, callbackOnMain)
+            MainActor.assumeIsolated { apply(snapshot, effects, callbackOnMain) }
         }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 }

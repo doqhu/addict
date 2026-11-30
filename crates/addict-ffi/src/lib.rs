@@ -8,6 +8,7 @@ use addict_core::dirs::Dirs;
 
 uniffi::setup_scaffolding!();
 
+mod about;
 mod article;
 mod capture;
 mod effects;
@@ -21,6 +22,7 @@ mod selection;
 mod snapshot;
 mod types;
 
+pub use about::*;
 pub use article::*;
 pub use capture::*;
 pub use effects::*;
@@ -104,6 +106,20 @@ pub struct StartupFacts {
 #[uniffi::export]
 pub fn dictionary_release_base_url() -> String {
     addict_engine::download::BASE_URL.to_owned()
+}
+
+#[uniffi::export]
+pub fn shell_quit_limit_ms() -> u64 {
+    controller::deadlines::SHELL_QUIT_LIMIT
+        .as_millis()
+        .try_into()
+        .expect("shell quit limit fits in u64 milliseconds")
+}
+
+#[cfg(feature = "fault-injection")]
+#[uniffi::export]
+pub fn inject_controller_panic(controller: &LookupController) -> bool {
+    controller.0.inject_panic()
 }
 
 #[uniffi::export(with_foreign)]

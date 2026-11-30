@@ -27,8 +27,12 @@ work=$(mktemp -d "$root/macos/Bridge/.build-xcframework.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/headers" "$work/Generated/Swift"
 
+ffi_build=(cargo build --locked --release -p addict-ffi)
+if [[ ${ADDICT_FFI_FEATURES:-} == fault-injection ]]; then
+    ffi_build+=(--features fault-injection)
+fi
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build --locked --release -p addict-ffi --target "$arch" --target-dir "$target"
+    "${ffi_build[@]}" --target "$arch" --target-dir "$target"
 done
 cargo build --locked -p uniffi-bindgen --target "$host" --target-dir "$target"
 bindgen="$target/$host/debug/uniffi-bindgen"

@@ -657,6 +657,12 @@ impl Controller {
         self.dispatch.clone()
     }
 
+    /// Exercises the fatal view by panicking inside the controller loop.
+    #[cfg(any(test, feature = "fault-injection"))]
+    pub fn inject_panic(&self) -> bool {
+        self.dispatch.0.send(Message::Panic).is_ok()
+    }
+
     /// Injects the outcome of a start read of a settings file. Shells report
     /// these through their own files; a test can use this seam to deliver a
     /// read in a chosen order, while a real read is still running.
@@ -854,7 +860,7 @@ enum Message {
     CreditEndpoint(String),
     #[cfg(test)]
     FieldEditedKeepingArticle(String),
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fault-injection"))]
     Panic,
     Stop,
 }
@@ -983,7 +989,7 @@ impl Model {
                 self.set_field(text);
                 true
             }
-            #[cfg(test)]
+            #[cfg(any(test, feature = "fault-injection"))]
             Message::Panic => panic!("forced controller panic"),
             Message::Stop => unreachable!("stop is handled by the event loop"),
         }

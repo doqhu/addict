@@ -12,39 +12,16 @@
 
 use addict_core::APP_ID;
 use addict_dictionary::sources::{self, Row};
+use addict_engine::view::about;
 use gtk::{glib, prelude::*};
 
 use crate::settings::{label, list_section, row};
-
-/// The name of the application, as the window shows it.
-pub const NAME: &str = "Addict";
-
-/// The address of the repository.
-pub const REPOSITORY: &str = "https://github.com/doqhu/addict";
-
-/// What the application is, under its name.
-const SUMMARY: &str = "A contextual dictionary for the Linux desktop.";
 
 /// The name of the About page in the stack.
 const ABOUT_PAGE: &str = "about";
 
 /// The name of the Credits page in the stack.
 const CREDITS_PAGE: &str = "credits";
-
-/// The version of this build.
-pub fn version_text() -> &'static str {
-    env!("CARGO_PKG_VERSION")
-}
-
-/// The license, as the crate declares it.
-pub fn license_text() -> &'static str {
-    env!("CARGO_PKG_LICENSE")
-}
-
-/// The address of the repository as the window shows it: without the scheme.
-pub fn repository_text() -> &'static str {
-    REPOSITORY.trim_start_matches("https://")
-}
 
 /// The window and its pages.
 pub struct About {
@@ -59,8 +36,8 @@ impl About {
             .vexpand(true)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
-        stack.add_titled(&about_page(), Some(ABOUT_PAGE), "About");
-        stack.add_titled(&credits_page(), Some(CREDITS_PAGE), "Credits");
+        stack.add_titled(&about_page(), Some(ABOUT_PAGE), about::ABOUT_LABEL);
+        stack.add_titled(&credits_page(), Some(CREDITS_PAGE), about::CREDITS_LABEL);
         let switcher = gtk::StackSwitcher::builder()
             .stack(&stack)
             .halign(gtk::Align::Center)
@@ -71,12 +48,12 @@ impl About {
         content.append(&stack);
 
         let window = gtk::Window::builder()
-            .title("About Addict")
+            .title(about::WINDOW_TITLE)
             .transient_for(parent)
             .default_width(520)
             .default_height(560)
             .hide_on_close(true)
-            .titlebar(&crate::resident::header_bar("About Addict"))
+            .titlebar(&crate::resident::header_bar(about::WINDOW_TITLE))
             .child(&content)
             .css_classes(["addict", "settings", "about"])
             .build();
@@ -126,15 +103,15 @@ fn about_page() -> gtk::Box {
     logo.set_pixel_size(96);
     logo.set_margin_bottom(6);
     page.append(&logo);
-    let name = label(NAME, &["about-name"]);
+    let name = label(about::NAME, &["about-name"]);
     name.set_halign(gtk::Align::Center);
     page.append(&name);
-    let summary = label(SUMMARY, &["hint"]);
+    let summary = label(about::SUMMARY, &["hint"]);
     summary.set_halign(gtk::Align::Center);
     page.append(&summary);
     let link = gtk::LinkButton::builder()
-        .uri(REPOSITORY)
-        .label(repository_text())
+        .uri(about::REPOSITORY)
+        .label(about::repository_text())
         .css_classes(["repository"])
         .build();
     let card = gtk::Box::builder()
@@ -142,9 +119,15 @@ fn about_page() -> gtk::Box {
         .margin_top(16)
         .css_classes(["settings-list"])
         .build();
-    card.append(&fact("Version", label(version_text(), &[]).upcast_ref()));
-    card.append(&fact("License", label(license_text(), &[]).upcast_ref()));
-    card.append(&fact("Source", link.upcast_ref()));
+    card.append(&fact(
+        about::VERSION_LABEL,
+        label(about::version(), &[]).upcast_ref(),
+    ));
+    card.append(&fact(
+        about::LICENSE_LABEL,
+        label(about::license(), &[]).upcast_ref(),
+    ));
+    card.append(&fact(about::SOURCE_LABEL, link.upcast_ref()));
     page.append(&card);
     page
 }
@@ -240,23 +223,27 @@ fn credits_page() -> gtk::ScrolledWindow {
 mod tests {
     use gtk::{glib, prelude::*};
 
-    use super::{About, credit_markup, license_text, repository_text, version_text};
+    use super::{About, about, credit_markup};
     use crate::style;
 
     #[test]
     fn the_version_is_the_crate_version() {
-        assert_eq!(version_text(), env!("CARGO_PKG_VERSION"));
+        assert_eq!(about::version(), env!("CARGO_PKG_VERSION"));
     }
 
     #[test]
     fn the_license_is_the_crate_license() {
-        assert_eq!(license_text(), env!("CARGO_PKG_LICENSE"));
-        assert!(!license_text().is_empty());
+        assert_eq!(about::license(), env!("CARGO_PKG_LICENSE"));
     }
 
     #[test]
     fn the_repository_is_shown_without_its_scheme() {
-        assert_eq!(repository_text(), "github.com/doqhu/addict");
+        assert_eq!(about::repository_text(), "github.com/doqhu/addict");
+    }
+
+    #[test]
+    fn the_summary_is_shared_with_the_mac_shell() {
+        assert_eq!(about::SUMMARY, "A contextual dictionary for your desktop.");
     }
 
     #[test]

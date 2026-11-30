@@ -1,0 +1,64 @@
+use addict_dictionary::sources;
+use addict_engine::view::about;
+
+#[derive(uniffi::Record)]
+pub struct AboutInfo {
+    pub name: String,
+    pub summary: String,
+    pub version: String,
+    pub license: String,
+    pub repository: String,
+    pub repository_text: String,
+    pub window_title: String,
+    pub about_label: String,
+    pub credits_label: String,
+    pub version_label: String,
+    pub license_label: String,
+    pub source_label: String,
+    pub sections: Vec<CreditSection>,
+}
+
+#[derive(uniffi::Record)]
+pub struct CreditSection {
+    pub title: String,
+    pub rows: Vec<CreditRow>,
+}
+
+#[derive(uniffi::Record)]
+pub struct CreditRow {
+    pub name: String,
+    pub credit: String,
+    pub license: String,
+}
+
+#[uniffi::export]
+pub fn about_info() -> AboutInfo {
+    AboutInfo {
+        name: about::NAME.into(),
+        summary: about::SUMMARY.into(),
+        version: about::version().into(),
+        license: about::license().into(),
+        repository: about::REPOSITORY.into(),
+        repository_text: about::repository_text().into(),
+        window_title: about::WINDOW_TITLE.into(),
+        about_label: about::ABOUT_LABEL.into(),
+        credits_label: about::CREDITS_LABEL.into(),
+        version_label: about::VERSION_LABEL.into(),
+        license_label: about::LICENSE_LABEL.into(),
+        source_label: about::SOURCE_LABEL.into(),
+        sections: sources::SECTIONS
+            .iter()
+            .map(|(title, rows)| CreditSection {
+                title: (*title).into(),
+                rows: rows
+                    .iter()
+                    .map(|row| CreditRow {
+                        name: row.index.into(),
+                        credit: row.credit.into(),
+                        license: row.license.into(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
