@@ -18,7 +18,6 @@ final class Shortcuts: NSObject {
     private var active = false
     private var lastRead: KeyboardShortcuts.Shortcut?
     private var lastCapture: KeyboardShortcuts.Shortcut?
-    private static var settingsWindow: NSWindow?
 
     init(onChange: @escaping (ShortcutState) -> Void) {
         self.onChange = onChange
@@ -76,37 +75,28 @@ final class Shortcuts: NSObject {
         guard !failed.isEmpty else { return nil }
         return .failed(detail: "Could not register \(failed.joined(separator: ", ")).")
     }
-
-    static func showSettings() {
-        if settingsWindow == nil {
-            let shortcutsWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 400, height: 120),
-                styleMask: [.titled, .closable], backing: .buffered, defer: false
-            )
-            shortcutsWindow.title = "Shortcuts"
-            shortcutsWindow.isReleasedWhenClosed = false
-            shortcutsWindow.contentView = NSHostingView(rootView: ShortcutRecorders().padding(20))
-            shortcutsWindow.center()
-            settingsWindow = shortcutsWindow
-        }
-        NSApp.activate()
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
 }
 
 struct ShortcutRecorders: View {
+    let labels: SettingsLabels
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            KeyboardShortcuts.Recorder("Selection or clipboard", name: .read)
-                .shortcutValidation { validate($0, against: .capture) }
-            KeyboardShortcuts.Recorder("Screen region (OCR)", name: .capture)
-                .shortcutValidation { validate($0, against: .read) }
+            SettingsRow(labels.readShortcut) {
+                KeyboardShortcuts.Recorder(for: .read)
+                    .shortcutValidation { validate($0, against: .capture) }
+                    .accessibilityLabel(Text(labels.readShortcut))
+            }
+            SettingsRow(labels.captureShortcut) {
+                KeyboardShortcuts.Recorder(for: .capture)
+                    .shortcutValidation { validate($0, against: .read) }
+                    .accessibilityLabel(Text(labels.captureShortcut))
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func validate(_ shortcut: KeyboardShortcuts.Shortcut,
                           against other: KeyboardShortcuts.Name) -> KeyboardShortcuts.ValidationResult {
-        shortcut == other.shortcut ? .disallow(reason: "This shortcut is already used by Addict.") : .allow
+        shortcut == other.shortcut ? .disallow(reason: labels.shortcutConflict) : .allow
     }
 }

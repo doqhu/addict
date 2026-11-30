@@ -26,6 +26,8 @@ pub(super) fn linux_platform() -> Platform {
             back: "Alt+Left".into(),
             forward: "Alt+Right".into(),
         },
+        key_store_hint: None,
+        shortcuts_hint: None,
         key_location_hint: "Set an absolute XDG_CONFIG_HOME or HOME to locate addict/deepl.key."
             .into(),
     }
@@ -48,6 +50,8 @@ fn mac_platform() -> Platform {
             back: "⌥←".into(),
             forward: "⌥→".into(),
         },
+        key_store_hint: None,
+        shortcuts_hint: None,
         key_location_hint: "Find the DeepL key in Keychain.".into(),
     }
 }
@@ -394,4 +398,47 @@ fn a_bundled_engine_or_language_has_no_command_to_copy() {
         assert!(view.source_copy.is_none());
         shell.quiet(Event::CopyPressed);
     }
+}
+
+#[test]
+fn mac_settings_use_the_platform_store_without_a_key_file() {
+    use addict_deepl::key::{KeyError, Secret};
+
+    let platform = Platform {
+        key_store_hint: Some("Saved in the Keychain.".into()),
+        shortcuts_hint: Some("Shortcut hint".into()),
+        ..mac_platform()
+    };
+    let (mut shell, view) = FakeShell::contract_ready(platform);
+    assert_eq!(
+        view.key_location,
+        KeyLocation::Hint("Saved in the Keychain.".into())
+    );
+    assert_eq!(
+        view.settings.shortcuts_hint.as_deref(),
+        Some("Shortcut hint")
+    );
+    shell.dispatch(Event::SaveKey(Ok(Secret::new("fixture:fx").unwrap())));
+    let (_, effects) = shell.next();
+    let [Effect::StoreKey { id, key }] = effects.as_slice() else {
+        panic!("one store effect without a config path: {effects:?}");
+    };
+    shell.dispatch(Event::KeyChanged(Ok(key.clone())));
+    shell.dispatch(Event::KeyStored {
+        id: *id,
+        result: Ok(()),
+    });
+    shell.wait_for(|view| view.settings.key_removable && view.settings.key_entry_clears == 1);
+
+    shell.dispatch(Event::RemoveKeyPressed);
+    let (_, effects) = shell.next();
+    let [Effect::RemoveKey { id }] = effects.as_slice() else {
+        panic!("one removal effect: {effects:?}");
+    };
+    shell.dispatch(Event::KeyChanged(Err(KeyError::Missing)));
+    shell.dispatch(Event::KeyRemoved {
+        id: *id,
+        result: Ok(()),
+    });
+    shell.wait_for(|view| !view.settings.key_removable && view.settings.key_line.is_empty());
 }

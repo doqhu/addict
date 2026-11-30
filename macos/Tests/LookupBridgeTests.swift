@@ -4,7 +4,59 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import KeyboardShortcuts
+import Security
+import ServiceManagement
 import XCTest
+
+private final class FakeKeyStore: KeyStore {
+    var key: String?
+    var readFailure: KeyReadFailure = .missing
+    var result: KeyStoreResult = .success
+
+    func read() -> KeyRead {
+        if let key { return .loaded(key: key) }
+        return .failed(failure: readFailure)
+    }
+
+    func save(_ key: String) -> KeyStoreResult {
+        if result == .success { self.key = key }
+        return result
+    }
+
+    func delete() -> KeyStoreResult {
+        if result == .success { key = nil }
+        return result
+    }
+}
+
+@MainActor
+private final class FakeLoginItem: LoginItem {
+    var on = false
+    var reads = 0
+    var failure: StartupFailure?
+
+    func read() -> LoginItemShown {
+        reads += 1
+        return LoginItemShown(on: on, legacy: false)
+    }
+
+    func set(_ on: Bool) -> LoginItemResult {
+        if let failure { return .failed(failure: failure) }
+        self.on = on
+        return .success(state: .done(on: on))
+    }
+}
+
+@MainActor
+private final class FakeDictionaryChooser {
+    var title: String?
+    var result: FileChoiceResult = .failed(failure: .cancelled)
+
+    func choose(_ parent: NSWindow?, title: String, complete: (FileChoiceResult) -> Void) {
+        self.title = title
+        complete(result)
+    }
+}
 
 @MainActor
 private final class FakePermissionProbe: PermissionProbe {
@@ -77,7 +129,7 @@ final class LookupBridgeTests: XCTestCase {
         }
 
         var controller: LookupController? = try startLookup(
-            in: Profile.fixture(at: temporary), renderer: renderer
+            in: Profile.fixture(at: temporary), keyStore: FakeKeyStore(), renderer: renderer
         )
         defer {
             acceptingRenders = false
@@ -222,7 +274,7 @@ final class LookupBridgeTests: XCTestCase {
         controller = try LookupController.start(
             profile: Profile.fixture(at: temporary),
             capabilities: PlatformCapabilities(
-                name: "Fixture", keyLocationHint: "Fixture key store", hasCapture: true, readBeforeShow: true,
+                name: "Fixture", keyLocationHint: "Fixture key store", keyStoreHint: nil, shortcutsHint: nil, hasCapture: true, readBeforeShow: true,
                 ocrLanguages: [.en], installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint),
                 backShortcut: "⌘[", forwardShortcut: "⌘]"
             ),
@@ -256,10 +308,10 @@ final class LookupBridgeTests: XCTestCase {
         let request = UInt64.max - 6
         let fixtureKey = "fixture-only"
         var events: [LookupEvent] = []
-        let handlers = EffectHandlers(storeKey: { key in
-            XCTAssertEqual(key, fixtureKey)
-            return .success
-        }) { events.append($0) }
+        let keyStore = FakeKeyStore()
+        let loginItem = FakeLoginItem()
+        loginItem.failure = .unavailable
+        let handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem) { events.append($0) }
         for effect: PanelEffect in [
             .chooseFile(id: request), .play(id: request + 1, path: Data([0x61, 0xff])),
             .storeKey(id: request + 2, key: fixtureKey), .setLoginItem(id: request + 3, on: true),
@@ -287,11 +339,20 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(loginId, request + 3)
         XCTAssertEqual(login, .failed(failure: .unavailable))
         XCTAssertFalse(runnerMissing)
-        XCTAssertEqual(shown, Profile.loginItemShown())
+        XCTAssertEqual(shown, LoginItemShown(on: false, legacy: false))
         XCTAssertFalse(readRunnerMissing)
 
         events.removeAll()
-        EffectHandlers { events.append($0) }.perform(.storeKey(id: request, key: fixtureKey), panel: panel)
+        handlers.perform(.removeKey(id: request), panel: panel)
+        XCTAssertEqual(events.count, 2)
+        guard events.count == 2, case .keyChanged(key: .failed(failure: .missing)) = events[0],
+              case let .keyRemoved(id: removedID, result: .success) = events[1], removedID == request else {
+            return XCTFail("Expected missing key before removal completion")
+        }
+
+        keyStore.result = .failed(failure: .unavailable)
+        events.removeAll()
+        handlers.perform(.storeKey(id: request, key: fixtureKey), panel: panel)
         XCTAssertEqual(events.count, 1)
         guard case let .keyStored(id, result)? = events.first else { return XCTFail("Expected key-store failure") }
         XCTAssertEqual(id, request)
@@ -299,21 +360,317 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
-    func testShortcutDefaultsRebindingClearingAndConfigureEffect() async throws {
-        // KeyboardShortcuts has isolated deinits. Use a main-actor task that
-        // doesn't inherit XCTest's task-local values on the macOS 15 runtime.
-        let initial = try await Task.detached { @MainActor in
-            try Self.checkShortcutRegistration()
-        }.value
+    func testPanelCommandCommaOpensLastSettingsTabWithOneEvent() async throws {
+        let snapshot = try await fixtureSnapshot(typing: "bank")
+        var events: [LookupEvent] = []
+        let handlers = EffectHandlers { events.append($0) }
+        let panel = handlers.makePanel()
+        defer {
+            panel.hide()
+            handlers.settings.tearDown()
+        }
+        handlers.settings.apply(snapshot)
+        handlers.settings.show(.dictionaries)
+        let window = try XCTUnwrap(handlers.settings.window)
+        window.close()
+        panel.apply(snapshot)
+        panel.show()
+        XCTAssertTrue(panel.window.isKeyWindow)
+        events.removeAll()
+
+        try sendKey(",", to: panel)
+
+        XCTAssertEqual(handlers.settings.selectedTab, .dictionaries)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(events.count, 1)
+        guard case .settingsOpened? = events.first else { return XCTFail("Expected SettingsOpened") }
+    }
+
+    @MainActor
+    func testPanelAddDeepLKeyOpensDeepLSettingsTabWithOneEvent() async throws {
+        let snapshot = try await fixtureSnapshot(typing: "bank")
+        let noKey = Answer(label: "", word: nil, sentence: nil, pills: [], missing: nil,
+                           source: "", whole: nil, noKey: true)
+        var events: [LookupEvent] = []
+        let handlers = EffectHandlers { events.append($0) }
+        let panel = handlers.makePanel()
+        defer {
+            panel.hide()
+            handlers.settings.tearDown()
+        }
+        handlers.settings.apply(snapshot)
+        handlers.settings.show(.general)
+        let window = try XCTUnwrap(handlers.settings.window)
+        window.close()
+        panel.apply(snapshot.withPanelState(answer: noKey))
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+        events.removeAll()
+
+        try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.addKey)
+
+        XCTAssertEqual(handlers.settings.selectedTab, .deepL)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(events.count, 1)
+        guard case .settingsOpened? = events.first else { return XCTFail("Expected SettingsOpened") }
+    }
+
+    @MainActor
+    func testMainAppLoginItemMapsServiceOutcomes() {
+        var status: SMAppService.Status = .notRegistered
+        var nextStatus: SMAppService.Status = .enabled
+        var registerCalls = 0
+        var unregisterCalls = 0
+        var registrationError: NSError?
+        let loginItem = MainAppLoginItem(status: { status }, register: {
+            registerCalls += 1
+            if let registrationError { throw registrationError }
+            status = nextStatus
+        }, unregister: {
+            unregisterCalls += 1
+            status = .notRegistered
+        })
+
+        XCTAssertEqual(loginItem.set(true), .success(state: .done(on: true)))
+        XCTAssertEqual(registerCalls, 1)
+        XCTAssertEqual(loginItem.set(false), .success(state: .done(on: false)))
+        XCTAssertEqual(unregisterCalls, 1)
+
+        nextStatus = .requiresApproval
+        XCTAssertEqual(loginItem.set(true), .failed(failure: .refused))
+        XCTAssertEqual(registerCalls, 2)
+
+        status = .notRegistered
+        let failure = NSError(domain: "LoginItemFixture", code: 7,
+                              userInfo: [NSLocalizedDescriptionKey: "Registration failed in fixture"])
+        registrationError = failure
+        XCTAssertEqual(loginItem.set(true), .failed(failure: .failed(detail: failure.localizedDescription)))
+        XCTAssertEqual(registerCalls, 3)
+    }
+
+    @MainActor
+    func testKeychainSaveFailureUsesSystemMessageWithoutKey() throws {
+        let key = "synthetic-save-failure-key:fx"
+        let status = errSecAuthFailed
+        let message = try XCTUnwrap(SecCopyErrorMessageString(status, nil) as String?)
+        var addCalls = 0
+        let store = KeychainStore(add: { item in
+            addCalls += 1
+            let data = (item as NSDictionary)[kSecValueData as String] as? Data
+            XCTAssertTrue(data == Data(key.utf8))
+            return status
+        })
+
+        guard case let .failed(failure: .failed(detail)) = store.save(key) else {
+            return XCTFail("Expected a Keychain save failure")
+        }
+        XCTAssertEqual(addCalls, 1)
+        XCTAssertFalse(detail.contains(key))
+        XCTAssertTrue(detail == message)
+    }
+
+    @MainActor
+    func testSettingsWindowUsesNoQuotedEngineLabelLiterals() async throws {
+        let snapshot = try await fixtureSnapshot()
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Addict/SettingsWindow.swift")
+        let swift = try String(contentsOf: source, encoding: .utf8)
+        for field in Mirror(reflecting: snapshot.settingsLabels).children {
+            let labels: [String]
+            switch field.value {
+            case let label as String: labels = [label]
+            case let values as [String]: labels = values
+            default: return XCTFail("Unhandled SettingsLabels field: \(field.label ?? "unknown")")
+            }
+            for label in labels {
+                XCTAssertFalse(swift.contains(String(reflecting: label)), "Quoted Settings label: \(label)")
+            }
+        }
+    }
+
+    @MainActor
+    func testSettingsWindowUsesSnapshotsAndRoundTripsPreferences() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let path = Profile.fixture(at: profile)
+        let keyStore = FakeKeyStore()
+        let loginItem = FakeLoginItem()
+        let importURL = profile.appending(path: "invalid dictionary.xml")
+        try Data("invalid dictionary".utf8).write(to: importURL)
+        let chooser = FakeDictionaryChooser()
+        var latest: LookupSnapshot?
+        var leakedKey = false
+        let testKey = "synthetic-settings-key:fx"
+        var controller: LookupController?
+        let panel = LookupPanelController { _ in }
+        let handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem, chooseFile: chooser.choose) { event in
+            _ = controller?.dispatch(event: event)
+        }
+        let renderer = MainQueueRenderer { view, effects, _ in
+            leakedKey = leakedKey || String(describing: view).contains(testKey)
+            latest = view
+            handlers.settings.apply(view)
+            for effect in effects { handlers.perform(effect, panel: panel) }
+        }
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        defer {
+            controller = nil
+            handlers.settings.window?.close()
+        }
+        try await waitFor { latest?.settings.languagesRead == true }
+        let labels = try XCTUnwrap(latest?.settingsLabels)
+        XCTAssertEqual(latest?.settings.keyText, "There is no DeepL key.")
+
+        handlers.settings.show()
+        let window = try XCTUnwrap(handlers.settings.window)
+        XCTAssertEqual(handlers.settings.selectedTab, .general)
+        try await waitFor { loginItem.reads == 2 && latest?.settings.loginSensitive == true }
+        window.contentView?.layoutSubtreeIfNeeded()
+        var windows: CFTypeRef?
+        XCTAssertEqual(AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &windows
+        ), .success)
+        XCTAssertNotNil(swiftUIElement(in: window, label: labels.atOnce))
+        let atOnce = try XCTUnwrap(latest).settings.atOnce
+        try pressSwiftUIControl(in: window, label: labels.atOnce)
+        try await waitFor { latest?.settings.atOnce == !atOnce }
+
+        _ = controller?.dispatch(event: .myLanguageChosen(language: .en))
+        _ = controller?.dispatch(event: .englishChosen(english: .gb))
+        try await waitFor { latest?.settings.myLanguage == .en && latest?.settings.english == .gb }
+
+        _ = controller?.dispatch(event: .loginItemToggled(on: true))
+        try await waitFor { loginItem.on && latest?.settings.loginConfirmed == true }
+        _ = controller?.dispatch(event: .loginItemToggled(on: false))
+        try await waitFor { !loginItem.on && latest?.settings.loginSensitive == true }
+        loginItem.failure = .refused
+        _ = controller?.dispatch(event: .loginItemToggled(on: true))
+        try await waitFor { latest?.settings.loginLine.hasPrefix("Startup was not changed:") == true }
+        window.close()
+        loginItem.on = true  // External change in System Settings.
+        handlers.settings.show()
+        try await waitFor { loginItem.reads == 3 && latest?.settings.loginConfirmed == true }
+        XCTAssertEqual(latest?.settings.loginLine, "")
+
+        handlers.settings.show(.dictionaries)
+        try pressSwiftUIControl(in: window, label: labels.importButton)
+        try await waitFor { chooser.title != nil && latest?.settings.importBusy == false }
+        XCTAssertEqual(chooser.title, labels.importTitle)
+        XCTAssertEqual(latest?.settings.importText, "")
+
+        chooser.result = .failed(failure: .notLocal)
+        try pressSwiftUIControl(in: window, label: labels.importButton)
+        try await waitFor { latest?.settings.importText.contains("local") == true }
+
+        // An invalid source still exercises the real import worker and its result.
+        chooser.result = .success(path: Data(importURL.path.utf8))
+        try pressSwiftUIControl(in: window, label: labels.importButton)
+        try await waitFor {
+            guard let settings = latest?.settings else { return false }
+            return !settings.importBusy && !settings.importText.isEmpty && !settings.importText.contains("document-portal")
+        }
+
+        let previousClear = try XCTUnwrap(latest).settings.keyEntryClears
+        handlers.settings.show(.deepL)
+        try await waitFor { (latest?.settings.keyEntryClears ?? 0) > previousClear }
+        XCTAssertEqual(window.title, SettingsTab.deepL.rawValue)
+        XCTAssertEqual(latest?.settings.keyPlace, "Saved in the Keychain.")
+        XCTAssertNotNil(swiftUIElement(in: window, label: labels.keyNote))
+        XCTAssertTrue(handlers.settings.keyEntry.isEmpty)
+        handlers.settings.keyEntry = testKey
+        try pressSwiftUIControl(in: window, label: labels.saveKey)
+        try await waitFor { handlers.settings.keyEntry.isEmpty && latest?.settings.keyRemovable == true }
+        XCTAssertEqual(latest?.settings.key, .free)
+        XCTAssertTrue(keyStore.key == testKey)
+        XCTAssertFalse(leakedKey)
+
+        controller = nil
+        latest = nil
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        try await waitFor {
+            latest?.settings.languagesRead == true && latest?.settings.key == .free
+                && latest?.settings.myLanguage == .en && latest?.settings.english == .gb
+                && latest?.settings.atOnce == !atOnce
+        }
+        XCTAssertTrue(handlers.settings.keyEntry.isEmpty)
+
+        keyStore.result = .failed(failure: .failed(detail: "test refusal"))
+        try pressSwiftUIControl(in: window, label: labels.removeKey)
+        try await waitFor { latest?.settings.keyLine == "The key was not removed: test refusal." }
+        XCTAssertEqual(latest?.settings.key, .free)
+        keyStore.result = .success
+        try pressSwiftUIControl(in: window, label: labels.removeKey)
+        try await waitFor { latest?.settings.keyText == "There is no DeepL key." && latest?.settings.keyLine == "" }
+        XCTAssertNil(keyStore.key)
+        XCTAssertFalse(leakedKey)
+
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
+        ))
+        window.sendEvent(escape)
+        XCTAssertFalse(window.isVisible)
+        handlers.settings.show()
+        XCTAssertEqual(handlers.settings.selectedTab, .deepL)
+        controller = nil
+        keyStore.readFailure = .unreadable
+        controller = try startLookup(in: path, keyStore: keyStore, loginItem: loginItem, renderer: renderer)
+        try await waitFor { latest?.settings.keyText == "The DeepL key could not be read from the Keychain." }
+    }
+
+    @MainActor
+    func testLiveKeychainRoundTrip() async throws {
+        let store = KeychainStore(service: "io.github.doqhu.Addict.tests", account: UUID().uuidString)
+        let interactionDenied = SecCopyErrorMessageString(errSecInteractionNotAllowed, nil) as String?
+        let first = "synthetic-live-key:fx"
+        let second = "synthetic-live-replacement"
+        func requireSuccess(_ result: KeyStoreResult) throws {
+            if case let .failed(failure: .failed(detail)) = result, detail == interactionDenied {
+                throw XCTSkip("The login Keychain is locked in this session.")
+            }
+            XCTAssertEqual(result, .success)
+        }
+        try requireSuccess(store.save(first))
+        defer { _ = store.delete() }
+        guard case let .loaded(initial) = store.read() else { return XCTFail("Expected a stored fixture") }
+        XCTAssertTrue(initial == first)
+        try requireSuccess(store.save(second))
+        guard case let .loaded(replacement) = store.read() else { return XCTFail("Expected a replacement fixture") }
+        XCTAssertTrue(replacement == second)
+        try requireSuccess(store.delete())
+        try requireSuccess(store.delete())
+        guard case .failed(failure: .missing) = store.read() else { return XCTFail("Expected a missing fixture") }
+    }
+
+    @MainActor
+    func testShortcutDefaultsRebindingClearingAndConfigureEffect() throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
         let permissions = PermissionSample.Status(accessibility: .denied, screenRecording: .notDetermined)
-        let snapshot = try await fixtureSnapshot(permissions: permissions, bindings: initial)
+        let defaults = Bindings(clipboard: "⌃⌥A", screenshot: "⌃⌥⇧A")
+        let rendered = expectation(description: "Settings snapshot")
+        var latest: LookupSnapshot?
+        let controller = try startLookup(
+            in: Profile.fixture(at: profile), permissions: permissions, bindings: defaults,
+            keyStore: FakeKeyStore(), renderer: MainQueueRenderer { snapshot, _, _ in
+                guard latest == nil else { return }
+                latest = snapshot
+                rendered.fulfill()
+            }
+        )
+        XCTAssertTrue(controller.dispatch(event: .reopened))
+        wait(for: [rendered], timeout: 10)
+        let snapshot = try XCTUnwrap(latest)
+        // Exercise AppKit and the recorder teardown outside XCTest's async waiter.
+        let initial = try autoreleasepool { try Self.checkShortcutRegistration(snapshot: snapshot) }
         XCTAssertEqual(snapshot.settings.bindings, initial)
         XCTAssertEqual(snapshot.permissions.accessibility, .denied)
         XCTAssertEqual(snapshot.permissions.screenRecording, .notDetermined)
     }
 
     @MainActor
-    private static func checkShortcutRegistration() throws -> Bindings {
+    private static func checkShortcutRegistration(snapshot: LookupSnapshot) throws -> Bindings {
         let preferences = UserDefaults.standard
         let preferenceKeys = ["KeyboardShortcuts_read", "KeyboardShortcuts_capture"]
         let saved = preferenceKeys.map { preferences.object(forKey: $0) }
@@ -327,6 +684,7 @@ final class LookupBridgeTests: XCTestCase {
             if case let .shortcutChanged(state) = $0 { changes.append(state) }
         }
         defer {
+            handlers.settings.tearDown()
             handlers.stopShortcuts()
             for (key, value) in zip(preferenceKeys, saved) { preferences.set(value, forKey: key) }
             KeyboardShortcuts.isEnabled = enabled
@@ -358,9 +716,19 @@ final class LookupBridgeTests: XCTestCase {
         KeyboardShortcuts.isEnabled = true
         handlers.perform(.bindShortcuts, panel: panel)
         XCTAssertEqual(changes.last, .bound(bindings: oneBinding))
+        handlers.settings.apply(snapshot)
         handlers.perform(.configureShortcuts, panel: panel)
-        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "Shortcuts" && $0.isVisible })
-        defer { window.close() }
+        XCTAssertEqual(handlers.settings.selectedTab, .shortcuts)
+        let window = try XCTUnwrap(handlers.settings.window)
+        XCTAssertEqual(window.title, "Shortcuts")
+        XCTAssertTrue(window.isVisible)
+        let content = try XCTUnwrap(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        func recorderCount(in view: NSView) -> Int {
+            let ownCount = view is KeyboardShortcuts.RecorderCocoa ? 1 : 0
+            return view.subviews.reduce(ownCount) { $0 + recorderCount(in: $1) }
+        }
+        XCTAssertEqual(recorderCount(in: content), 2)
         XCTAssertEqual(changes.last, .configureAnswered(detail: nil))
         XCTAssertEqual(probe.accessibilityRequests, 0)
         XCTAssertEqual(probe.screenRequests, 0)
@@ -503,7 +871,7 @@ final class LookupBridgeTests: XCTestCase {
             }
             XCTAssertEqual(controller?.dispatch(event: event), true)
         }
-        controller = try startLookup(in: Profile.fixture(at: profile), renderer: MainQueueRenderer { view, effects, _ in
+        controller = try startLookup(in: Profile.fixture(at: profile), keyStore: FakeKeyStore(), renderer: MainQueueRenderer { view, effects, _ in
             guard controller != nil else { return }
             snapshot = view
             panel.apply(view)
@@ -893,7 +1261,7 @@ final class LookupBridgeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: profile) }
         var snapshot: LookupSnapshot?
         var controller: LookupController? = try startLookup(
-            in: Profile.fixture(at: profile), permissions: permissions, bindings: bindings,
+            in: Profile.fixture(at: profile), permissions: permissions, bindings: bindings, keyStore: FakeKeyStore(),
             renderer: MainQueueRenderer { view, _, _ in snapshot = view }
         )
         defer { controller = nil }
@@ -980,8 +1348,13 @@ final class LookupBridgeTests: XCTestCase {
 
     @MainActor
     private func pressSwiftUIControl(in panel: LookupPanelController, label: String) throws {
-        panel.window.contentView?.layoutSubtreeIfNeeded()
-        let control = try XCTUnwrap(accessibilityElement(in: panel.window) {
+        try pressSwiftUIControl(in: panel.window, label: label)
+    }
+
+    @MainActor
+    private func pressSwiftUIControl(in window: NSWindow, label: String) throws {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let control = try XCTUnwrap(accessibilityElement(in: window) {
             $0.accessibilityLabel?() == label && $0.accessibilityPerformPress != nil
         }, "Missing control: \(label)")
         XCTAssertEqual(control.accessibilityPerformPress?(), true, label)
@@ -1021,7 +1394,7 @@ private extension LookupSnapshot {
     func withPanelState(
         canBack: Bool? = nil, canForward: Bool? = nil, fatal: Fatal? = nil, article: Article?? = nil,
         playback: Playback?? = nil, sentence: String? = nil, words: [ByteRange]? = nil, chosen: UInt64?? = nil,
-        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil
+        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil, answer: Answer? = nil
     ) -> Self {
         Self(
             revision: revision, fieldText: fieldText, fieldRevision: fieldRevision,
@@ -1035,9 +1408,9 @@ private extension LookupSnapshot {
             canBack: canBack ?? self.canBack, canForward: canForward ?? self.canForward,
             backTooltip: backTooltip, forwardTooltip: forwardTooltip, textNumber: textNumber,
             readingSource: readingSource, input: input, context: context, lookingUp: lookingUp,
-            answered: answered, settings: settings, downloads: downloads, playback: playback ?? self.playback,
+            answered: answered, settings: settings, settingsLabels: settingsLabels, downloads: downloads, playback: playback ?? self.playback,
             fatal: fatal ?? self.fatal, pressed: pressed, panelLabels: panelLabels,
-            readingOptions: readingOptions, banner: banner ?? self.banner, answer: answer,
+            readingOptions: readingOptions, banner: banner ?? self.banner, answer: answer ?? self.answer,
             definitionAction: definitionAction ?? self.definitionAction, loneWordTip: loneWordTip
         )
     }

@@ -184,3 +184,60 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    and previous observation. A single session only establishes behavior
    during that session.
    [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))
+
+## Check Settings and Keychain on both Macs
+
+Run these steps on the Intel and Apple silicon Macs in a disposable macOS
+account. Use a valid, disposable DeepL test key. The app uses the account's real
+login item and Keychain even when launched with a fixture profile.
+
+1. Open **Settings…** from the menu bar. Confirm the four tabs and the title of
+   each selected tab. Check keyboard navigation and Esc. Open Settings with
+   ⌘, from the lookup panel and confirm it returns to the last tab. Use **Add
+   DeepL key…** from a lookup that offers it and confirm it opens DeepL. None
+   of these entry points should request a permission.
+2. Set **My language** to English, change **English spelling** and **Translate
+   sentence at once**, then relaunch. Check all three settings persisted.
+   Turn **Start at login** on in Addict. Turn it off in macOS Login Items,
+   close and reopen Settings, and check the switch is off.
+3. Rebind one shortcut and confirm the new key works from another app. In
+   Dictionaries, cancel an import, then import a downloaded dictionary from
+   a path with spaces. Check the import state and the download status line.
+4. Paste the DeepL key, press Return, and check the secure field empties.
+   Relaunch and confirm the key state is Free or Pro for the test key.
+   Confirm the production item exists without printing its contents.
+
+   ```sh
+   security find-generic-password -s io.github.doqhu.Addict -a deepl-api-key
+   ```
+
+5. Check that the key is absent from the following locations. In Bash, read
+   the key without echoing it or entering it into shell history. Use the
+   pattern on standard input so the key does not appear in process arguments.
+   Expect no matching filenames and no matching log lines. A missing path is
+   fine on a clean account. Include paths under the fixture root too, if used.
+
+   ```bash
+   bash <<'EOF'
+   IFS= read -rs -p 'Disposable DeepL key: ' settings_test_key </dev/tty || exit 1
+   printf '\n'
+   [[ -n "$settings_test_key" ]] || exit 1
+   for p in "$HOME/Library/Application Support/addict" "$HOME/Library/Caches/addict" \
+       "$HOME/Library/Preferences/io.github.doqhu.Addict.plist" \
+       "$HOME/Library/Logs/DiagnosticReports"; do
+       if [[ -e "$p" ]]; then
+           printf '%s\n' "$settings_test_key" | grep -r -a -l -F -f - -- "$p"
+       fi
+   done
+   grep -a -c -F -f <(printf '%s\n' "$settings_test_key") \
+       <(log show --predicate 'process == "Addict"')
+   unset settings_test_key
+   EOF
+   ```
+
+6. Click **Remove key**, close and reopen Settings, then relaunch. Confirm the
+   DeepL tab says there is no key and `security find-generic-password` reports
+   that the item is missing.
+
+Record the Mac model, macOS version and observations under the story plan's
+Implementation Notes.

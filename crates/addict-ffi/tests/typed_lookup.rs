@@ -34,6 +34,8 @@ fn start(profile: &Path, capture: bool) -> (Arc<LookupController>, mpsc::Receive
         },
         PlatformCapabilities {
             name: "macOS".into(),
+            key_store_hint: None,
+            shortcuts_hint: None,
             key_location_hint: "Keychain".into(),
             ocr_languages: vec![Language::En],
             install_hints: Default::default(),
@@ -317,6 +319,29 @@ fn controller_ignores_a_superseded_read_and_accepts_capture_and_recognition_resu
             assert_ne!(error, capture_error);
             assert_ne!(error, selection_error);
             assert!(snapshot.field_text.is_empty());
+            break;
+        }
+    }
+}
+
+#[test]
+fn store_key_carries_the_entered_key_without_putting_it_in_a_snapshot() {
+    use addict_ffi::KeyEntry;
+
+    let directory = tempfile::tempdir().unwrap();
+    let (controller, batches) = start(&directory.path().join("profile"), false);
+    let key = "synthetic-bridge-key:fx";
+    assert!(controller.dispatch(LookupEvent::SaveKey {
+        key: KeyEntry::Entered { key: key.into() },
+    }));
+    loop {
+        let (_, snapshot, effects) = batches.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!format!("{snapshot:?}").contains(key));
+        if let Some(PanelEffect::StoreKey { key: stored, .. }) = effects
+            .iter()
+            .find(|effect| matches!(effect, PanelEffect::StoreKey { .. }))
+        {
+            assert!(stored == key);
             break;
         }
     }

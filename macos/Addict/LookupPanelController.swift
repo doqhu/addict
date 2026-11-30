@@ -147,6 +147,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     init(
         restart: @escaping () -> Void = {},
+        openSettings: (() -> Void)? = nil,
         swipeEnabled: @escaping () -> Bool = { NSEvent.isSwipeTrackingFromScrollEventsEnabled },
         swipeInverted: @escaping (NSEvent) -> Bool = { $0.isDirectionInvertedFromDevice },
         dispatch: @escaping (LookupEvent) -> Void
@@ -175,7 +176,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.swipeInverted = swipeInverted
         panel.settings = { [weak self] in
             guard let self, renderState?.fatal == nil else { return }
-            dispatch(.settingsOpened)
+            if let openSettings { openSettings() } else { dispatch(.settingsOpened) }
         }
 
         configureControls()

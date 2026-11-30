@@ -281,6 +281,14 @@ pub struct Settings {
     pub my_chosen: u64,
     pub key: KeyState,
     pub key_line: String,
+    pub key_text: String,
+    pub key_placeholder: String,
+    pub key_place: String,
+    pub key_removable: bool,
+    pub shortcuts_hint: Option<String>,
+    pub cache_text: String,
+    pub import_text: String,
+    pub import_busy: bool,
     pub key_entry_clears: u64,
     pub cache: CacheState,
     pub cache_line: String,
@@ -294,8 +302,13 @@ pub struct Settings {
     pub rebinding: bool,
     pub status_line: String,
 }
-impl From<controller::SettingsView> for Settings {
-    fn from(value: controller::SettingsView) -> Self {
+impl Settings {
+    fn from_view(
+        value: controller::SettingsView,
+        location: &controller::KeyLocation,
+        import: &view::file_choice::ImportState,
+    ) -> Self {
+        use view::settings::*;
         let controller::SettingsView {
             my_language,
             reading,
@@ -306,6 +319,9 @@ impl From<controller::SettingsView> for Settings {
             my_chosen,
             key,
             key_line,
+            key_removable,
+            external_key_store,
+            shortcuts_hint,
             key_entry_clears,
             cache,
             cache_line,
@@ -328,6 +344,22 @@ impl From<controller::SettingsView> for Settings {
             languages_read,
             my_chosen,
             key: key.into(),
+            key_text: if external_key_store {
+                keychain_key_text(key)
+            } else {
+                key_text(key)
+            }
+            .into(),
+            key_placeholder: key_placeholder(key).into(),
+            key_place: match location {
+                controller::KeyLocation::File(path) => saved_in_text(Some(path)),
+                controller::KeyLocation::Hint(hint) => hint.clone(),
+            },
+            key_removable,
+            shortcuts_hint,
+            cache_text: cache_text(cache),
+            import_text: import.text(),
+            import_busy: import.busy(),
             key_line,
             key_entry_clears,
             cache: cache.into(),
@@ -344,6 +376,60 @@ impl From<controller::SettingsView> for Settings {
         }
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SettingsLabels {
+    pub my_language: String,
+    pub my_language_hint: String,
+    pub english_spelling: String,
+    pub at_once: String,
+    pub at_once_hint: String,
+    pub start_at_login: String,
+    pub deep_l_key: String,
+    pub save_key: String,
+    pub remove_key: String,
+    pub key_note: String,
+    pub cache: String,
+    pub clear_cache: String,
+    pub download_dictionaries: String,
+    pub read_shortcut: String,
+    pub capture_shortcut: String,
+    pub shortcut_conflict: String,
+    pub import_label: String,
+    pub import_button: String,
+    pub import_title: String,
+    pub my_language_names: Vec<String>,
+    pub english_names: Vec<String>,
+}
+
+impl SettingsLabels {
+    fn shared() -> Self {
+        use view::{file_choice::*, settings::*};
+        Self {
+            my_language: MY_LANGUAGE.into(),
+            my_language_hint: MY_LANGUAGE_HINT.into(),
+            english_spelling: ENGLISH_SPELLING.into(),
+            at_once: AT_ONCE_NAME.into(),
+            at_once_hint: AT_ONCE_HINT.into(),
+            start_at_login: START_AT_LOGIN.into(),
+            deep_l_key: DEEP_L_KEY.into(),
+            save_key: SAVE_KEY.into(),
+            remove_key: REMOVE_KEY.into(),
+            key_note: KEY_NOTE.into(),
+            cache: CACHE.into(),
+            clear_cache: CLEAR_CACHE.into(),
+            download_dictionaries: DOWNLOAD_DICTIONARIES.into(),
+            read_shortcut: READ_SHORTCUT.into(),
+            capture_shortcut: CAPTURE_SHORTCUT.into(),
+            shortcut_conflict: SHORTCUT_CONFLICT.into(),
+            import_label: IMPORT_LABEL.into(),
+            import_button: IMPORT_BUTTON.into(),
+            import_title: IMPORT_TITLE.into(),
+            my_language_names: my_language_names().into_iter().map(str::to_owned).collect(),
+            english_names: english_names().into_iter().map(str::to_owned).collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Playback {
     pub id: u64,
@@ -804,6 +890,7 @@ pub struct LookupSnapshot {
     pub looking_up: bool,
     pub answered: Option<Language>,
     pub settings: Settings,
+    pub settings_labels: SettingsLabels,
     pub downloads: Downloads,
     pub playback: Option<Playback>,
     pub fatal: Option<Fatal>,
@@ -916,6 +1003,7 @@ impl From<controller::ViewState> for LookupSnapshot {
                 .collect(),
             contents: texts.into(),
         });
+        let settings = Settings::from_view(settings, &key_location, &downloads.import);
         Self {
             revision,
             field_text,
@@ -958,7 +1046,8 @@ impl From<controller::ViewState> for LookupSnapshot {
             }),
             looking_up,
             answered: answered.map(Into::into),
-            settings: settings.into(),
+            settings,
+            settings_labels: SettingsLabels::shared(),
             downloads: downloads.into(),
             playback: playback.map(Into::into),
             fatal: fatal.map(Into::into),

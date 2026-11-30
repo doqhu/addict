@@ -1,6 +1,5 @@
 import AddictBridge
 import Foundation
-import ServiceManagement
 
 enum Profile {
     static func resolve() throws -> ProfilePaths {
@@ -26,30 +25,28 @@ enum Profile {
                      data: root.appending(path: "data").path,
                      cache: root.appending(path: "cache").path)
     }
-
-    /// Whether the app opens at login, as startup and every later read report it.
-    static func loginItemShown() -> LoginItemShown {
-        LoginItemShown(on: SMAppService.mainApp.status == .enabled, legacy: false)
-    }
 }
 
 @MainActor
 func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status = PermissionService().sample().status,
-                 bindings: Bindings? = nil, renderer: LookupRenderer) throws -> LookupController {
+                 bindings: Bindings? = nil, keyStore: any KeyStore,
+                 loginItem: any LoginItem = MainAppLoginItem(), renderer: LookupRenderer) throws -> LookupController {
     let hint = InstallHint(engine: nil, data: nil)
     return try LookupController.start(
         profile: profile,
         capabilities: PlatformCapabilities(
-            name: "macOS", keyLocationHint: "Saved in the Keychain.",
+            name: "macOS", keyLocationHint: "There is no key file.",
+            keyStoreHint: "Saved in the Keychain.",
+            shortcutsHint: "Click a shortcut and press new keys. They work in every app.",
             hasCapture: false, readBeforeShow: true, ocrLanguages: [],
             installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]"
         ),
         facts: StartupFacts(
             accessibility: permissions.accessibility,
             screenRecording: permissions.screenRecording,
-            key: .failed(failure: .missing), recording: false,
+            key: keyStore.read(), recording: false,
             release: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            loginItem: Profile.loginItemShown(),
+            loginItem: loginItem.read(),
             bindings: bindings
         ),
         renderer: renderer

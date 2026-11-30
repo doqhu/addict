@@ -69,6 +69,11 @@ pub struct Platform {
     pub name: String,
     /// Help for locating the DeepL key when there is no configuration directory.
     pub key_location_hint: String,
+    /// When set, the key lives in a system store. No key file is used, and
+    /// the Settings key place line shows this hint.
+    pub key_store_hint: Option<String>,
+    /// Platform-specific guidance shown with the shortcut recorders.
+    pub shortcuts_hint: Option<String>,
     /// Whether a Read press must read the selection before the window is
     /// shown. The Mac shell needs its panel key only after the read; Linux
     /// shows the window first (AD-22).
@@ -335,8 +340,15 @@ pub enum Event {
     ClearCachePressed,
     /// The user entered a key, or the shell refused it as invalid.
     SaveKey(Result<Secret, addict_deepl::key::WriteError>),
-    /// The shell published the key now in use, after a load or a store.
+    /// The shell published the active key state after a load, store or removal.
     KeyChanged(Result<Secret, addict_deepl::key::KeyError>),
+    /// The user asked to remove the stored key.
+    RemoveKeyPressed,
+    /// The removal of the key ended for this request.
+    KeyRemoved {
+        id: RequestId,
+        result: Result<(), Ended<addict_core::failure::key_store::KeyStoreFailure>>,
+    },
     /// The store of the key ended for this request.
     KeyStored {
         id: RequestId,
@@ -439,6 +451,8 @@ pub enum Effect {
     /// [`Event::KeyChanged`] and one [`Event::KeyStored`] follow, in that
     /// order when the store commits.
     StoreKey { id: RequestId, key: Secret },
+    /// Remove the key. A committed removal publishes `KeyChanged` before `KeyRemoved`.
+    RemoveKey { id: RequestId },
     /// Ask the shell to turn the login item on or off; one
     /// [`Event::LoginItemSet`] follows.
     SetLoginItem { id: RequestId, on: bool },
@@ -547,6 +561,9 @@ impl Default for ViewState {
                 my_chosen: 0,
                 key: addict_engine::view::KeyState::Checking,
                 key_line: String::new(),
+                key_removable: true,
+                external_key_store: false,
+                shortcuts_hint: None,
                 key_entry_clears: 0,
                 cache: addict_engine::view::CacheState::Checking,
                 cache_line: String::new(),
@@ -724,14 +741,19 @@ fn start_with_capture(
     let worker = Arc::downgrade(&work);
     let mut settings = settings::Settings::with_limits(&dirs, source, settings_limits);
     settings.set_read_gate(read_gate);
+    settings.set_platform(&platform);
     let dictionaries = Arc::new(Dictionaries::new(dirs.data.clone()));
     let translator = cache::Cached::new(translator, dirs.cache.clone());
     let cache = translator.store();
     let (send, receive) = mpsc::channel();
-    let key_location = key::key_path(dirs.config.as_deref()).map_or_else(
-        || KeyLocation::Hint(platform.key_location_hint.clone()),
-        KeyLocation::File,
-    );
+    let key_location = if let Some(hint) = &platform.key_store_hint {
+        KeyLocation::Hint(hint.clone())
+    } else {
+        key::key_path(dirs.config.as_deref()).map_or_else(
+            || KeyLocation::Hint(platform.key_location_hint.clone()),
+            KeyLocation::File,
+        )
+    };
     let mut model = Model {
         online: online::Translations::new(Arc::new(translator), facts.recording),
         key_location,
@@ -1147,6 +1169,8 @@ impl Model {
             Event::ClearCachePressed => self.clear_cache_pressed(),
             Event::SaveKey(key) => self.save_key(key, effects),
             Event::KeyChanged(result) => self.key_changed(result),
+            Event::RemoveKeyPressed => self.remove_key_pressed(effects),
+            Event::KeyRemoved { id, result } => self.key_removed(id, result),
             Event::KeyStored { id, result } => self.key_stored(id, result),
             Event::LoginItemToggled(on) => self.login_toggled(on, effects),
             Event::LoginItemSet {
@@ -1720,6 +1744,8 @@ mod tests {
                 dirs,
                 Platform {
                     name: "test".to_owned(),
+                    key_store_hint: None,
+                    shortcuts_hint: None,
                     key_location_hint: "No key directory.".to_owned(),
                     read_before_show,
                     ..contract::linux_platform()

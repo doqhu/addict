@@ -440,11 +440,11 @@ struct Session {
     quit_timer: Rc<RefCell<Option<glib::SourceId>>>,
     quit_timed_out: Rc<Cell<bool>>,
     restart: Rc<dyn Fn()>,
-    /// Where the Linux key file is, for the `StoreKey` effect.
+    /// Where Linux stores and removes the DeepL key.
     key_file: Option<PathBuf>,
     /// The jobs of the settings effects; each is kept until its one result
     /// arrives, since dropping a `Job` cancels it.
-    store_job: Option<Job>,
+    store_job: Option<(RequestId, Job)>,
     startup_job: Option<Job>,
     startup_read_job: Option<Job>,
     /// The Settings window, reached from the main window or tray.
@@ -892,10 +892,15 @@ impl Session {
         true
     }
 
-    /// A controller effect is given up: the read when it is that request,
-    /// else the capture.
+    /// Cancel the shell operation with this request ID.
     fn cancel_effect(&mut self, id: RequestId) {
         if self
+            .store_job
+            .as_ref()
+            .is_some_and(|(active, _)| *active == id)
+        {
+            self.store_job = None;
+        } else if self
             .playback
             .as_ref()
             .is_some_and(|(playing, _)| *playing == id)
@@ -1361,6 +1366,7 @@ impl Session {
                 }
             }
             Effect::StoreKey { id, key } => self.store_key(id, key),
+            Effect::RemoveKey { id } => self.remove_key(id),
             Effect::SetLoginItem { id, on } => self.set_login_item(id, on),
             Effect::ReadLoginItem => self.read_login_item(),
             Effect::BindShortcuts => self.bind_shortcuts(),
@@ -1617,7 +1623,7 @@ impl Session {
             return;
         };
         let answered = dispatcher.clone();
-        self.store_job = Some(work.run(
+        let job = work.run(
             KEY_SAVE_LIMIT,
             persist_key(path, key, dispatcher),
             move |outcome| {
@@ -1635,7 +1641,52 @@ impl Session {
                 };
                 answered.dispatch(addict_controller::Event::KeyStored { id, result });
             },
-        ));
+        );
+        self.store_job = Some((id, job));
+    }
+
+    fn remove_key(&mut self, id: RequestId) {
+        use addict_core::failure::key_store::KeyStoreFailure as Failure;
+
+        let Some(path) = self.key_file.clone() else {
+            self.dispatch_controller(addict_controller::Event::KeyRemoved {
+                id,
+                result: Err(Ended::Shell(Failure::NoPlace)),
+            });
+            return;
+        };
+        let (Some(dispatcher), Some(work)) = (self.controller.clone(), self.work.upgrade()) else {
+            self.dispatch_controller(addict_controller::Event::KeyRemoved {
+                id,
+                result: Err(Ended::Shell(Failure::Unavailable)),
+            });
+            return;
+        };
+        let changed = dispatcher.clone();
+        let job = work.run(
+            KEY_SAVE_LIMIT,
+            async move {
+                match std::fs::remove_file(path) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(Failure::Failed(error.to_string())),
+                }
+                changed.dispatch(addict_controller::Event::KeyChanged(Err(
+                    addict_deepl::key::KeyError::Missing,
+                )));
+                Ok(())
+            },
+            move |outcome| {
+                let result = match outcome {
+                    Outcome::Finished(result) => result.map_err(Ended::Shell),
+                    Outcome::Cancelled => Err(Ended::Shell(Failure::Cancelled)),
+                    Outcome::TimedOut => Err(Ended::DeadlinePassed),
+                    Outcome::Panicked => Err(Ended::Unfinished),
+                };
+                dispatcher.dispatch(addict_controller::Event::KeyRemoved { id, result });
+            },
+        );
+        self.store_job = Some((id, job));
     }
 
     /// Asks the Background portal through the shell's adapter.
@@ -2046,6 +2097,8 @@ pub(crate) fn controller_platform() -> Platform {
     };
     Platform {
         name: "Linux".to_owned(),
+        key_store_hint: None,
+        shortcuts_hint: None,
         key_location_hint: KEY_LOCATION_HINT.to_owned(),
         // Wayland gives the clipboard only to the focused window: show first.
         read_before_show: false,

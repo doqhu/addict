@@ -45,6 +45,8 @@ pub struct ProfilePaths {
 pub struct PlatformCapabilities {
     pub name: String,
     pub key_location_hint: String,
+    pub key_store_hint: Option<String>,
+    pub shortcuts_hint: Option<String>,
     pub has_capture: bool,
     pub read_before_show: bool,
     pub ocr_languages: Vec<Language>,
@@ -106,6 +108,8 @@ impl LookupController {
         let PlatformCapabilities {
             name,
             key_location_hint,
+            key_store_hint,
+            shortcuts_hint,
             read_before_show,
             has_capture,
             ocr_languages,
@@ -116,6 +120,8 @@ impl LookupController {
         let platform = controller::Platform {
             name,
             key_location_hint,
+            key_store_hint,
+            shortcuts_hint,
             read_before_show,
             has_capture,
             ocr_languages: ocr_languages.into_iter().map(Into::into).collect(),

@@ -13,6 +13,7 @@
 		A10000000000000000000005 /* AddictBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AddictBridge.framework */; };
 		A10000000000000000000006 /* FixtureProfile in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* FixtureProfile */; };
 		A10000000000000000000007 /* 64.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* 64.png */; };
+		A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */; };
 		A10000000000000000000008 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* KeyboardShortcuts */; };
 /* End PBXBuildFile section */
 
@@ -60,6 +61,7 @@
 		A20000000000000000000005 /* AddictTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AddictTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000006 /* FixtureProfile */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Bridge/Generated/FixtureProfile"; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000007 /* 64.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "../crates/addict-app/icons/64.png"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/KeyboardShortcuts/KeyboardShortcuts-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -185,7 +187,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
-		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		AB0000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000006 /* FixtureProfile in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -206,7 +208,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (en, Base, );
 			mainGroup = A80000000000000000000001;
-			packageReferences = (B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */, );
+			packageReferences = (B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A80000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -370,18 +372,17 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-/* Begin XCRemoteSwiftPackageReference section */
-		B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts";
-			requirement = {kind = exactVersion; version = 3.1.0; };
+/* Begin XCLocalSwiftPackageReference section */
+		B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/KeyboardShortcuts;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		B10000000000000000000002 /* KeyboardShortcuts */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			package = B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
 		};
 /* End XCSwiftPackageProductDependency section */

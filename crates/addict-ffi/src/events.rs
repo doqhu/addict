@@ -116,6 +116,11 @@ pub enum LookupEvent {
     KeyChanged {
         key: KeyRead,
     },
+    RemoveKeyPressed,
+    KeyRemoved {
+        id: u64,
+        result: KeyStoreResult,
+    },
     KeyStored {
         id: u64,
         result: KeyStoreResult,
@@ -260,6 +265,11 @@ impl From<LookupEvent> for controller::Event {
             LookupEvent::AtOnceChosen { on } => Self::AtOnceChosen(on),
             LookupEvent::SaveKey { key } => Self::SaveKey(key.into()),
             LookupEvent::KeyChanged { key } => Self::KeyChanged(key.into()),
+            LookupEvent::RemoveKeyPressed => Self::RemoveKeyPressed,
+            LookupEvent::KeyRemoved { id, result } => Self::KeyRemoved {
+                id: id.into(),
+                result: result.into(),
+            },
             LookupEvent::KeyStored { id, result } => Self::KeyStored {
                 id: id.into(),
                 result: result.into(),
@@ -324,6 +334,7 @@ const _: fn(controller::Event) = |event| {
         | SetReadingSource(_)
         | EnglishChosen(_)
         | AtOnceChosen(_)
+        | RemoveKeyPressed
         | SaveKey(_)
         | KeyChanged(_)
         | LoginItemToggled(_)
@@ -378,6 +389,7 @@ const _: fn(controller::Event) = |event| {
             index: _,
             word: _,
         }
+        | KeyRemoved { id: _, result: _ }
         | KeyStored { id: _, result: _ }
         | LoginItemSet {
             id: _,

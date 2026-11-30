@@ -6,15 +6,11 @@ import os
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: LookupController?
     private var statusItem: NSStatusItem?
-    private lazy var panel = LookupPanelController(restart: { [weak self] in
-        self?.handlers.restart()
-    }) { [weak self] event in
-        guard let self else { return }
-        if case .settingsOpened = event { handlers.showShortcuts() }
-        _ = controller?.dispatch(event: event)
-    }
+    private let keyStore = KeychainStore()
+    private let loginItem = MainAppLoginItem()
+    private lazy var panel = handlers.makePanel()
 
-    private lazy var handlers = EffectHandlers { [weak self] event in
+    private lazy var handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem) { [weak self] event in
         _ = self?.controller?.dispatch(event: event)
     }
 
@@ -29,10 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bindings: Bindings?
             if case let .bound(value) = shortcutState { bindings = value } else { bindings = nil }
             controller = try startLookup(in: profile, permissions: permissions, bindings: bindings,
-                                         renderer: MainQueueRenderer {
+                                         keyStore: keyStore, loginItem: loginItem, renderer: MainQueueRenderer {
                 [weak self] snapshot, effects, _ in
                 guard let self else { return }
                 panel.apply(snapshot)
+                handlers.settings.apply(snapshot)
                 for effect in effects {
                     handlers.perform(effect, panel: panel)
                 }
@@ -72,11 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showSettings() {
-        handlers.showShortcuts()
-        _ = controller?.dispatch(event: .settingsOpened)
+        handlers.settings.show()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        handlers.settings.tearDown()
         handlers.stopShortcuts()
         controller = nil
     }
@@ -85,7 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 final class EffectHandlers: NSObject {
     private let dispatch: (LookupEvent) -> Void
-    private let storeKey: (String) -> KeyStoreResult
+    private let keyStore: any KeyStore
+    private let loginItem: any LoginItem
+    private let chooseFile: @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void
+    private(set) lazy var settings = SettingsWindow(dispatch: dispatch)
     private let openURL: (URL) -> Void
     private let playback: PlaybackAdapter
     private let permissions: PermissionService
@@ -101,11 +101,15 @@ final class EffectHandlers: NSObject {
     private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
     private var restarting = false
 
-    init(storeKey: @escaping (String) -> KeyStoreResult = { _ in .failed(failure: .unavailable) },
+    init(keyStore: any KeyStore = KeychainStore(),
+         loginItem: any LoginItem = MainAppLoginItem(),
+         chooseFile: @escaping @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void = EffectHandlers.openDictionary,
          openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
          permissions: PermissionService = PermissionService(),
          dispatch: @escaping (LookupEvent) -> Void) {
-        self.storeKey = storeKey
+        self.keyStore = keyStore
+        self.loginItem = loginItem
+        self.chooseFile = chooseFile
         self.dispatch = dispatch
         self.openURL = openURL
         self.permissions = permissions
@@ -114,6 +118,21 @@ final class EffectHandlers: NSObject {
     }
 
     nonisolated deinit {}
+
+    func makePanel() -> LookupPanelController {
+        LookupPanelController(restart: { [weak self] in
+            self?.restart()
+        }, openSettings: { [weak self] in
+            self?.settings.show()
+        }) { [weak self] event in
+            guard let self else { return }
+            if case .settingsOpened = event {
+                settings.show(.deepL)
+            } else {
+                dispatch(event)
+            }
+        }
+    }
 
     func perform(_ effect: PanelEffect, panel: LookupPanelController) {
         switch effect {
@@ -141,22 +160,32 @@ final class EffectHandlers: NSObject {
             dispatch(.textRecognized(id: id, result: .failed(failure: .unavailable),
                                      timing: Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil)))
         case let .chooseFile(id):
-            dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
+            guard let title = settings.importTitle else {
+                dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
+                return
+            }
+            chooseFile(settings.window, title) { [dispatch] result in
+                dispatch(.fileChosen(id: id, result: result))
+            }
         case let .play(id, path):
             playback.play(id: id, path: path)
         case let .storeKey(id, key):
-            let result = storeKey(key)
+            let result = keyStore.save(key)
             if case .success = result { dispatch(.keyChanged(key: .loaded(key: key))) }
             dispatch(.keyStored(id: id, result: result))
-        case let .setLoginItem(id, _):
-            dispatch(.loginItemSet(id: id, result: .failed(failure: .unavailable), runnerMissing: false))
+        case let .removeKey(id):
+            let result = keyStore.delete()
+            if case .success = result { dispatch(.keyChanged(key: .failed(failure: .missing))) }
+            dispatch(.keyRemoved(id: id, result: result))
+        case let .setLoginItem(id, on):
+            dispatch(.loginItemSet(id: id, result: loginItem.set(on), runnerMissing: false))
         case .readLoginItem:
             // The same fact startup reports, so Settings keeps the real state.
-            dispatch(.loginItemRead(shown: Profile.loginItemShown(), runnerMissing: false))
+            dispatch(.loginItemRead(shown: loginItem.read(), runnerMissing: false))
         case .bindShortcuts:
             dispatch(.shortcutChanged(state: shortcuts.rebind()))
         case .configureShortcuts:
-            showShortcuts()
+            settings.show(.shortcuts)
             dispatch(.shortcutChanged(state: .configureAnswered(detail: nil)))
         case .quit:
             NSApp.terminate(nil)
@@ -175,7 +204,24 @@ final class EffectHandlers: NSObject {
         })
     }
 
-    func showShortcuts() { Shortcuts.showSettings() }
+    private static func openDictionary(
+        parent: NSWindow?, title: String, complete: @escaping (FileChoiceResult) -> Void
+    ) {
+        let chooser = NSOpenPanel()
+        chooser.title = title
+        chooser.canChooseDirectories = false
+        chooser.allowsMultipleSelection = false
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK else { return complete(.failed(failure: .cancelled)) }
+            guard let url = chooser.url, url.isFileURL else { return complete(.failed(failure: .notLocal)) }
+            complete(.success(path: Data(url.path.utf8)))
+        }
+        if let parent, parent.isVisible {
+            chooser.beginSheetModal(for: parent, completionHandler: finish)
+        } else {
+            chooser.begin(completionHandler: finish)
+        }
+    }
     func stopShortcuts() { shortcuts.stop() }
 
     func observePermissions(for panel: LookupPanelController) -> PermissionSample.Status {

@@ -145,6 +145,9 @@ pub enum PanelEffect {
     RecordOnline {
         record: EvidenceRecord,
     },
+    RemoveKey {
+        id: u64,
+    },
     StoreKey {
         id: u64,
         key: String,
@@ -226,6 +229,7 @@ impl TryFrom<controller::Effect> for PanelEffect {
             controller::Effect::RecordOnline(record) => Self::RecordOnline {
                 record: record.into(),
             },
+            controller::Effect::RemoveKey { id } => Self::RemoveKey { id: id.into() },
             controller::Effect::StoreKey { id, key } => Self::StoreKey {
                 id: id.into(),
                 key: key.secret().to_owned(),

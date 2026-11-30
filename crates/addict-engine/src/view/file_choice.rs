@@ -49,3 +49,9 @@ pub fn file_choice_text(failure: &FileChoiceFailure) -> Option<String> {
         FileChoiceFailure::Failed(error) => format!("Cannot choose a dictionary file: {error}"),
     })
 }
+
+pub const IMPORT_LABEL: &str = "Import a downloaded dictionary";
+
+pub const IMPORT_BUTTON: &str = "Import file…";
+
+pub const IMPORT_TITLE: &str = "Import a dictionary file";
