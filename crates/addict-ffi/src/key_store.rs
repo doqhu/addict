@@ -63,3 +63,44 @@ impl From<Result<(), Ended<addict_core::failure::key_store::KeyStoreFailure>>> f
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use addict_deepl::key::{KeyError, Secret};
+
+    use crate::{KeyRead, KeyReadFailure};
+
+    #[test]
+    fn loaded_key_is_validated() {
+        let valid = KeyRead::Loaded {
+            key: " fixture-key:fx ".into(),
+        };
+        assert_eq!(
+            Result::<Secret, KeyError>::from(valid).unwrap().secret(),
+            "fixture-key:fx"
+        );
+
+        for key in ["", "  ", "invalid key"] {
+            let loaded = KeyRead::Loaded { key: key.into() };
+            assert_eq!(
+                Result::<Secret, KeyError>::from(loaded),
+                Err(KeyError::Empty)
+            );
+        }
+    }
+
+    #[test]
+    fn key_read_failures_round_trip() {
+        for (error, failure) in [
+            (KeyError::NoDirectory, KeyReadFailure::NoDirectory),
+            (KeyError::Missing, KeyReadFailure::Missing),
+            (KeyError::Unreadable, KeyReadFailure::Unreadable),
+            (KeyError::TooOpen, KeyReadFailure::TooOpen),
+            (KeyError::Empty, KeyReadFailure::Empty),
+        ] {
+            assert_eq!(KeyReadFailure::from(error), failure);
+            assert_eq!(KeyError::from(failure.clone()), error);
+            assert_eq!(Result::from(KeyRead::Failed { failure }), Err(error));
+        }
+    }
+}

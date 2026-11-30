@@ -17,7 +17,6 @@ nonisolated enum LookupPalette {
     static let warn = adaptive(light: 0x97431f, dark: 0xf0a882)
     static let warnBg = adaptive(light: 0xf7e4d8, dark: 0x3d271c)
     static let good = adaptive(light: 0x21566a, dark: 0x95cbdd)
-    static let goodBg = adaptive(light: 0xe0ecf0, dark: 0x1e3139)
     static let segmentTrack = adaptive(light: 0xe6dece, dark: 0x2f3431)
     static let illustrationGround = adaptive(light: 0xf2f2f4, dark: 0x2c2c2e)
     static let illustrationRow = adaptive(light: 0xffffff, dark: 0x3a3a3c)

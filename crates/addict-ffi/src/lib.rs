@@ -38,8 +38,21 @@ pub use types::*;
 
 #[derive(uniffi::Record)]
 pub struct ProfilePaths {
+    // Keep these Rustdoc-only so they do not change the generated Swift source.
+    #[cfg_attr(
+        doc,
+        doc = "`None` means there is no directory for file-backed settings, first-run choices or the DeepL key file."
+    )]
     pub config: Option<String>,
+    #[cfg_attr(
+        doc,
+        doc = "`None` means there is no directory to open, install or import dictionary indexes."
+    )]
     pub data: Option<String>,
+    #[cfg_attr(
+        doc,
+        doc = "`None` means there is no directory for the translation cache or cached recordings."
+    )]
     pub cache: Option<String>,
 }
 

@@ -1628,6 +1628,17 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testPresentCaptureShowsThePanel() {
+        let handlers = EffectHandlers { _ in }
+        let panel = handlers.makePanel()
+        defer { panel.hide() }
+
+        XCTAssertFalse(panel.window.isVisible)
+        handlers.perform(.presentCapture(readSequence: 1, retry: false), panel: panel)
+        XCTAssertTrue(panel.window.isVisible)
+    }
+
+    @MainActor
     func testOnlyWebURLsAreOpened() async {
         let panel = LookupPanelController { _ in }
         var opened: [URL] = []

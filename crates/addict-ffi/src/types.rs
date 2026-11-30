@@ -273,6 +273,7 @@ pub enum KeyRead {
     Failed { failure: KeyReadFailure },
 }
 
+/// A loaded key that is empty or fails validation maps to `KeyError::Empty`.
 impl From<KeyRead> for Result<addict_deepl::key::Secret, addict_deepl::key::KeyError> {
     fn from(v: KeyRead) -> Self {
         match v {

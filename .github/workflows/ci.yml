@@ -275,16 +275,26 @@ jobs:
           repo-dir: ../flatpak-repo
 
       - name: Check the installed Flatpak contents and Rust notices
+        shell: bash
         run: |
           bridge=$(find ../flatpak-build/files \( -iname '*addict-ffi*' -o -iname '*addict_ffi*' -o -iname '*addictbridge*' -o -iname '*uniffi*' -o -iname '*.xcframework' \) -print -quit)
           if [ -n "$bridge" ]; then
             echo "::error::macOS bridge payload in the Flatpak: $bridge"
             exit 1
           fi
-          notices=$(find ../flatpak-build/files/share/licenses -name crate-licenses.txt)
-          test -n "$notices"
-          cmp packaging/licenses/crate-licenses.txt "$notices"
-          python3 scripts/linux-workspace.py notices "$notices"
+          notice_list=$(mktemp)
+          trap 'rm -f -- "$notice_list"' EXIT
+          if ! find ../flatpak-build/files/share/licenses -name crate-licenses.txt -print0 > "$notice_list"; then
+            echo '::error::Could not search the Flatpak for crate-licenses.txt'
+            exit 1
+          fi
+          mapfile -d '' -t notices < "$notice_list"
+          if (( ${#notices[@]} != 1 )); then
+            echo "::error::Expected exactly one Flatpak crate-licenses.txt, found ${#notices[@]}"
+            exit 1
+          fi
+          cmp packaging/licenses/crate-licenses.txt "${notices[0]}"
+          python3 scripts/linux-workspace.py notices "${notices[0]}"
 
       - name: Lint the manifest
         run: flatpak-builder-lint manifest packaging/flatpak/io.github.doqhu.Addict.yml
