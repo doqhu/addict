@@ -16,7 +16,10 @@ mod lifecycle;
 mod online;
 mod playback;
 
-pub use downloads::{DownloadsView, OfferId, OfferPhase, OfferView, first_run_choice_path};
+pub use downloads::{
+    DownloadsView, FirstRunShortcut, FirstRunStep, FirstRunView, OfferId, OfferPhase, OfferView,
+    first_run_choice_path,
+};
 pub use lifecycle::FatalView;
 pub use playback::{PlaybackState, PlaybackView};
 mod selection;
@@ -67,8 +70,15 @@ use addict_engine::{
 /// Platform facts supplied by the shell.
 pub struct Platform {
     pub name: String,
+    /// Platform wording used by the first-run pages.
+    pub first_run: FirstRunWording,
     /// Help for locating the DeepL key when there is no configuration directory.
     pub key_location_hint: String,
+    /// When set, the key lives in a system store. No key file is used, and
+    /// the Settings key place line shows this hint.
+    pub key_store_hint: Option<String>,
+    /// Platform-specific guidance shown with the shortcut recorders.
+    pub shortcuts_hint: Option<String>,
     /// Whether a Read press must read the selection before the window is
     /// shown. The Mac shell needs its panel key only after the read; Linux
     /// shows the window first (AD-22).
@@ -81,6 +91,21 @@ pub struct Platform {
     pub install_hints: InstallHints,
     /// The platform's display names for the history shortcuts.
     pub shortcut_names: ShortcutNames,
+}
+
+/// Platform-specific wording for first run.
+#[derive(Default)]
+pub struct FirstRunWording {
+    /// Guidance above the shortcut rows.
+    pub shortcuts_body: String,
+    /// How to refer to Read when its binding is unknown.
+    pub read_fallback: String,
+    /// How to refer to Capture when its binding is unknown.
+    pub capture_fallback: String,
+    /// Optional explanation of the permissions needed for later lookups.
+    pub permission_note: Option<String>,
+    /// Where to find Addict after setup.
+    pub home: String,
 }
 
 /// The commands a platform offers to install the OCR engine or data.
@@ -168,6 +193,25 @@ pub struct RequestId(u64);
 pub struct ArticleId {
     text: u64,
     generation: u64,
+}
+
+impl ArticleId {
+    pub fn from_parts(text: u64, generation: u64) -> Self {
+        Self { text, generation }
+    }
+    pub fn parts(self) -> (u64, u64) {
+        (self.text, self.generation)
+    }
+}
+impl From<u64> for RequestId {
+    fn from(id: u64) -> Self {
+        Self(id)
+    }
+}
+impl From<RequestId> for u64 {
+    fn from(id: RequestId) -> Self {
+        id.0
+    }
 }
 
 /// The text field: what it holds and how often the controller set it.
@@ -316,8 +360,15 @@ pub enum Event {
     ClearCachePressed,
     /// The user entered a key, or the shell refused it as invalid.
     SaveKey(Result<Secret, addict_deepl::key::WriteError>),
-    /// The shell published the key now in use, after a load or a store.
+    /// The shell published the active key state after a load, store or removal.
     KeyChanged(Result<Secret, addict_deepl::key::KeyError>),
+    /// The user asked to remove the stored key.
+    RemoveKeyPressed,
+    /// The removal of the key ended for this request.
+    KeyRemoved {
+        id: RequestId,
+        result: Result<(), Ended<addict_core::failure::key_store::KeyStoreFailure>>,
+    },
     /// The store of the key ended for this request.
     KeyStored {
         id: RequestId,
@@ -350,6 +401,12 @@ pub enum Event {
     DownloadPressed,
     /// The shell has opened the first-run dialog for this offer.
     OfferPresented(OfferId),
+    /// Advance the first-run offer to its next setup step.
+    OfferContinuePressed(OfferId),
+    /// Return the first-run offer to its previous setup step.
+    OfferBackPressed(OfferId),
+    /// Close the completed first-run offer and show an empty lookup panel.
+    OfferStartPressed(OfferId),
     OfferDownloadPressed(OfferId),
     OfferNotNowPressed(OfferId),
     OfferCancelPressed(OfferId, Option<String>),
@@ -420,6 +477,8 @@ pub enum Effect {
     /// [`Event::KeyChanged`] and one [`Event::KeyStored`] follow, in that
     /// order when the store commits.
     StoreKey { id: RequestId, key: Secret },
+    /// Remove the key. A committed removal publishes `KeyChanged` before `KeyRemoved`.
+    RemoveKey { id: RequestId },
     /// Ask the shell to turn the login item on or off; one
     /// [`Event::LoginItemSet`] follows.
     SetLoginItem { id: RequestId, on: bool },
@@ -528,6 +587,9 @@ impl Default for ViewState {
                 my_chosen: 0,
                 key: addict_engine::view::KeyState::Checking,
                 key_line: String::new(),
+                key_removable: true,
+                external_key_store: false,
+                shortcuts_hint: None,
                 key_entry_clears: 0,
                 cache: addict_engine::view::CacheState::Checking,
                 cache_line: String::new(),
@@ -593,6 +655,12 @@ impl Controller {
 
     pub fn dispatcher(&self) -> Dispatcher {
         self.dispatch.clone()
+    }
+
+    /// Exercises the fatal view by panicking inside the controller loop.
+    #[cfg(any(test, feature = "fault-injection"))]
+    pub fn inject_panic(&self) -> bool {
+        self.dispatch.0.send(Message::Panic).is_ok()
     }
 
     /// Injects the outcome of a start read of a settings file. Shells report
@@ -705,14 +773,19 @@ fn start_with_capture(
     let worker = Arc::downgrade(&work);
     let mut settings = settings::Settings::with_limits(&dirs, source, settings_limits);
     settings.set_read_gate(read_gate);
+    settings.set_platform(&platform);
     let dictionaries = Arc::new(Dictionaries::new(dirs.data.clone()));
     let translator = cache::Cached::new(translator, dirs.cache.clone());
     let cache = translator.store();
     let (send, receive) = mpsc::channel();
-    let key_location = key::key_path(dirs.config.as_deref()).map_or_else(
-        || KeyLocation::Hint(platform.key_location_hint.clone()),
-        KeyLocation::File,
-    );
+    let key_location = if let Some(hint) = &platform.key_store_hint {
+        KeyLocation::Hint(hint.clone())
+    } else {
+        key::key_path(dirs.config.as_deref()).map_or_else(
+            || KeyLocation::Hint(platform.key_location_hint.clone()),
+            KeyLocation::File,
+        )
+    };
     let mut model = Model {
         online: online::Translations::new(Arc::new(translator), facts.recording),
         key_location,
@@ -787,7 +860,7 @@ enum Message {
     CreditEndpoint(String),
     #[cfg(test)]
     FieldEditedKeepingArticle(String),
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fault-injection"))]
     Panic,
     Stop,
 }
@@ -916,7 +989,7 @@ impl Model {
                 self.set_field(text);
                 true
             }
-            #[cfg(test)]
+            #[cfg(any(test, feature = "fault-injection"))]
             Message::Panic => panic!("forced controller panic"),
             Message::Stop => unreachable!("stop is handled by the event loop"),
         }
@@ -929,6 +1002,8 @@ impl Model {
 
     fn view(&self) -> ViewState {
         let manual = &self.manual;
+        let settings = self.settings.view();
+        let downloads = self.downloads_view(&settings);
         ViewState {
             revision: self.revision,
             field: self.field.clone(),
@@ -966,8 +1041,8 @@ impl Model {
             context: manual.chosen().and_then(|index| manual.sentence_of(index)),
             looking_up: self.lookup.is_some(),
             answered: self.answered,
-            settings: self.settings.view(),
-            downloads: self.downloads.view.clone(),
+            settings,
+            downloads,
             playback: self.playback.as_ref().map(|playback| playback.view.clone()),
             fatal: None,
         }
@@ -1128,6 +1203,8 @@ impl Model {
             Event::ClearCachePressed => self.clear_cache_pressed(),
             Event::SaveKey(key) => self.save_key(key, effects),
             Event::KeyChanged(result) => self.key_changed(result),
+            Event::RemoveKeyPressed => self.remove_key_pressed(effects),
+            Event::KeyRemoved { id, result } => self.key_removed(id, result),
             Event::KeyStored { id, result } => self.key_stored(id, result),
             Event::LoginItemToggled(on) => self.login_toggled(on, effects),
             Event::LoginItemSet {
@@ -1147,6 +1224,9 @@ impl Model {
                 self.offer_presented(id);
                 false
             }
+            Event::OfferContinuePressed(id) => self.move_first_run(id, true),
+            Event::OfferBackPressed(id) => self.move_first_run(id, false),
+            Event::OfferStartPressed(id) => self.offer_start(id, effects),
             Event::OfferDownloadPressed(id) => self.offer_download(id),
             Event::OfferNotNowPressed(id) => self.offer_not_now(id),
             Event::OfferCancelPressed(id, name) => self.offer_cancel(id, name),
@@ -1701,6 +1781,8 @@ mod tests {
                 dirs,
                 Platform {
                     name: "test".to_owned(),
+                    key_store_hint: None,
+                    shortcuts_hint: None,
                     key_location_hint: "No key directory.".to_owned(),
                     read_before_show,
                     ..contract::linux_platform()

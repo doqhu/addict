@@ -8,7 +8,7 @@ use addict_core::failure::{
     key_store::KeyStoreFailure,
     login_item::{StartupEnd, StartupFailure},
 };
-use addict_core::translation::Source;
+use addict_core::translation::{English, Source};
 use addict_deepl::key::{KeyError, WriteError};
 
 use super::{Binding, failure_reason};
@@ -297,4 +297,63 @@ pub fn my_language_name(language: Source) -> &'static str {
 /// The names of the my-language row, in the order of its choices.
 pub fn my_language_names() -> Vec<&'static str> {
     Source::ALL.into_iter().map(my_language_name).collect()
+}
+
+/// The name of a spelling of English in the English spelling row. No
+/// wildcard arm: a new variant does not compile until it is named.
+pub fn english_name(english: English) -> &'static str {
+    match english {
+        English::Us => "US",
+        English::Gb => "British",
+    }
+}
+
+/// The name of the switch that translates a copied sentence at once.
+pub const AT_ONCE_NAME: &str = "Translate sentence at once";
+
+/// The line under it: what the switch does.
+pub const AT_ONCE_HINT: &str = "A sentence read by the shortcut is translated online without a \
+     click on a word.";
+
+/// The names of the English spelling row, in the order of its choices.
+pub fn english_names() -> Vec<&'static str> {
+    English::ALL.into_iter().map(english_name).collect()
+}
+
+pub const MY_LANGUAGE: &str = "My language";
+pub const ENGLISH_SPELLING: &str = "English spelling";
+pub const START_AT_LOGIN: &str = "Start at login";
+pub const DEEP_L_KEY: &str = "DeepL key";
+pub const SAVE_KEY: &str = "Save key";
+pub const KEY_NOTE: &str = "The key is never shown back here.";
+pub const CLEAR_CACHE: &str = "Clear cache";
+pub const DOWNLOAD_DICTIONARIES: &str = "Download dictionaries";
+pub const READ_SHORTCUT: &str = "Selection or clipboard";
+pub const CAPTURE_SHORTCUT: &str = "Screen region (OCR)";
+pub const SHORTCUT_CONFLICT: &str = "This shortcut is already used by Addict.";
+pub const REMOVE_KEY: &str = "Remove key";
+pub const CACHE: &str = "Cache";
+pub use super::first_run::MY_LANGUAGE_HINT;
+pub const REMOVE_UNANSWERED: &str =
+    "The removal did not answer in time; the line above shows the active key state.";
+
+pub fn keychain_key_text(state: KeyState) -> &'static str {
+    match state {
+        KeyState::Refused(KeyError::Missing) => "There is no DeepL key.",
+        KeyState::Refused(_) => "The DeepL key could not be read from the Keychain.",
+        _ => key_text(state),
+    }
+}
+
+pub fn remove_text(failure: &Ended<KeyStoreFailure>) -> String {
+    let reason = match failure {
+        Ended::Shell(KeyStoreFailure::Invalid) => "the request was invalid",
+        Ended::Shell(KeyStoreFailure::NoPlace) => NO_KEY_PLACE,
+        Ended::Shell(KeyStoreFailure::Unavailable) => "the runner is not available",
+        Ended::Shell(KeyStoreFailure::Cancelled) => return String::new(),
+        Ended::Shell(KeyStoreFailure::Failed(detail)) => detail,
+        Ended::DeadlinePassed => return REMOVE_UNANSWERED.to_owned(),
+        Ended::Unfinished => "the removal did not run",
+    };
+    format!("The key was not removed: {reason}.")
 }

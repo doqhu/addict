@@ -1,0 +1,172 @@
+import SwiftUI
+
+enum Explainer: Equatable {
+    case readAsk, readSwitch, captureAsk, captureSwitch, captureRestart
+
+    var action: PermissionAction {
+        switch self {
+        case .readAsk, .readSwitch: .read
+        case .captureAsk, .captureSwitch, .captureRestart: .capture
+        }
+    }
+
+    var heading: String {
+        switch self {
+        case .readAsk: "Let Addict read what you select"
+        case .readSwitch: "Turn on the switch next to Addict"
+        case .captureAsk, .captureSwitch: "Let Addict read an area of the screen"
+        case .captureRestart: "Screen Recording is on. Restart Addict once so macOS lets it read the screen."
+        }
+    }
+
+    func explanation(readShortcut: String?) -> String? {
+        switch self {
+        case .readAsk:
+            "To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut."
+        case .readSwitch:
+            readShortcut.map { "It's in the list that opens. Then press \($0) again on your selection." }
+                ?? "It's in the list that opens."
+        case .captureAsk, .captureSwitch:
+            "To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture."
+        case .captureRestart: nil
+        }
+    }
+
+    var button: String {
+        switch self {
+        case .readAsk: "Allow Accessibility…"
+        case .captureAsk: "Allow Screen Recording…"
+        case .readSwitch, .captureSwitch: "Open System Settings"
+        case .captureRestart: "Restart Addict"
+        }
+    }
+
+    func copyHint(readShortcut: String?) -> String? {
+        guard self == .readAsk, let readShortcut else { return nil }
+        return "Until then, copy text with ⌘C before pressing \(readShortcut), and Addict reads the copy."
+    }
+}
+
+struct PermissionExplainer: View {
+    let state: Explainer
+    let readShortcut: String?
+    let perform: () -> Void
+
+    var body: some View {
+        if state == .captureRestart {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    restartMessage.fixedSize()
+                    Spacer(minLength: 0)
+                    restartButton
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    restartMessage
+                    restartButton
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color(nsColor: LookupPalette.warnBg), in: RoundedRectangle(cornerRadius: 8))
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            guidance.frame(minWidth: 260)
+                            switchIllustration
+                        }
+                        VStack(alignment: .leading, spacing: 14) {
+                            guidance
+                            switchIllustration
+                        }
+                    }
+                    .padding(16)
+                    .background(Color(nsColor: LookupPalette.surface), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(Color(nsColor: LookupPalette.line), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+
+                    if let hint = state.copyHint(readShortcut: readShortcut) {
+                        Text(hint)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color(nsColor: LookupPalette.muted))
+                    }
+                }
+            }
+        }
+    }
+
+    private var guidance: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(state.heading)
+                .font(.system(size: 20, weight: .semibold, design: .serif))
+                .accessibilityAddTraits(.isHeader)
+            if let explanation = state.explanation(readShortcut: readShortcut) {
+                Text(explanation)
+            }
+            Button(state.button, action: perform)
+                .buttonStyle(LookupActionStyle(prominent: true))
+                .accessibilityLabel(state.button)
+                .keyboardShortcut(.defaultAction)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var restartMessage: some View {
+        Label(state.heading, systemImage: "arrow.clockwise")
+            .foregroundStyle(Color(nsColor: LookupPalette.warn))
+    }
+
+    private var restartButton: some View {
+        Button(state.button, action: perform)
+            .buttonStyle(LookupActionStyle())
+            .accessibilityLabel(state.button)
+    }
+
+    private var switchIllustration: some View {
+        VStack(spacing: 4) {
+            switchRow(on: false).opacity(0.35)
+            switchRow(on: true)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color(nsColor: LookupPalette.accent), lineWidth: 2)
+                }
+            switchRow(on: false).opacity(0.35)
+        }
+        .padding(8)
+        .frame(width: 150)
+        .background(Color(nsColor: LookupPalette.illustrationGround), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The Addict row with its switch turned on")
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private func switchRow(on: Bool) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color(nsColor: on ? LookupPalette.accent : LookupPalette.muted))
+                .frame(width: 16, height: 16)
+            if on {
+                Text("Addict").font(.system(size: 11))
+            } else {
+                Capsule()
+                    .fill(Color(nsColor: LookupPalette.muted))
+                    .frame(width: 22, height: 3)
+            }
+            Spacer(minLength: 0)
+            Capsule()
+                .fill(Color(nsColor: on ? LookupPalette.illustrationSwitchOn : LookupPalette.illustrationSwitchOff))
+                .frame(width: 26, height: 15)
+                .overlay(alignment: on ? .trailing : .leading) {
+                    Circle().fill(.white).frame(width: 12, height: 12).padding(1.5)
+                }
+        }
+        .padding(6)
+        .background(Color(nsColor: LookupPalette.illustrationRow), in: RoundedRectangle(cornerRadius: 6))
+    }
+}

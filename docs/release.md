@@ -28,6 +28,8 @@ this repository, which apps 0.2.x and 0.4.x read, is never touched either.
   which builds the tarball of the tag's tree with the crates vendored and
   checks that cargo resolves it offline (see below). It has
   `contents: read` only.
+- **Mac app:** `mac-app` signs, notarizes and staples the universal app.
+  `mac-gatekeeper` verifies the downloaded artifact before upload can run.
 - **Upload:** only when every job passed. The upload job takes the Flatpak
   bundle that the run's `flatpak` job built and linted, the source tarball
   that the run's `source` job built and checked, and the handoff that the
@@ -60,10 +62,10 @@ this repository, which apps 0.2.x and 0.4.x read, is never touched either.
 The source tarball:
 
 - `addict-<version>-vendored.tar.xz`, such as
-  `addict-0.2.0-vendored.tar.xz`: the tree of the tag's commit
-  (`git archive`), with every crate of its `Cargo.lock` in `vendor/`
-  (`cargo vendor --locked`) and a `.cargo/config.toml` that replaces
-  crates.io with `directory = "vendor"`, relative to the tree. Everything is
+  `addict-0.2.0-vendored.tar.xz`: the Linux workspace from the tag's commit
+  (`git archive`), with its pinned crates in `vendor/` (`cargo vendor
+  --locked`) and a `.cargo/config.toml` that replaces crates.io with
+  `directory = "vendor"`, relative to the tree. Everything is
   under one top directory, `addict-<version>/`. 0.1.1's is 28 MB.
 - `addict-<version>-vendored.tar.xz.sha256`: its SHA-256, in the format of
   `sha256sum`.
@@ -146,6 +148,63 @@ While the release is a draft, an upload replaces an asset of the same
 name, so an interrupted upload can be retried. A run against an already
 published release fails before uploading anything.
 
+## The macOS workflow artifact
+
+Tag runs and dry runs both build the universal `Addict.app` (arm64 and
+x86_64, minimum macOS 15.2, bundle ID `io.github.doqhu.Addict`). On
+`macos-26` with Xcode 26.3, `mac-app` signs the unsandboxed app with a
+Developer ID Application identity, hardened runtime and a secure timestamp.
+It submits a zip to Apple's notary service, staples the ticket to the app
+and archives it again. The workflow artifact
+`Addict-<version>-macos-universal` retains the zip and its `.zip.sha256`
+for seven days. Download it from the workflow run in Actions.
+
+On a fresh runner, `mac-gatekeeper` downloads the artifact, checks the
+checksum, unpacks it and sets the quarantine attribute. It checks the two
+slices, the code signature and entitlements, the stapled ticket and the
+Gatekeeper assessment. A successful dry run shows a valid staple and
+`source=Notarized Developer ID` in that job's log. Both Mac jobs must pass
+before the Linux assets can be attached to the draft GitHub Release.
+
+### Signing and notarization secrets
+
+The Apple Developer Account Holder creates a Developer ID Application
+certificate for the release team. In Keychain Access on the Mac with the
+matching private key, export the identity as a password-protected `.p12`.
+[Apple's Developer ID documentation](https://developer.apple.com/developer-id/)
+
+In App Store Connect, open **Users and Access → Integrations → App Store
+Connect API → Team Keys** and generate a team API key with **Developer**
+access. Download its `.p8` file and record the Key ID and Issuer ID.
+[Apple's App Store Connect API instructions](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+
+Add these six repository secrets under **Settings → Secrets and variables
+→ Actions** in GitHub:
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_DEVELOPER_ID_P12` | Base64 of the exported `.p12`, for example from `base64 -i DeveloperID.p12` on macOS |
+| `MACOS_DEVELOPER_ID_P12_PASSWORD` | Password chosen at export |
+| `MACOS_TEAM_ID` | Team ID from the Apple Developer account |
+| `ASC_KEY_ID` | App Store Connect Key ID |
+| `ASC_ISSUER_ID` | App Store Connect Issuer ID |
+| `ASC_KEY_P8` | Complete text of the downloaded `.p8`, including the header and footer |
+
+`mac-app` reports any missing secret by name before building. If Apple
+rejects notarization, the job prints the submission log and stops before
+stapling or uploading an artifact. The job cleans up the temporary keychain
+and key file even on failure.
+
+For a local Xcode 26.3 build, install the Rust targets
+`aarch64-apple-darwin` and `x86_64-apple-darwin`, then run:
+
+```sh
+ADDICT_MAC_UNSIGNED=1 scripts/release-macos.sh 0.6.0 "$TMPDIR/mac-release"
+```
+
+This uses ad-hoc signing and writes the zip and checksum after checking the
+slices, signature, hardened runtime and entitlements.
+
 ## When a tag run fails
 
 A failed check or upload leaves the Release as a draft. An interrupted
@@ -181,10 +240,10 @@ called:
 gh workflow run release.yml --ref <branch>
 ```
 
-A dry run runs the same guard, checks and upload, but uploads to the draft
-release `dry-run`, which it creates when missing. A draft has no tag, so a
-dry run never creates a tag, never publishes, and never touches a `vX.Y.Z` or
-`indexes-v<N>` release. Each dry run replaces the draft's assets with its
+A dry run runs the same guard, checks and Mac artifact jobs. Its Linux assets
+go to the draft release `dry-run`, which it creates when missing. A draft
+has no tag, so a dry run never creates a tag, never publishes, and never
+touches a `vX.Y.Z` or `indexes-v<N>` release. Each dry run replaces the draft's assets with its
 own, the Flatpak, source tarball and AppImage assets above, deletes every
 other asset, and records its branch, commit and run in the notes.
 All dry runs, from any branch, share one concurrency group, so a dry run
@@ -225,16 +284,30 @@ gh release delete dry-run --yes
 ## Tests
 
 `scripts/release-tests.sh` runs locally and in CI's job `workflows`, with no
-network and no GitHub access. It needs `python3` with PyYAML, `git` and
+network and no GitHub access. It needs Python 3.11+ with PyYAML, `git` and
 `xz`. It checks:
 
 - the guard `scripts/release-ref.sh` over the tag names above;
 - in the workflow files: the release trigger is exactly the tag filter
   `v[0-9]+.[0-9]+.[0-9]+`, release-please enables draft and explicit tag
-  creation, CI's push has a branch filter, the upload job
-  needs `guard`, `ci` and `source` with no `if:` (so a failed check skips
-  it), it is the only job with `contents: write`, the `source` job needs the
-  guard and has `contents: read`, and the concurrency group;
+  creation and tracks every workspace crate in `Cargo.lock`, CI's push has
+  a branch filter and its Mac job skips Release, and the upload job needs
+  `guard`, `ci`, `source`, `mac-app` and `mac-gatekeeper` with no `if:`
+  (so a failed check skips it). It also checks the concurrency group, that
+  only upload has `contents: write`, that the source and Mac jobs have
+  `contents: read`, and that secret references are limited to `mac-app` and
+  release-please;
+- the `mac-app` credential step from `release.yml`, with each of the six
+  secrets empty in turn. Each failure names the missing secret before any
+  signing setup and prints no secret values;
+- `scripts/release-macos.sh` and `scripts/check-macos-app.sh` on Linux with
+  stub Apple tools. Tag and dry runs exercise accepted notarization,
+  stapling, and the downloaded artifact's checksum, quarantine and
+  Gatekeeper checks. The ad-hoc build writes a zip and checksum and checks
+  both slices and hardened runtime. Rejected notarization prints the
+  submission log and stops before stapling or writing artifacts. A missing
+  slice, missing hardened runtime or unexpected entitlement fails before
+  submission and identifies the binary and the problem;
 - `scripts/release-upload.sh`, the upload job's logic, against a stub `gh`
   that keeps its releases in a temporary directory and records its calls:
   a draft version published only after the final upload, retries after upload

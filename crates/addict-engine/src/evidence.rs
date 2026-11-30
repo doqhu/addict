@@ -85,6 +85,15 @@ pub struct Record {
 }
 
 impl Record {
+    pub fn into_parts(self) -> (&'static str, Option<String>, Value) {
+        let Self {
+            event,
+            invocation_id,
+            details,
+        } = self;
+        (event, invocation_id, details)
+    }
+
     /// The fields of the record's `details`.
     pub fn details(&self) -> &Value {
         &self.details

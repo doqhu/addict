@@ -37,14 +37,38 @@ pub struct OfferView {
     pub my_language: Language,
     pub listed: Vec<Published>,
     pub phase: OfferPhase,
+    /// Onboarding text for the first-run offer.
+    pub first_run: Option<FirstRunView>,
     finished_queue: Option<view::Queue>,
 }
 
 impl OfferView {
+    pub fn into_parts(
+        self,
+    ) -> (
+        OfferId,
+        bool,
+        Language,
+        Vec<Published>,
+        OfferPhase,
+        Option<FirstRunView>,
+    ) {
+        let Self {
+            id,
+            recovery,
+            my_language,
+            listed,
+            phase,
+            first_run,
+            finished_queue: _,
+        } = self;
+        (id, recovery, my_language, listed, phase, first_run)
+    }
+
     /// The per-source results remain available after the aggregate result.
     pub fn queue(&self) -> Option<&view::Queue> {
         match &self.phase {
-            OfferPhase::Listing => None,
+            OfferPhase::Listing { .. } => None,
             OfferPhase::Installing(queue) => Some(queue),
             OfferPhase::Ended { .. } => self.finished_queue.as_ref(),
         }
@@ -53,13 +77,54 @@ impl OfferView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OfferPhase {
-    Listing,
+    Listing {
+        step: Option<FirstRunStep>,
+    },
     Installing(view::Queue),
     Ended {
         heading: String,
         text: String,
         complete: bool,
     },
+}
+
+/// The current page of a first-run offer before installation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstRunStep {
+    /// Choose the language used to explain words.
+    MyLanguage,
+    /// Review the global shortcuts.
+    Shortcuts,
+    /// Review the dictionary list and total size.
+    Confirm,
+}
+
+/// One shortcut row on the first-run shortcuts page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstRunShortcut {
+    /// Name of the shortcut action.
+    pub title: &'static str,
+    /// What the shortcut reads.
+    pub description: &'static str,
+    /// Current key or binding status.
+    pub binding: String,
+}
+
+/// Display text for the first-run pages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstRunView {
+    /// Step counter shown during setup and installation.
+    pub step_line: Option<String>,
+    /// Total download size or an explanation when the list is empty.
+    pub total_line: String,
+    /// Platform guidance for the shortcut page.
+    pub shortcuts_body: String,
+    /// Shortcut rows based on the current bindings.
+    pub shortcuts: Vec<FirstRunShortcut>,
+    /// Ordered instructions shown during installation.
+    pub how_it_works: Vec<String>,
+    /// Platform location and shortcut hint shown when dictionaries are ready.
+    pub ready_line: String,
 }
 
 enum FirstRun {
@@ -440,13 +505,70 @@ impl Model {
         })
     }
 
+    pub(crate) fn downloads_view(&self, current: &crate::SettingsView) -> DownloadsView {
+        use addict_engine::view::settings;
+        let mut downloads = self.downloads.view.clone();
+        if let Some(offer) = downloads.offer.as_mut().filter(|offer| !offer.recovery) {
+            let wording = &self.platform.first_run;
+            let read = current.bindings.clipboard.as_deref();
+            let capture = current.bindings.screenshot.as_deref();
+            let mut shortcuts = vec![FirstRunShortcut {
+                title: settings::READ_SHORTCUT,
+                description: view::READ_DESCRIPTION,
+                binding: settings::trigger_text(&current.binding, read),
+            }];
+            if self.platform.has_capture {
+                shortcuts.push(FirstRunShortcut {
+                    title: settings::CAPTURE_SHORTCUT,
+                    description: view::CAPTURE_DESCRIPTION,
+                    binding: settings::trigger_text(&current.binding, capture),
+                });
+            }
+            let read = read
+                .filter(|key| !key.trim().is_empty())
+                .unwrap_or(&wording.read_fallback);
+            let capture = capture
+                .filter(|key| !key.trim().is_empty())
+                .unwrap_or(&wording.capture_fallback);
+            let step_line = match offer.phase {
+                OfferPhase::Listing {
+                    step: Some(FirstRunStep::MyLanguage),
+                } => Some(view::step_text(1)),
+                OfferPhase::Listing {
+                    step: Some(FirstRunStep::Shortcuts),
+                } => Some(view::step_text(2)),
+                OfferPhase::Listing {
+                    step: Some(FirstRunStep::Confirm),
+                }
+                | OfferPhase::Installing(_) => Some(view::step_text(3)),
+                _ => None,
+            };
+            offer.first_run = Some(FirstRunView {
+                step_line,
+                total_line: view::total_text(offer.my_language, &offer.listed),
+                shortcuts_body: wording.shortcuts_body.clone(),
+                shortcuts,
+                how_it_works: view::how_it_works(
+                    read,
+                    self.platform.has_capture.then_some(capture),
+                    wording.permission_note.as_deref(),
+                ),
+                ready_line: view::ready_text(&wording.home, read),
+            });
+        }
+        downloads
+    }
+
     fn show_offer(&mut self, id: OfferId, manifest: Manifest, recovery: bool) {
         self.downloads.view.offer = Some(OfferView {
             id,
             recovery,
             my_language: self.settings.my_language,
             listed: self.listed(&manifest, recovery),
-            phase: OfferPhase::Listing,
+            phase: OfferPhase::Listing {
+                step: (!recovery).then_some(FirstRunStep::MyLanguage),
+            },
+            first_run: None,
             finished_queue: None,
         });
         self.downloads.view.present += 1;
@@ -583,11 +705,58 @@ impl Model {
         }
     }
 
+    pub(crate) fn move_first_run(&mut self, id: OfferId, forward: bool) -> bool {
+        use FirstRunStep::*;
+        let Some(OfferView {
+            phase: OfferPhase::Listing { step: Some(step) },
+            ..
+        }) = self
+            .downloads
+            .view
+            .offer
+            .as_mut()
+            .filter(|offer| offer.id == id)
+        else {
+            return false;
+        };
+        *step = match (*step, forward) {
+            (MyLanguage, true) | (Confirm, false) => Shortcuts,
+            (Shortcuts, true) => Confirm,
+            (Shortcuts, false) => MyLanguage,
+            _ => return false,
+        };
+        true
+    }
+
+    pub(crate) fn offer_start(&mut self, id: OfferId, effects: &mut Vec<crate::Effect>) -> bool {
+        if !self.downloads.view.offer.as_ref().is_some_and(|offer| {
+            offer.id == id
+                && !offer.recovery
+                && matches!(offer.phase, OfferPhase::Ended { complete: true, .. })
+        }) {
+            return false;
+        }
+        self.downloads.done();
+        self.field_cleared(effects);
+        self.reopened(effects);
+        true
+    }
+
     pub(crate) fn offer_download(&mut self, id: OfferId) -> bool {
         if !self.has_offer(id) || !matches!(self.downloads.first_run, FirstRun::Listing { .. }) {
             return false;
         }
         let offer = self.downloads.view.offer.as_mut().unwrap();
+        if offer.listed.is_empty()
+            || !matches!(
+                offer.phase,
+                OfferPhase::Listing {
+                    step: None | Some(FirstRunStep::Confirm)
+                }
+            )
+        {
+            return false;
+        }
         let mut queue = view::Queue::new(offer.listed.clone());
         let failure = self.downloads.dirs.data.is_none().then(|| {
             eprintln!("addict: the dictionary download failed: {}", view::NO_PLACE);
@@ -678,7 +847,7 @@ impl Model {
     fn end_offer(&mut self, failure: Option<String>) {
         let offer = self.downloads.view.offer.as_mut().unwrap();
         let OfferPhase::Installing(queue) =
-            std::mem::replace(&mut offer.phase, OfferPhase::Listing)
+            std::mem::replace(&mut offer.phase, OfferPhase::Listing { step: None })
         else {
             unreachable!()
         };
@@ -690,7 +859,8 @@ impl Model {
             } else {
                 view::summary_text(&queue)
             };
-            (view::ended_heading(&queue), text, view::is_complete(&queue))
+            let complete = view::is_complete(&queue);
+            (view::ended_heading(&queue), text, complete)
         };
         offer.phase = OfferPhase::Ended {
             heading: heading.to_owned(),
@@ -699,6 +869,7 @@ impl Model {
         };
         offer.finished_queue = Some(queue);
         self.downloads.first_run = FirstRun::Ended;
+        self.downloads.view.present += 1;
         self.downloads.settings_line(false, text);
     }
 

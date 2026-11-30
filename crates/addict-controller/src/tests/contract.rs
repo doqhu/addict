@@ -13,6 +13,13 @@ pub(super) fn linux_platform() -> Platform {
     };
     Platform {
         name: "Linux".into(),
+        first_run: FirstRunWording {
+            shortcuts_body: "They work in every app.".into(),
+            read_fallback: "the Selection or clipboard shortcut".into(),
+            capture_fallback: "the Screen region shortcut".into(),
+            permission_note: None,
+            home: "Addict lives in the tray.".into(),
+        },
         read_before_show: false,
         has_capture: true,
         ocr_languages: Language::ALL.to_vec(),
@@ -26,6 +33,8 @@ pub(super) fn linux_platform() -> Platform {
             back: "Alt+Left".into(),
             forward: "Alt+Right".into(),
         },
+        key_store_hint: None,
+        shortcuts_hint: None,
         key_location_hint: "Set an absolute XDG_CONFIG_HOME or HOME to locate addict/deepl.key."
             .into(),
     }
@@ -34,6 +43,12 @@ pub(super) fn linux_platform() -> Platform {
 fn mac_platform() -> Platform {
     Platform {
         name: "macOS".into(),
+        first_run: FirstRunWording {
+            shortcuts_body: "They work in every app. Keep these or click one and press new keys.".into(),
+            permission_note: Some("The first time, macOS asks to allow Addict: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.".into()),
+            home: "Addict lives in the menu bar.".into(),
+            ..linux_platform().first_run
+        },
         read_before_show: true,
         has_capture: true,
         ocr_languages: Language::ALL.to_vec(),
@@ -48,6 +63,8 @@ fn mac_platform() -> Platform {
             back: "⌥←".into(),
             forward: "⌥→".into(),
         },
+        key_store_hint: None,
+        shortcuts_hint: None,
         key_location_hint: "Find the DeepL key in Keychain.".into(),
     }
 }
@@ -393,5 +410,138 @@ fn a_bundled_engine_or_language_has_no_command_to_copy() {
         assert_eq!(view.source_failure.as_deref(), Some(message));
         assert!(view.source_copy.is_none());
         shell.quiet(Event::CopyPressed);
+    }
+}
+
+#[test]
+fn mac_settings_use_the_platform_store_without_a_key_file() {
+    use addict_deepl::key::{KeyError, Secret};
+
+    let platform = Platform {
+        key_store_hint: Some("Saved in the Keychain.".into()),
+        shortcuts_hint: Some("Shortcut hint".into()),
+        ..mac_platform()
+    };
+    let (mut shell, view) = FakeShell::contract_ready(platform);
+    assert_eq!(
+        view.key_location,
+        KeyLocation::Hint("Saved in the Keychain.".into())
+    );
+    assert_eq!(
+        view.settings.shortcuts_hint.as_deref(),
+        Some("Shortcut hint")
+    );
+    shell.dispatch(Event::SaveKey(Ok(Secret::new("fixture:fx").unwrap())));
+    let (_, effects) = shell.next();
+    let [Effect::StoreKey { id, key }] = effects.as_slice() else {
+        panic!("one store effect without a config path: {effects:?}");
+    };
+    shell.dispatch(Event::KeyChanged(Ok(key.clone())));
+    shell.dispatch(Event::KeyStored {
+        id: *id,
+        result: Ok(()),
+    });
+    shell.wait_for(|view| view.settings.key_removable && view.settings.key_entry_clears == 1);
+
+    shell.dispatch(Event::RemoveKeyPressed);
+    let (_, effects) = shell.next();
+    let [Effect::RemoveKey { id }] = effects.as_slice() else {
+        panic!("one removal effect: {effects:?}");
+    };
+    shell.dispatch(Event::KeyChanged(Err(KeyError::Missing)));
+    shell.dispatch(Event::KeyRemoved {
+        id: *id,
+        result: Ok(()),
+    });
+    shell.wait_for(|view| !view.settings.key_removable && view.settings.key_line.is_empty());
+}
+
+#[test]
+fn first_run_shortcuts_follow_platform_wording_and_live_bindings() {
+    use super::downloads::{TestDir, listing, stub};
+    use addict_dictionary::release::Published;
+
+    for mut platform in [linux_platform(), mac_platform()] {
+        let mac = platform.name == "macOS";
+        let temp = TestDir::new();
+        let server = stub(vec![Published::of("oewn", b"entry")], []);
+        platform.has_capture = mac;
+        let (send, renders) = std::sync::mpsc::channel();
+        let controller = start(
+            temp.dirs(),
+            platform,
+            StartFacts {
+                release: server.base_url(),
+                ..linux_facts()
+            },
+            move |view, effects| {
+                send.send((view, effects)).unwrap();
+            },
+        )
+        .unwrap();
+        let mut shell = FakeShell {
+            controller,
+            renders,
+            revision: 0,
+        };
+        let id = listing(&mut shell).downloads.offer.unwrap().id;
+        shell.dispatch(Event::OfferContinuePressed(id));
+        let current = shell.wait_for(|view| {
+            view.downloads.offer.as_ref().is_some_and(|offer| {
+                offer.phase
+                    == OfferPhase::Listing {
+                        step: Some(FirstRunStep::Shortcuts),
+                    }
+            })
+        });
+        let text = current.downloads.offer.unwrap().first_run.unwrap();
+        assert_eq!(
+            text.shortcuts_body,
+            if mac {
+                "They work in every app. Keep these or click one and press new keys."
+            } else {
+                "They work in every app."
+            }
+        );
+        assert_eq!(text.shortcuts.len(), if mac { 2 } else { 1 });
+        assert_eq!(text.shortcuts[0].binding, "Binding the shortcut…");
+        shell.dispatch(Event::ShortcutChanged(ShortcutState::Bound(Bindings {
+            clipboard: Some("⌃⌥A".into()),
+            screenshot: Some("⌃⌥⇧A".into()),
+        })));
+        let bound = shell.wait_for(|view| view.settings.bindings.clipboard.is_some());
+        let text = bound.downloads.offer.unwrap().first_run.unwrap();
+        assert_eq!(text.shortcuts[0].title, "Selection or clipboard");
+        assert_eq!(
+            text.shortcuts[0].description,
+            "Reads the selected text, or the copied text"
+        );
+        assert_eq!(text.shortcuts[0].binding, "⌃⌥A");
+        assert_eq!(
+            text.how_it_works[0],
+            "Select a word or a sentence in any app and press ⌃⌥A. The article opens here, and your app keeps its focus. Esc hides it."
+        );
+        if mac {
+            assert_eq!(text.shortcuts[1].title, "Screen region (OCR)");
+            assert_eq!(
+                text.shortcuts[1].description,
+                "Reads text from an area you draw"
+            );
+            assert_eq!(text.shortcuts[1].binding, "⌃⌥⇧A");
+            assert_eq!(
+                text.how_it_works[1],
+                "Press ⌃⌥⇧A and draw a rectangle to read text from images, videos or PDFs."
+            );
+            assert_eq!(
+                text.how_it_works[2],
+                "The first time, macOS asks to allow Addict: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
+            );
+            assert_eq!(
+                text.ready_line,
+                "Addict lives in the menu bar. Press ⌃⌥A on any word to start."
+            );
+        } else {
+            assert_eq!(text.how_it_works.len(), 1);
+        }
     }
 }

@@ -4,17 +4,21 @@
 #   or refuse;
 # - the workflows, read from the files: the release workflow starts only on
 #   the agreed tag filter, CI's push starts only on branches, so no tag starts
-#   it, the upload job runs only after the guard and CI passed and is the only
-#   one that may write, and dry runs share one concurrency group;
+#   it, upload waits for CI, source and both Mac jobs and is the only writer,
+#   and dry runs share one concurrency group; the Cargo.lock release-please
+#   rule covers all workspace packages;
+# - the Mac credential step with each secret empty, and the Mac build and
+#   verification scripts with stub Apple tools: accepted tag and dry runs,
+#   ad-hoc signing, rejected notarization, missing slices or hardened
+#   runtime, and unexpected entitlements;
 # - scripts/release-upload.sh against a stub gh that keeps its releases in a
 #   temporary directory and records its calls;
-# - scripts/release-source.sh on a fixture git repository, with a stub cargo
-#   whose `vendor` writes one fake crate and whose `metadata` records where
-#   and with which CARGO_HOME it ran;
+# - scripts/release-source.sh on a mixed fixture git repository, with a stub
+#   cargo for lock pruning, vendoring and isolated offline resolution;
 # - scripts/release-appimage-assets.sh on a small fixture handoff, and the
 #   upload job's own two steps, read from release.yml, run on that fixture
 #   and a fixture source tarball against the stub gh.
-# Needs python3 with PyYAML, git and xz.
+# Needs Python 3.11+ with PyYAML, git and xz.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 failures=0
@@ -48,13 +52,13 @@ while IFS= read -r line; do
         *) fail "${line#FAIL: }" ;;
     esac
 done < <(python3 - "$root" <<'PY' || echo "FAIL: the workflow check stopped"
-import json, pathlib, sys
+import json, pathlib, re, sys, tomllib
 import yaml
 
 root = pathlib.Path(sys.argv[1])
+workflows = root / ".github/workflows"
 
-def triggers(name):
-    doc = yaml.safe_load((root / ".github/workflows" / name).read_text())
+def triggers(doc):
     # YAML 1.1 reads the key `on` as true.
     return doc.get("on", doc.get(True)) or {}
 
@@ -67,27 +71,71 @@ check(package.get("draft", config.get("draft")) is True,
       "release-please creates drafts so assets can be uploaded before publication")
 check(package.get("force-tag-creation", config.get("force-tag-creation")) is True,
       "release-please creates tags for drafts to trigger the release workflow")
+members = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]["members"]
+workspace_names = {
+    tomllib.loads((root / member / "Cargo.toml").read_text())["package"]["name"]
+    for member in members
+}
+lock_paths = [file["jsonpath"] for file in package["extra-files"] if file["path"] == "Cargo.lock"]
+lock_names = set(re.findall(r"@\.name\.value\s*==\s*'([^']+)'", " ".join(lock_paths)))
+check(workspace_names == lock_names,
+      "release-please's Cargo.lock rule covers the workspace packages "
+      "(missing %r, extra %r)" % (sorted(workspace_names - lock_names), sorted(lock_names - workspace_names)))
 
-release = triggers("release.yml")
+doc = yaml.safe_load((workflows / "release.yml").read_text())
+release = triggers(doc)
 push = release.get("push") or {}
 check(push == {"tags": ["v[0-9]+.[0-9]+.[0-9]+"]},
       "release.yml's push has only the tag filter v[0-9]+.[0-9]+.[0-9]+ (found %r)" % (push,))
 check(set(release) == {"push", "workflow_dispatch"},
       "release.yml starts only on push and workflow_dispatch (found %r)" % (sorted(release),))
 
-ci = triggers("ci.yml")
+ci_doc = yaml.safe_load((workflows / "ci.yml").read_text())
+ci = triggers(ci_doc)
 ci_push = ci.get("push") or {}
 check(bool(ci_push.get("branches")) and not ({"tags", "tags-ignore"} & set(ci_push)),
       "ci.yml's push has a branch filter and no tag filter (found %r)" % (ci_push,))
 check("workflow_call" in ci, "ci.yml can be called by the release workflow")
+macos_guard = ci_doc["jobs"].get("macos", {}).get("if")
+check(macos_guard == "github.workflow != 'Release'",
+      "ci.yml's macos job skips Release (found %r)" % (macos_guard,))
 
-doc = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
 jobs = doc.get("jobs") or {}
 upload = jobs.get("upload") or {}
 needs = upload.get("needs") or []
 needs = [needs] if isinstance(needs, str) else needs
-check({"guard", "ci", "source"} <= set(needs),
-      "the upload job needs guard, ci and source (found %r)" % (needs,))
+check({"guard", "ci", "source", "mac-app", "mac-gatekeeper"} <= set(needs),
+      "the upload job needs guard, ci, source, mac-app and mac-gatekeeper (found %r)" % (needs,))
+for name in ("mac-app", "mac-gatekeeper"):
+    permissions = jobs.get(name, {}).get("permissions")
+    check(permissions == {"contents": "read"},
+          "%s has only contents: read (found %r)" % (name, permissions))
+check(jobs.get("mac-app", {}).get("needs") in ("guard", ["guard"]),
+      "the mac-app job needs the guard")
+check(jobs.get("mac-gatekeeper", {}).get("needs") in (["guard", "mac-app"], ["mac-app", "guard"]),
+      "the mac-gatekeeper job needs the guard and mac-app")
+mac_steps = {step.get("name"): (index, step)
+             for index, step in enumerate(jobs.get("mac-app", {}).get("steps", []))}
+credentials_index, credentials = mac_steps["Prepare Developer ID signing and notarization credentials"]
+build_index, build = mac_steps["Build, sign and notarize the universal app"]
+artifact_index, artifact = mac_steps["Retain the stapled Mac app"]
+check(credentials_index == 0 and credentials_index < build_index < artifact_index
+      and all("if" not in step and not step.get("continue-on-error")
+              for step in (credentials, build, artifact)),
+      "mac-app checks credentials first and retains artifacts only after a successful build")
+
+unexpected_secrets = []
+for path in sorted(workflows.iterdir()):
+    if path.suffix not in {".yml", ".yaml"} or path.name == "release-please.yml":
+        continue
+    workflow = yaml.safe_load(path.read_text())
+    if path.name == "release.yml":
+        workflow["jobs"].pop("mac-app", None)
+    if re.search(r"\bsecrets\s*\.", repr(workflow)):
+        unexpected_secrets.append(path.name)
+check(not unexpected_secrets,
+      "secrets. references are confined to mac-app and release-please.yml "
+      "(unexpected references in %r)" % (unexpected_secrets,))
 source = jobs.get("source") or {}
 check(source.get("needs") in ("guard", ["guard"]),
       "the source job needs the guard (found %r)" % (source.get("needs"),))
@@ -305,8 +353,8 @@ code=0
 out=$(PATH="$tmp/bin:$PATH" GITHUB_SHA=0123abc "$root/scripts/release-upload.sh" dry-run "$tmp/many/a.txt" "$tmp/many/a.txt" 2>&1) || code=$?
 expect "many files: two files of one name are refused before any gh call" '[[ $code != 0 ]] && [[ $out == *"Two files named a.txt"* ]] && [[ ! -s $GH_STUB/calls ]]'
 
-# scripts/release-source.sh on a fixture git repository with one crate that
-# depends on one crates.io crate, and a stub cargo: `vendor` writes that
+# scripts/release-source.sh on a mixed fixture git repository. The Linux
+# binary depends on one crates.io crate, and the stub `vendor` writes that
 # crate into vendor/ and prints a configuration with an absolute path, as
 # cargo does; `metadata` records its working directory, its CARGO_HOME and
 # what that holds in $CARGO_STUB/metadata, and fails with the content of
@@ -316,13 +364,20 @@ cat > "$tmp/bin/cargo" <<'STUB'
 set -euo pipefail
 echo "$*" >> "$CARGO_STUB/calls"
 case ${1:-} in
+    update)
+        [[ "$*" == 'update --workspace --quiet' && -f Cargo.lock && ! -e macos && ! -e crates/addict-ffi ]] || exit 99
+        sed -i '/^# macOS packages/,$d' Cargo.lock ;;
     vendor)
         [[ "$*" == "vendor --locked --quiet vendor" ]] || { echo "stub cargo: unexpected call: $*" >&2; exit 99; }
         [[ -f Cargo.lock ]] || { echo "stub cargo: no Cargo.lock" >&2; exit 99; }
         mkdir -p vendor/fake-1.0.0/src
         printf '[package]\nname = "fake"\nversion = "1.0.0"\n' > vendor/fake-1.0.0/Cargo.toml
         echo 'pub fn fake() {}' > vendor/fake-1.0.0/src/lib.rs
-        echo '{"files":{},"package":"00"}' > vendor/fake-1.0.0/.cargo-checksum.json
+        printf '{"files":{},"package":"%064d"}\n' 0 > vendor/fake-1.0.0/.cargo-checksum.json
+        if [[ -f $CARGO_STUB/vendor-bridge ]]; then
+            cp -r vendor/fake-1.0.0 vendor/uniffi-0.32.2
+            sed -i 's/fake/uniffi/; s/1.0.0/0.32.2/' vendor/uniffi-0.32.2/Cargo.toml
+        fi
         printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s/vendor"\n' "$PWD" ;;
     metadata)
         { echo "cwd=$PWD"; echo "home=${CARGO_HOME:-}"; echo "home_entries=$(ls -A -- "${CARGO_HOME:-/nonexistent}" 2>/dev/null | wc -l)"
@@ -340,18 +395,29 @@ chmod +x "$tmp/bin/cargo"
 fixture_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"; }
 commit_time=1767225600 # 2026-01-01T00:00:00Z
 
-# source_repo DIR [MUTATION]: a fresh repository in DIR with one commit;
+# source_repo DIR [MUTATION]: a fresh mixed repository in DIR with one commit;
 # MUTATION, a shell command run in DIR before the commit, changes it. An
 # untracked file is left beside the commit.
 source_repo() {
     local dir=$1
-    mkdir -p "$dir/src" "$dir/scripts"
-    printf '[package]\nname = "app"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nfake = "1"\n' > "$dir/Cargo.toml"
+    mkdir -p "$dir/crates/"{addict-app,addict-ffi,uniffi-bindgen}/src "$dir/macos" "$dir/scripts"
+    cp "$root/scripts/linux-workspace.py" "$dir/scripts/"
+    cat > "$dir/Cargo.toml" <<'TOML'
+[workspace]
+members = [
+    "crates/addict-app",
+    "crates/addict-ffi",
+    "crates/uniffi-bindgen",
+]
+TOML
+    printf '[package]\nname = "addict-app"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nfake = "1"\n' > "$dir/crates/addict-app/Cargo.toml"
+    printf '[package]\nname = "addict-ffi"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nuniffi = "0.32"\n' > "$dir/crates/addict-ffi/Cargo.toml"
+    printf '[package]\nname = "uniffi-bindgen"\nversion = "0.2.0"\nedition = "2021"\n\n[dependencies]\nuniffi = "0.32"\n' > "$dir/crates/uniffi-bindgen/Cargo.toml"
     cat > "$dir/Cargo.lock" <<'LOCK'
 version = 4
 
 [[package]]
-name = "app"
+name = "addict-app"
 version = "0.2.0"
 dependencies = [
  "fake",
@@ -362,8 +428,28 @@ name = "fake"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+
+# macOS packages
+[[package]]
+name = "addict-ffi"
+version = "0.2.0"
+dependencies = ["uniffi"]
+
+[[package]]
+name = "uniffi-bindgen"
+version = "0.2.0"
+dependencies = ["uniffi"]
+
+[[package]]
+name = "uniffi"
+version = "0.32.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1111111111111111111111111111111111111111111111111111111111111111"
 LOCK
-    echo 'pub fn app() {}' > "$dir/src/lib.rs"
+    echo 'pub fn app() {}' > "$dir/crates/addict-app/src/lib.rs"
+    echo 'pub fn ffi() {}' > "$dir/crates/addict-ffi/src/lib.rs"
+    echo 'fn main() {}' > "$dir/crates/uniffi-bindgen/src/main.rs"
+    echo 'import AppKit' > "$dir/macos/Addict.swift"
     printf '#!/bin/sh\necho tool\n' > "$dir/scripts/tool.sh"
     chmod +x "$dir/scripts/tool.sh"
     if [[ -n ${2:-} ]]; then (cd "$dir" && eval "$2"); fi
@@ -378,6 +464,7 @@ LOCK
 make_source() {
     export CARGO_STUB
     CARGO_STUB=$(mktemp -d "$tmp/cargo-stub.XXXXXX")
+    if [[ ${3:-} == vendor-bridge ]]; then touch "$CARGO_STUB/vendor-bridge"; fi
     code=0
     out=$( (cd "$1" && PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
         CARGO_HOME=$tmp/user-cargo-home "$root/scripts/release-source.sh" 0.2.0 "$2") 2>&1) || code=$?
@@ -388,6 +475,7 @@ expect_source() { if eval "$2"; then pass "$1"; else fail "$1"; echo "  output: 
 
 # Tagged tree.
 source_repo "$tmp/repo"
+echo 'uncommitted edit' > "$tmp/repo/crates/addict-app/src/lib.rs"
 mkdir "$tmp/user-cargo-home"; echo full > "$tmp/user-cargo-home/config.toml"
 make_source "$tmp/repo" "$tmp/source-out"
 expect_source "source tarball: exit 0" '[[ $code == 0 ]]'
@@ -402,13 +490,22 @@ with tarfile.open(sys.argv[1], 'r:xz') as t:
     print('mtimes=' + ' '.join(sorted({str(int(m.mtime)) for m in members})))
     for m in members:
         print('member=%s %o' % (m.name, m.mode))
+    for relative in ('Cargo.toml', 'Cargo.lock', 'crates/addict-app/src/lib.rs'):
+        print(relative + '=' + t.extractfile('addict-0.2.0/' + relative).read().decode().replace('\n', '|'))
     print('config=' + t.extractfile('addict-0.2.0/.cargo/config.toml').read().decode().replace('\n', '|'))
 PY2
-listing() { grep -q -- "$1" "$tmp/source-listing"; }
+listing() { grep -q -- "$1" "${2:-$tmp/source-listing}"; }
+# Plain grep reads | literally, so each bridge name is its own check.
+no_bridge() { ! listing addict-ffi "$1" && ! listing uniffi "$1" && ! listing addict-0.2.0/macos "$1"; }
 expect_source "source tarball: one top directory addict-0.2.0" 'listing "^tops=addict-0.2.0$"'
 expect_source "source tarball: owner 0 and the commit time on every member" 'listing "^owners=0:0$" && listing "^mtimes=$commit_time$"'
-expect_source "source tarball: the tracked tree, the executable kept" 'listing "^member=addict-0.2.0/Cargo.lock 644$" && listing "^member=addict-0.2.0/src/lib.rs 644$" && listing "^member=addict-0.2.0/scripts/tool.sh 755$"'
+expect_source "source tarball: tracked Linux source content and executable modes" 'listing "^member=addict-0.2.0/Cargo.lock 644$" && listing "^crates/addict-app/src/lib.rs=pub fn app() {}" && listing "^member=addict-0.2.0/scripts/tool.sh 755$"'
 expect_source "source tarball: no untracked file" '! listing "untracked.txt"'
+expect_source "source tarball: no bridge workspace members, sources or lock entries" 'no_bridge "$tmp/source-listing"'
+for leak in 'member=addict-0.2.0/crates/addict-ffi/Cargo.toml 644' 'Cargo.lock=name = "uniffi"' 'member=addict-0.2.0/macos/Addict.swift 644'; do
+    printf '%s\n' "$leak" > "$tmp/bridge-listing"
+    expect_source "source tarball: the bridge check refuses $leak" '! no_bridge "$tmp/bridge-listing"'
+done
 expect_source "source tarball: the crate in vendor/" 'listing "^member=addict-0.2.0/vendor/fake-1.0.0/Cargo.toml " && listing "^member=addict-0.2.0/vendor/fake-1.0.0/.cargo-checksum.json "'
 expect_source "source tarball: .cargo/config.toml replaces crates-io with the relative directory vendor" 'listing "^config=.*\[source.crates-io\]|replace-with = \"vendored-sources\"|.*\[source.vendored-sources\]|directory = \"vendor\"|$" && ! listing "^config=.*$tmp"'
 expect_source "source tarball: the offline check ran in the unpacked tarball, not the checkout" 'grep -q "^cwd=.*/addict-0.2.0$" "$CARGO_STUB/metadata" && ! grep -q "^cwd=$tmp/repo" "$CARGO_STUB/metadata"'
@@ -437,6 +534,8 @@ refuse_source "config in tree" "the tree already has .cargo/config.toml" "$tmp/s
 source_repo "$tmp/repo-vendor" 'mkdir vendor && echo x > vendor/x'
 make_source "$tmp/repo-vendor" "$tmp/source-out-vendor"
 refuse_source "vendor/ in tree" "the tree already has vendor" "$tmp/source-out-vendor"
+make_source "$tmp/repo" "$tmp/source-out-bridge" vendor-bridge
+refuse_source "vendored bridge dependency" "unexpected vendored crate: uniffi-0.32.2" "$tmp/source-out-bridge"
 source_repo "$tmp/repo-old-config" 'mkdir .cargo && echo "[net]" > .cargo/config'
 make_source "$tmp/repo-old-config" "$tmp/source-out-old-config"
 refuse_source "old config name in tree" "the tree already has .cargo/config:" "$tmp/source-out-old-config"
@@ -609,6 +708,243 @@ refuse "asset too large" "not under 4097: $image"
 stub v0.2.0:true
 PUBLISH_ENV="ASSET_LIMIT=4097 PART_SIZE=4096" publish v0.2.0 'head -c 4096 /dev/zero > "$image"; sha256sum -- "$image" > "$image.sha256"'
 expect "asset just under the limit: exit 0" '[[ $code == 0 ]]'
+
+# Run the workflow's own shell steps and copies of the Mac release scripts.
+# Replace the XCFramework build in the copy so no Rust build is needed.
+mac_fixture=$tmp/mac-fixture
+mkdir -p "$mac_fixture/scripts" "$mac_fixture/bin"
+cp -- "$root/scripts/"{release-macos,check-macos-app}.sh "$mac_fixture/scripts/"
+cat > "$mac_fixture/scripts/build-xcframework.sh" <<'STUB'
+#!/usr/bin/env bash
+echo build-xcframework >> "$MAC_CALLS"
+STUB
+chmod +x "$mac_fixture/scripts/build-xcframework.sh"
+
+python3 - "$root/.github/workflows/release.yml" "$mac_fixture" <<'PY'
+import pathlib, sys, yaml
+
+jobs = yaml.safe_load(pathlib.Path(sys.argv[1]).read_text())["jobs"]
+fixture = pathlib.Path(sys.argv[2])
+for job, name, script in (
+    ("guard", "Check the ref", "guard"),
+    ("mac-app", "Prepare Developer ID signing and notarization credentials", "credentials"),
+    ("mac-app", "Build, sign and notarize the universal app", "build"),
+    ("mac-gatekeeper", "Check the quarantined Mac app", "gatekeeper"),
+):
+    step = next(step for step in jobs[job]["steps"] if step.get("name") == name)
+    (fixture / f"{script}.sh").write_text(step["run"])
+PY
+
+# The stubs record calls and keep signing and staple markers in the fixture
+# bundle, so the checks after extraction see what was actually packaged.
+cat > "$mac_fixture/bin/apple-tool" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+tool=${0##*/}
+echo "$tool ${1:-} ${2:-}" >> "$MAC_CALLS"
+app=${@: -1}
+case $tool in
+    xcodebuild)
+        [[ " $* " == *" -configuration Release "* && " $* " == *" -arch arm64 -arch x86_64 "* ]]
+        [[ " $* " == *" MACOSX_DEPLOYMENT_TARGET=15.2 ENABLE_HARDENED_RUNTIME=YES "* ]]
+        [[ " $* " == *" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO "* ]]
+        while [[ $1 != -derivedDataPath ]]; do shift; done
+        app=$2/Build/Products/Release/Addict.app
+        mkdir -p "$app/Contents/MacOS"
+        printf 'fixture executable\n' > "$app/Contents/MacOS/Addict"
+        if [[ ${ADDICT_MAC_UNSIGNED:-0} == 1 ]]; then
+            [[ " $* " == *" CODE_SIGN_IDENTITY=- OTHER_CODE_SIGN_FLAGS=--timestamp=none "* ]]
+        else
+            [[ " $* " == *" CODE_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY DEVELOPMENT_TEAM=$MACOS_TEAM_ID "* ]]
+            [[ " $* " == *" OTHER_CODE_SIGN_FLAGS=--timestamp --keychain \"$MACOS_KEYCHAIN\" "* ]]
+            touch "$app/developer-id"
+        fi ;;
+    lipo)
+        [[ $1 == -archs && -f $2 ]]
+        echo "${MAC_SLICES:-arm64 x86_64}" ;;
+    codesign)
+        [[ -f $app/Contents/MacOS/Addict ]]
+        case "$1 $2 $3 $4" in
+            '--verify --deep --strict '*) ;;
+            '-d --arch '*' --verbose=4')
+                if [[ $3 == "${MAC_NO_RUNTIME:-}" ]]; then
+                    echo 'CodeDirectory v=20500 flags=0x0(none)' >&2
+                else
+                    echo 'CodeDirectory v=20500 flags=0x10000(runtime)' >&2
+                fi
+                if [[ -f $app/developer-id ]]; then
+                    printf '%s\n' 'Authority=Developer ID Application: Fixture' 'Timestamp=Jan 1, 2026' >&2
+                fi ;;
+            '-d --arch '*' --entitlements')
+                if [[ $3 == x86_64 && -n ${MAC_ENTITLEMENT:-} ]]; then
+                    printf '<plist><dict><key>%s</key><true/></dict></plist>\n' "$MAC_ENTITLEMENT"
+                fi ;;
+            *) exit 99 ;;
+        esac ;;
+    ditto)
+        case "$1 $2" in
+            '-c -k')
+                [[ $3 == --keepParent ]]
+                (cd -- "$(dirname -- "$4")" && python3 -m zipfile -c "$5" "${4##*/}") ;;
+            '-x -k') python3 -m zipfile -e "$3" "$4" ;;
+            *) exit 99 ;;
+        esac ;;
+    xcrun)
+        case "$1 $2" in
+            'notarytool submit')
+                [[ -f $3 && $4 == --key && -s $5 && $6 == --key-id && $7 == "$ASC_KEY_ID" ]]
+                [[ $8 == --issuer && $9 == "$ASC_ISSUER_ID" && ${*:10} == '--wait --output-format plist' ]]
+                python3 -c 'import plistlib, sys; plistlib.dump(dict(status=sys.argv[1], id="fixture-submission"), sys.stdout.buffer)' "${MAC_NOTARY_STATUS:-Accepted}" ;;
+            'notarytool log')
+                [[ $3 == fixture-submission ]]
+                printf '{"message":"fixture notarization log"}\n' > "$app" ;;
+            'stapler staple') [[ -f $app/developer-id ]] && touch "$app/stapled" ;;
+            'stapler validate') [[ -f $app/stapled ]] && echo 'Fixture staple validated' ;;
+            *) exit 99 ;;
+        esac ;;
+    plutil)
+        [[ $1 == -extract && $3 == raw && $4 == -o && $5 == - ]]
+        python3 -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[2], "rb"))[sys.argv[1]])' "$2" "$6" ;;
+    spctl)
+        [[ $1 == --assess && $2 == --type && $3 == execute && $4 == --verbose=4 && -f $app/stapled ]]
+        echo 'source=Notarized Developer ID' ;;
+    xattr)
+        [[ $1 == -w && $2 == com.apple.quarantine && $3 == '0081;'* && -f $app/stapled ]]
+        touch "$app/quarantined" ;;
+    shasum)
+        [[ $1 == -a && $2 == 256 ]]
+        shift 2
+        sha256sum "$@" ;;
+    *) echo "Unexpected call to $tool" >&2; exit 99 ;;
+esac
+STUB
+chmod +x "$mac_fixture/bin/apple-tool"
+for tool in xcodebuild lipo codesign ditto xcrun plutil spctl xattr shasum openssl base64 security; do
+    ln -s apple-tool "$mac_fixture/bin/$tool"
+done
+
+mac_case() {
+    mac_runner=$(mktemp -d "$tmp/mac-runner.XXXXXX")
+    mac_calls=$mac_runner/calls
+    : > "$mac_calls"
+}
+mac_run() {
+    code=0
+    out=$( (cd -- "$mac_fixture" && env -i PATH="$mac_fixture/bin:$PATH" \
+        RUNNER_TEMP="$mac_runner" MAC_CALLS="$mac_calls" "$@") 2>&1) || code=$?
+}
+mac_expect() {
+    if eval "$2"; then
+        pass "$1"
+    else
+        fail "$1"
+        echo "  output: $out"
+        echo "  calls:"
+        sed 's/^/    /' "$mac_calls"
+    fi
+}
+mac_called() { grep -qE -- "$1" "$mac_calls"; }
+mac_calls_match() {
+    local pattern=$1
+    shift
+    [[ $(grep -E -- "$pattern" "$mac_calls") == "$(printf '%s\n' "$@")" ]]
+}
+mac_no_artifacts() {
+    [[ ! -d $mac_runner/mac-app || -z $(ls -A -- "$mac_runner/mac-app") ]]
+}
+
+mac_secrets=(MACOS_DEVELOPER_ID_P12 MACOS_DEVELOPER_ID_P12_PASSWORD MACOS_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8)
+for missing in "${mac_secrets[@]}"; do
+    mac_case
+    mac_env=()
+    for secret in "${mac_secrets[@]}"; do
+        value=
+        if [[ $secret != "$missing" ]]; then value="fixture-value-$secret"; fi
+        mac_env+=("$secret=$value")
+    done
+    mac_run "${mac_env[@]}" bash --noprofile --norc -eo pipefail credentials.sh
+    mac_expect "Mac credentials: empty $missing fails before any signing setup" \
+        '[[ $code == 1 && $out == "::error::Missing required secret $missing" && ! -s $mac_calls && $(ls -A -- "$mac_runner") == calls ]]'
+done
+
+mac_signed_build() {
+    printf 'fixture signing file\n' > "$mac_runner/keychain"
+    printf 'fixture API key\n' > "$mac_runner/notary.p8"
+    mac_run "VERSION=$mac_version" MACOS_SIGN_IDENTITY='Developer ID Application' \
+        MACOS_TEAM_ID=FIXTURE ASC_KEY_ID=fixture-key ASC_ISSUER_ID=fixture-issuer \
+        "MACOS_KEYCHAIN=$mac_runner/keychain" "ASC_KEY_PATH=$mac_runner/notary.p8" \
+        "$@" bash --noprofile --norc -eo pipefail build.sh
+}
+
+mac_version=$(python3 - "$root/Cargo.toml" <<'PY'
+import sys, tomllib
+
+with open(sys.argv[1], "rb") as manifest:
+    print(tomllib.load(manifest)["workspace"]["package"]["version"])
+PY
+)
+mac_zip=Addict-$mac_version-macos-universal.zip
+for event in push workflow_dispatch; do
+    mac_case
+    ref_type=tag ref_name=v$mac_version destination=v$mac_version
+    if [[ $event == workflow_dispatch ]]; then
+        ref_type=branch ref_name=main destination=dry-run
+    fi
+    code=0
+    out=$( (cd -- "$root" && EVENT="$event" REF_TYPE="$ref_type" REF_NAME="$ref_name" \
+        GITHUB_OUTPUT="$mac_runner/guard-output" bash --noprofile --norc -eo pipefail "$mac_fixture/guard.sh") 2>&1) || code=$?
+    mac_expect "$event guard: sends the expected version and release to downstream jobs" \
+        '[[ $code == 0 && $(cat "$mac_runner/guard-output") == "$(printf "version=%s\nrelease=%s" "$mac_version" "$destination")" ]]'
+    mac_signed_build
+    mac_expect "$event Mac build: notarizes and staples before packaging the zip and checksum" \
+        '[[ $code == 0 && $out == *"Notarization status: Accepted"* && -s $mac_runner/mac-app/$mac_zip && -s $mac_runner/mac-app/$mac_zip.sha256 ]] &&
+         mac_calls_match "^(build-xcframework$|xcodebuild|ditto|xcrun|spctl|shasum)" \
+            "build-xcframework" "xcodebuild -project macos/Addict.xcodeproj" \
+            "ditto -c -k" "xcrun notarytool submit" "xcrun stapler staple" \
+            "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256"'
+    : > "$mac_calls"
+    mac_run "VERSION=$mac_version" bash --noprofile --norc -eo pipefail gatekeeper.sh
+    mac_expect "$event Mac handoff: checksum, quarantine, staple and Gatekeeper checks pass" \
+        '[[ $code == 0 && $out == *"$mac_zip: OK"*"Fixture staple validated"*"source=Notarized Developer ID"* &&
+            -f $mac_runner/mac-app-unpacked/Addict.app/quarantined ]] &&
+         mac_calls_match "^(shasum|ditto|xattr|xcrun|spctl)" \
+            "shasum -a 256" "ditto -x -k" "xattr -w com.apple.quarantine" \
+            "xcrun stapler validate" "spctl --assess --type"'
+done
+
+mac_case
+mac_run ADDICT_MAC_UNSIGNED=1 scripts/release-macos.sh "$mac_version" "$mac_runner/mac-app"
+mac_expect "unsigned Mac build: verifies both slices and hardened runtime and packages with a valid checksum" \
+    '[[ $code == 0 && $out == *"slices arm64 x86_64"*"(arm64): hardened runtime flag present"*"(x86_64): hardened runtime flag present"* ]] &&
+     [[ -s $mac_runner/mac-app/$mac_zip ]] &&
+     (cd -- "$mac_runner/mac-app" && sha256sum --check --strict "$mac_zip.sha256") >/dev/null &&
+     ! mac_called "^(xcrun|spctl)"'
+
+mac_case
+mac_signed_build MAC_NOTARY_STATUS=Invalid
+mac_expect "rejected notarization: prints the submission log and stops before stapling or writing artifacts" \
+    '[[ $code == 1 && $out == *"status: Invalid"*"{\"message\":\"fixture notarization log\"}"* ]] &&
+     mac_called "^xcrun notarytool log$" && ! mac_called "^(xcrun stapler|spctl|shasum)" && mac_no_artifacts'
+
+for arch in arm64 x86_64; do
+    mac_case
+    mac_signed_build "MAC_SLICES=$arch"
+    mac_expect "Mac app containing only $arch: names the binary and expected slices and stops before notarization" \
+        '[[ $code == 1 && $out == *"Addict.app/Contents/MacOS/Addict: expected arm64 and x86_64, found: $arch"* ]] &&
+         ! mac_called "^(ditto|xcrun)" && mac_no_artifacts'
+    mac_case
+    mac_signed_build "MAC_NO_RUNTIME=$arch"
+    mac_expect "Mac app missing hardened runtime on $arch: names the binary and slice and stops before notarization" \
+        '[[ $code == 1 && $out == *"Addict.app/Contents/MacOS/Addict ($arch): missing hardened runtime flag"* ]] &&
+         ! mac_called "^(ditto|xcrun)" && mac_no_artifacts'
+done
+for entitlement in get-task-allow com.apple.security.get-task-allow com.apple.security.app-sandbox; do
+    mac_case
+    mac_signed_build "MAC_ENTITLEMENT=$entitlement"
+    mac_expect "Mac app with $entitlement: names the binary and entitlement and stops before notarization" \
+        '[[ $code == 1 && $out == *"Addict.app/Contents/MacOS/Addict (x86_64): unexpected entitlement $entitlement"* ]] &&
+         ! mac_called "^(ditto|xcrun)" && mac_no_artifacts'
+done
 
 if [[ $failures != 0 ]]; then
     echo "$failures release test(s) failed" >&2

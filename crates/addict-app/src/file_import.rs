@@ -8,7 +8,7 @@ use gtk::{gio, prelude::*};
 
 use crate::settings::label;
 
-pub const LABEL: &str = "Import file…";
+pub const LABEL: &str = addict_engine::view::file_choice::IMPORT_BUTTON;
 
 fn selected_path(file: gio::File) -> Result<PathBuf, FileChoiceFailure> {
     file.path().ok_or(FileChoiceFailure::NotLocal)
@@ -16,7 +16,7 @@ fn selected_path(file: gio::File) -> Result<PathBuf, FileChoiceFailure> {
 
 pub async fn choose(parent: &gtk::Window) -> Result<PathBuf, FileChoiceFailure> {
     let dialog = gtk::FileDialog::builder()
-        .title("Import a dictionary file")
+        .title(addict_engine::view::file_choice::IMPORT_TITLE)
         .accept_label(LABEL)
         .modal(true)
         .build();
@@ -40,7 +40,7 @@ pub struct Row {
 
 impl Row {
     pub fn new() -> Self {
-        let name = label("Import a downloaded dictionary", &[]);
+        let name = label(addict_engine::view::file_choice::IMPORT_LABEL, &[]);
         name.set_hexpand(true);
         name.set_valign(gtk::Align::Center);
         let button = gtk::Button::builder()

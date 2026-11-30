@@ -1217,3 +1217,112 @@ fn only_a_finished_confirmation_moves_the_switch() {
     assert!(view.settings.login_on);
     assert_eq!(view.settings.login_line, "");
 }
+
+fn remove_key(shell: &mut FakeShell) -> RequestId {
+    let (view, effects) = step(shell, Event::RemoveKeyPressed);
+    assert!(view.settings.key_removable);
+    assert_eq!(view.settings.key_line, "Removing the key…");
+    let [Effect::RemoveKey { id }] = effects.as_slice() else {
+        panic!("one remove effect: {effects:?}");
+    };
+    *id
+}
+
+#[test]
+fn removal_accepts_an_unreadable_key() {
+    let mut shell = shell(Dirs::default());
+    ready(&mut shell);
+    let (view, _) = step(&mut shell, Event::KeyChanged(Err(KeyError::Unreadable)));
+    assert_eq!(view.settings.key, KeyState::Refused(KeyError::Unreadable));
+    assert!(view.settings.key_removable);
+    remove_key(&mut shell);
+}
+
+#[test]
+fn removal_failure_keeps_the_key_and_a_retry_can_remove_it() {
+    let mut shell = shell(Dirs::default());
+    ready(&mut shell);
+    step(
+        &mut shell,
+        Event::KeyChanged(Secret::new("fixture:fx").map_err(|_| KeyError::Empty)),
+    );
+    let id = remove_key(&mut shell);
+    let (view, _) = step(
+        &mut shell,
+        Event::KeyRemoved {
+            id,
+            result: Err(Ended::Shell(KeyStoreFailure::Failed(
+                "access denied".into(),
+            ))),
+        },
+    );
+    assert_eq!(view.settings.key, KeyState::Free);
+    assert_eq!(
+        view.settings.key_line,
+        "The key was not removed: access denied."
+    );
+
+    let id = remove_key(&mut shell);
+    step(&mut shell, Event::KeyChanged(Err(KeyError::Missing)));
+    let (view, _) = step(&mut shell, Event::KeyRemoved { id, result: Ok(()) });
+    assert_eq!(view.settings.key, KeyState::Refused(KeyError::Missing));
+    assert!(!view.settings.key_removable);
+    assert!(view.settings.key_line.is_empty());
+}
+
+#[test]
+fn a_remove_deadline_cancels_and_ignores_its_late_answer() {
+    use addict_engine::view::settings::REMOVE_UNANSWERED;
+
+    let mut shell = FakeShell::with_settings(
+        Dirs::default(),
+        Silent,
+        false,
+        KeySource::new(Ok(Secret::new("fixture:fx").unwrap())),
+        crate::settings::Limits {
+            key_save: Duration::from_millis(20),
+            ..crate::settings::Limits::default()
+        },
+        crate::capture::Capture::default(),
+        crate::selection::Selection::default(),
+        false,
+        None,
+    );
+    ready(&mut shell);
+    let id = remove_key(&mut shell);
+    let (view, effects) = shell.next();
+    assert_eq!(effects, [Effect::Cancel(id)]);
+    assert_eq!(view.settings.key_line, REMOVE_UNANSWERED);
+    shell.dispatch(Event::KeyRemoved { id, result: Ok(()) });
+    assert_eq!(marker(&mut shell).settings.key_line, REMOVE_UNANSWERED);
+}
+
+#[test]
+fn removal_supersedes_save_and_save_supersedes_removal() {
+    let temp = TempDir::new("key-operation-superseded");
+    let mut shell = shell(temp.dirs());
+    ready(&mut shell);
+    let key = Secret::new("fixture:fx").unwrap();
+    step(&mut shell, Event::KeyChanged(Ok(key.clone())));
+    let (_, effects) = step(&mut shell, Event::SaveKey(Ok(key.clone())));
+    let (save, _) = key_effect(&effects);
+    let (_, effects) = step(&mut shell, Event::RemoveKeyPressed);
+    let [Effect::Cancel(cancelled), Effect::RemoveKey { id: remove }] = effects.as_slice() else {
+        panic!("cancel then remove: {effects:?}");
+    };
+    assert_eq!(*cancelled, save);
+    shell.dispatch(Event::KeyStored {
+        id: save,
+        result: Ok(()),
+    });
+    assert_eq!(marker(&mut shell).settings.key_line, "Removing the key…");
+    let (_, effects) = step(&mut shell, Event::SaveKey(Ok(key)));
+    assert!(
+        matches!(effects.as_slice(), [Effect::Cancel(cancelled), Effect::StoreKey { .. }] if cancelled == remove)
+    );
+    shell.dispatch(Event::KeyRemoved {
+        id: *remove,
+        result: Ok(()),
+    });
+    assert_eq!(marker(&mut shell).settings.key_line, "Saving the key…");
+}

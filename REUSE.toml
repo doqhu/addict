@@ -84,3 +84,9 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Ilia Gordeev <ilya.tanat@gmail.com>"
 SPDX-License-Identifier = "MIT"
 SPDX-FileComment = "Generated from the pinned tool sources by packaging/appimage/closures.py."
+
+[[annotations]]
+path = ["macos/Vendor/KeyboardShortcuts/Package.swift", "macos/Vendor/KeyboardShortcuts/Sources/**", "macos/Vendor/KeyboardShortcuts/Tests/**", "macos/Vendor/KeyboardShortcuts/KeyboardShortcuts-LICENSE.txt"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Sindre Sorhus <sindresorhus@gmail.com>"
+SPDX-License-Identifier = "MIT"

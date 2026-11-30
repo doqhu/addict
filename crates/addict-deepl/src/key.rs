@@ -51,8 +51,8 @@ impl Secret {
             .ok_or(WriteError::Invalid)
     }
 
-    /// The key itself, for the `Authorization` header and nothing else.
-    pub(crate) fn secret(&self) -> &str {
+    /// The key itself, for the `Authorization` header or the platform key store.
+    pub fn secret(&self) -> &str {
         &self.0
     }
 

@@ -1,0 +1,391 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* AddictBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* AddictBridge.swift */; };
+		A10000000000000000000002 /* AddictFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AddictFFI.xcframework */; };
+		A10000000000000000000003 /* AddictBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AddictBridge.framework */; };
+		A10000000000000000000004 /* AddictBridge.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AddictBridge.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000005 /* AddictBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AddictBridge.framework */; };
+		A10000000000000000000006 /* FixtureProfile in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* FixtureProfile */; };
+		A10000000000000000000007 /* 64.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* 64.png */; };
+		A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */; };
+		A10000000000000000000008 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* KeyboardShortcuts */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A30000000000000000000001 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A90000000000000000000002;
+			remoteInfo = AddictBridge;
+		};
+		A30000000000000000000002 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A90000000000000000000001;
+			remoteInfo = Addict;
+		};
+		A30000000000000000000003 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A90000000000000000000002;
+			remoteInfo = AddictBridge;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A40000000000000000000001 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (A10000000000000000000004 /* AddictBridge.framework in Embed Frameworks */, );
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* AddictBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bridge/Generated/Swift/AddictBridge.swift"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000002 /* AddictFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Bridge/Generated/AddictFFI.xcframework"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000003 /* AddictBridge.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = AddictBridge.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000004 /* Addict.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Addict.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000005 /* AddictTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AddictTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000006 /* FixtureProfile */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Bridge/Generated/FixtureProfile"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000007 /* 64.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "../crates/addict-app/icons/64.png"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/KeyboardShortcuts/KeyboardShortcuts-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A50000000000000000000001 /* Test instructions */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (README.md, "macos-27-verdicts.md", );
+			target = A90000000000000000000003 /* AddictTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A60000000000000000000001 /* Addict */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Addict;
+			sourceTree = "<group>";
+		};
+		A60000000000000000000002 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (A50000000000000000000001 /* Test instructions */, );
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AddictFFI.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* AddictBridge.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A80000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A60000000000000000000001 /* Addict */,
+				A60000000000000000000002 /* Tests */,
+				A20000000000000000000007 /* 64.png */,
+				A80000000000000000000002 /* Generated */,
+				A80000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A80000000000000000000002 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* AddictBridge.swift */,
+				A20000000000000000000002 /* AddictFFI.xcframework */,
+				A20000000000000000000006 /* FixtureProfile */,
+			);
+			name = Generated;
+			sourceTree = "<group>";
+		};
+		A80000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000004 /* Addict.app */,
+				A20000000000000000000003 /* AddictBridge.framework */,
+				A20000000000000000000005 /* AddictTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A90000000000000000000001 /* Addict */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF0000000000000000000002 /* Addict configurations */;
+			buildPhases = (
+				AD0000000000000000000001 /* Sources */,
+				A70000000000000000000001 /* Frameworks */,
+				AB0000000000000000000001 /* Resources */,
+				A40000000000000000000001 /* Embed Frameworks */,
+			);
+			buildRules = ();
+			dependencies = (AA0000000000000000000001 /* AddictBridge */, );
+			fileSystemSynchronizedGroups = (A60000000000000000000001 /* Addict */, );
+			name = Addict;
+			packageProductDependencies = (B10000000000000000000002 /* KeyboardShortcuts */, );
+			productName = Addict;
+			productReference = A20000000000000000000004 /* Addict.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A90000000000000000000002 /* AddictBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF0000000000000000000003 /* AddictBridge configurations */;
+			buildPhases = (
+				AD0000000000000000000002 /* Sources */,
+				A70000000000000000000002 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = AddictBridge;
+			productName = AddictBridge;
+			productReference = A20000000000000000000003 /* AddictBridge.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		A90000000000000000000003 /* AddictTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF0000000000000000000004 /* AddictTests configurations */;
+			buildPhases = (
+				AD0000000000000000000003 /* Sources */,
+				A70000000000000000000003 /* Frameworks */,
+				AB0000000000000000000002 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				AA0000000000000000000002 /* Addict */,
+				AA0000000000000000000003 /* AddictBridge */,
+			);
+			fileSystemSynchronizedGroups = (A60000000000000000000002 /* Tests */, );
+			name = AddictTests;
+			productName = AddictTests;
+			productReference = A20000000000000000000005 /* AddictTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXTargetDependency section */
+		AA0000000000000000000001 /* AddictBridge */ = {isa = PBXTargetDependency; target = A90000000000000000000002 /* AddictBridge */; targetProxy = A30000000000000000000001; };
+		AA0000000000000000000002 /* Addict */ = {isa = PBXTargetDependency; target = A90000000000000000000001 /* Addict */; targetProxy = A30000000000000000000002; };
+		AA0000000000000000000003 /* AddictBridge */ = {isa = PBXTargetDependency; target = A90000000000000000000002 /* AddictBridge */; targetProxy = A30000000000000000000003; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		AB0000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000006 /* FixtureProfile in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXProject section */
+		AC0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					A90000000000000000000001 = {CreatedOnToolsVersion = 26.3; };
+					A90000000000000000000002 = {CreatedOnToolsVersion = 26.3; };
+					A90000000000000000000003 = {CreatedOnToolsVersion = 26.3; TestTargetID = A90000000000000000000001; };
+				};
+			};
+			buildConfigurationList = AF0000000000000000000001 /* Project configurations */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = A80000000000000000000001;
+			packageReferences = (B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */, );
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A80000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A90000000000000000000001 /* Addict */,
+				A90000000000000000000002 /* AddictBridge */,
+				A90000000000000000000003 /* AddictTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AD0000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AD0000000000000000000002 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* AddictBridge.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		AD0000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AE0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.2;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AE0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				MACOSX_DEPLOYMENT_TARGET = 15.2;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AE0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_DEBUG_DYLIB = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Debug;
+		};
+		AE0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_DEBUG_DYLIB = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		AE0000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				OTHER_LDFLAGS = "$(inherited) -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict.Bridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		AE0000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				OTHER_LDFLAGS = "$(inherited) -liconv";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict.Bridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		AE0000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Addict.app/Contents/MacOS/Addict";
+			};
+			name = Debug;
+		};
+		AE0000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Addict.app/Contents/MacOS/Addict";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AF0000000000000000000001 /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE0000000000000000000001 /* Debug */,
+				AE0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AF0000000000000000000002 /* Addict configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE0000000000000000000003 /* Debug */,
+				AE0000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AF0000000000000000000003 /* AddictBridge configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE0000000000000000000005 /* Debug */,
+				AE0000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AF0000000000000000000004 /* AddictTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE0000000000000000000007 /* Debug */,
+				AE0000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+/* Begin XCLocalSwiftPackageReference section */
+		B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/KeyboardShortcuts;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B10000000000000000000002 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = AC0000000000000000000001 /* Project object */;
+}

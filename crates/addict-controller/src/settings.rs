@@ -74,6 +74,9 @@ pub struct SettingsView {
     pub my_chosen: u64,
     pub key: KeyState,
     pub key_line: String,
+    pub key_removable: bool,
+    pub external_key_store: bool,
+    pub shortcuts_hint: Option<String>,
     /// Rises when the shell should empty the key field.
     pub key_entry_clears: u64,
     pub cache: CacheState,
@@ -183,6 +186,9 @@ pub(crate) struct Settings {
     key_line: String,
     key_entry_clears: u64,
     store: Option<Pending>,
+    removing: bool,
+    external_key_store: bool,
+    shortcuts_hint: Option<String>,
     cache: CacheState,
     cache_line: String,
     cache_job: Option<Job>,
@@ -245,6 +251,9 @@ impl Settings {
             key_line: String::new(),
             key_entry_clears: 0,
             store: None,
+            removing: false,
+            external_key_store: false,
+            shortcuts_hint: None,
             cache: CacheState::Checking,
             cache_line: String::new(),
             cache_job: None,
@@ -299,7 +308,16 @@ impl Settings {
         language::reading(self.saved_reading, self.my_language)
     }
 
+    pub(crate) fn set_platform(&mut self, platform: &crate::Platform) {
+        self.external_key_store = platform.key_store_hint.is_some();
+        if self.external_key_store {
+            self.key_file = None;
+        }
+        self.shortcuts_hint = platform.shortcuts_hint.clone();
+    }
+
     pub(crate) fn view(&self) -> SettingsView {
+        let key = KeyState::of(&self.source);
         SettingsView {
             my_language: self.my_language,
             reading: self.reading(),
@@ -308,7 +326,10 @@ impl Settings {
             at_once: self.at_once,
             languages_read: self.languages_read,
             my_chosen: self.my_choices,
-            key: KeyState::of(&self.source),
+            key,
+            key_removable: key != KeyState::Refused(KeyError::Missing),
+            external_key_store: self.external_key_store,
+            shortcuts_hint: self.shortcuts_hint.clone(),
             key_line: self.key_line.clone(),
             key_entry_clears: self.key_entry_clears,
             cache: self.cache,
@@ -722,7 +743,7 @@ impl Model {
     ) -> bool {
         // 0.5.0 refused a save with no place for the file before it looked
         // at the key: every save there says where the file would go.
-        if self.settings.key_file.is_none() {
+        if self.settings.key_file.is_none() && !self.settings.external_key_store {
             self.settings.key_line = save_text(Err(NO_KEY_PLACE));
             return true;
         }
@@ -734,9 +755,30 @@ impl Model {
                 return true;
             }
         };
+        let id = self.begin_key_operation(false, effects);
+        effects.push(Effect::StoreKey { id, key });
+        true
+    }
+
+    pub(crate) fn remove_key_pressed(&mut self, effects: &mut Vec<Effect>) -> bool {
+        if KeyState::of(&self.settings.source) == KeyState::Refused(KeyError::Missing) {
+            return false;
+        }
+        let id = self.begin_key_operation(true, effects);
+        effects.push(Effect::RemoveKey { id });
+        true
+    }
+
+    fn begin_key_operation(&mut self, removing: bool, effects: &mut Vec<Effect>) -> RequestId {
         let id = self.next_request();
-        self.settings.key_line = "Saving the key…".to_owned();
-        // A newer save supersedes the pending one (AD-6).
+        self.settings.removing = removing;
+        self.settings.key_line = if removing {
+            "Removing the key…"
+        } else {
+            "Saving the key…"
+        }
+        .to_owned();
+        // The newest key operation supersedes the pending one (AD-6).
         if let Some(old) = self.settings.store.take() {
             effects.push(Effect::Cancel(old.id));
         }
@@ -745,8 +787,7 @@ impl Model {
             id,
             _deadline: deadline,
         });
-        effects.push(Effect::StoreKey { id, key });
-        true
+        id
     }
 
     /// The shell published a new active key. Only this event changes the key
@@ -768,6 +809,10 @@ impl Model {
             self.settings.store = Some(store);
             return false;
         }
+        if self.settings.removing {
+            self.settings.store = Some(store);
+            return false;
+        }
         match result {
             Ok(()) => {
                 self.settings.key_line.clear();
@@ -775,6 +820,28 @@ impl Model {
             }
             Err(failure) => self.settings.key_line = key_store_text(&failure),
         }
+        true
+    }
+
+    pub(crate) fn key_removed(
+        &mut self,
+        id: RequestId,
+        result: Result<(), Ended<KeyStoreFailure>>,
+    ) -> bool {
+        if !self.settings.removing
+            || !self
+                .settings
+                .store
+                .as_ref()
+                .is_some_and(|store| store.id == id)
+        {
+            return false;
+        }
+        self.settings.store = None;
+        self.settings.key_line = result
+            .err()
+            .as_ref()
+            .map_or_else(String::new, addict_engine::view::settings::remove_text);
         true
     }
 
@@ -787,7 +854,12 @@ impl Model {
             return false;
         }
         effects.push(Effect::Cancel(id));
-        self.settings.key_line = SAVE_UNANSWERED.to_owned();
+        self.settings.key_line = if self.settings.removing {
+            addict_engine::view::settings::REMOVE_UNANSWERED
+        } else {
+            SAVE_UNANSWERED
+        }
+        .to_owned();
         true
     }
 

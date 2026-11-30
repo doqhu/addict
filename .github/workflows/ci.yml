@@ -72,15 +72,23 @@ jobs:
         run: runuser -u tester -- cargo test --locked --workspace
 
       # Check the shared engine and controller independently of the GTK app.
-      - name: Guard shared dependencies, directory reads and platform predicates
+      - name: Guard shared dependencies and the Linux and macOS boundary
         run: runuser -u tester -- scripts/check.sh guard
 
   macos:
     # Reusable CI sees the caller's workflow name. Keep macOS out of the Linux release gate.
     if: github.workflow != 'Release'
-    runs-on: macos-latest
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify Xcode and install the Darwin targets
+        run: |
+          xcodebuild -version | tee "$RUNNER_TEMP/xcode-version"
+          grep -Fx "Xcode 26.3" "$RUNNER_TEMP/xcode-version"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -91,11 +99,36 @@ jobs:
           key: macos-controller-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: macos-controller-${{ runner.arch }}-
 
-      - name: Test the controller
-        run: cargo test --locked -p addict-controller
+      - name: Test the controller and bridge
+        run: cargo test --locked -p addict-controller -p addict-ffi
 
-      - name: Lint the controller
-        run: cargo clippy --locked -p addict-controller --all-targets -- -D warnings
+      - name: Lint the controller and bridge
+        run: cargo clippy --locked -p addict-controller -p addict-ffi --all-targets -- -D warnings
+
+      - name: Build the universal Rust XCFramework
+        run: scripts/build-xcframework.sh
+
+      - name: Build the universal Addict app
+        run: >-
+          xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release
+          -derivedDataPath "$RUNNER_TEMP/addict-xcode" -arch arm64 -arch x86_64 build
+
+      - name: Verify the archive and app contain both slices
+        run: |
+          for binary in \
+            macos/Bridge/Generated/AddictFFI.xcframework/macos-arm64_x86_64/libaddict_ffi.a \
+            "$RUNNER_TEMP/addict-xcode/Build/Products/Release/Addict.app/Contents/MacOS/Addict"; do
+            archs=$(lipo -archs "$binary")
+            if [[ "$archs" != "arm64 x86_64" && "$archs" != "x86_64 arm64" ]]; then
+              printf 'Expected arm64 and x86_64 in %s, found: %s\n' "$binary" "$archs" >&2
+              exit 1
+            fi
+          done
+
+      - name: Test the Swift bridge on the runner's native architecture
+        run: >-
+          xcodebuild -project macos/Addict.xcodeproj -scheme Addict
+          -destination "platform=macOS,arch=$(uname -m)" -parallel-testing-enabled NO test
 
   # The release trigger: the guard and the tag filters of the workflows.
   workflows:
@@ -151,8 +184,7 @@ jobs:
       - name: Scan the history for DeepL keys and home paths
         run: '"$RUNNER_TEMP/gitleaks" git --config .github/secret-scan.toml --redact --no-banner .'
 
-  # The Flatpak's generated files: the crate sources and the crate licenses
-  # must be regenerated with every change to Cargo.lock.
+  # The generated Linux workspace, crate sources and notices track Cargo's pins.
   flatpak-sources:
     runs-on: ubuntu-24.04
     env:
@@ -194,10 +226,13 @@ jobs:
 
       - name: Check that the committed files are current
         run: |
-          if ! git diff --exit-code --stat -- packaging/flatpak/cargo-sources.json packaging/licenses/crate-licenses.txt; then
-            echo "::error::The committed files differ from what Cargo.lock and packaging/licenses produce: run scripts/flatpak-sources.sh and scripts/crate-licenses.sh and commit what they write."
+          if ! git diff --exit-code --stat -- packaging/flatpak/linux-Cargo.toml packaging/flatpak/linux-Cargo.lock packaging/flatpak/cargo-sources.json packaging/licenses/crate-licenses.txt; then
+            echo "::error::The generated workspace, sources or notices differ: run scripts/flatpak-sources.sh and scripts/crate-licenses.sh and commit what they write."
             exit 1
           fi
+
+      - name: Build and verify the committed Linux source archive
+        run: scripts/release-source.sh ci "$RUNNER_TEMP/linux-source"
 
   flatpak:
     needs: flatpak-sources
@@ -228,8 +263,9 @@ jobs:
 
       # The screenshots mirrored, with full URLs and committed to their own
       # ref, as Flathub's build makes them: the repo lint needs that. The
-      # build and the repo stay outside the checkout, which the addict module
-      # copies as its source. The bundle is uploaded as a workflow artifact.
+      # build and the repo stay outside the checkout. The addict module checks
+      # its staged Rust crates and compiles offline. The bundle is uploaded
+      # as a workflow artifact.
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: packaging/flatpak/io.github.doqhu.Addict.yml
@@ -237,6 +273,28 @@ jobs:
           mirror-screenshots-url: https://dl.flathub.org/media
           build-dir: ../flatpak-build
           repo-dir: ../flatpak-repo
+
+      - name: Check the installed Flatpak contents and Rust notices
+        shell: bash
+        run: |
+          bridge=$(find ../flatpak-build/files \( -iname '*addict-ffi*' -o -iname '*addict_ffi*' -o -iname '*addictbridge*' -o -iname '*uniffi*' -o -iname '*.xcframework' \) -print -quit)
+          if [ -n "$bridge" ]; then
+            echo "::error::macOS bridge payload in the Flatpak: $bridge"
+            exit 1
+          fi
+          notice_list=$(mktemp)
+          trap 'rm -f -- "$notice_list"' EXIT
+          if ! find ../flatpak-build/files/share/licenses -name crate-licenses.txt -print0 > "$notice_list"; then
+            echo '::error::Could not search the Flatpak for crate-licenses.txt'
+            exit 1
+          fi
+          mapfile -d '' -t notices < "$notice_list"
+          if (( ${#notices[@]} != 1 )); then
+            echo "::error::Expected exactly one Flatpak crate-licenses.txt, found ${#notices[@]}"
+            exit 1
+          fi
+          cmp packaging/licenses/crate-licenses.txt "${notices[0]}"
+          python3 scripts/linux-workspace.py notices "${notices[0]}"
 
       - name: Lint the manifest
         run: flatpak-builder-lint manifest packaging/flatpak/io.github.doqhu.Addict.yml

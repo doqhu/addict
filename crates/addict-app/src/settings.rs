@@ -346,27 +346,6 @@ pub struct Settings {
     import_file: file_import::Row,
 }
 
-/// The name of a spelling of English in the English spelling row. No
-/// wildcard arm: a new variant does not compile until it is named.
-pub fn english_name(english: English) -> &'static str {
-    match english {
-        English::Us => "US",
-        English::Gb => "British",
-    }
-}
-
-/// The name of the switch that translates a copied sentence at once.
-const AT_ONCE_NAME: &str = "Translate sentence at once";
-
-/// The line under it: what the switch does.
-const AT_ONCE_HINT: &str = "A sentence read by the shortcut is translated online without a \
-     click on a word.";
-
-/// The names of the English spelling row, in the order of its choices.
-pub fn english_names() -> Vec<&'static str> {
-    English::ALL.into_iter().map(english_name).collect()
-}
-
 pub(crate) fn label(text: &str, classes: &[&str]) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
@@ -427,8 +406,51 @@ fn titled(name: &str, card: &gtk::Box) -> gtk::Box {
     section
 }
 
+/// Builds the shortcut configuration action, hint, and status label.
+pub(crate) fn shortcut_configuration(
+    owner: KeyOwner,
+    on_change: impl Fn() + 'static,
+) -> (gtk::Box, gtk::Button, gtk::Label) {
+    let hyprland = owner == KeyOwner::Hyprland;
+    let change = gtk::Button::builder()
+        .label(if hyprland {
+            "Copy Hyprland lines"
+        } else {
+            "Configure shortcuts…"
+        })
+        .valign(gtk::Align::Center)
+        .css_classes(["settings-button"])
+        .build();
+    let configure_hint = label(
+        if hyprland {
+            HYPRLAND_HINT
+        } else {
+            CONFIGURE_HINT
+        },
+        &["hint"],
+    );
+    configure_hint.set_hexpand(true);
+    configure_hint.set_valign(gtk::Align::Center);
+    let configure_line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    configure_line.append(&configure_hint);
+    configure_line.append(&change);
+    let status = label("", &["hint"]);
+    status.set_visible(false);
+    if hyprland {
+        let copied = status.clone();
+        change.connect_clicked(move |button| {
+            button.clipboard().set_text(&hyprland_snippet());
+            say_in(&copied, HYPRLAND_COPIED);
+        });
+    } else {
+        change.connect_clicked(move |_| on_change());
+    }
+
+    (configure_line, change, status)
+}
+
 /// A line that hides itself while it is empty.
-fn say_in(line: &gtk::Label, text: &str) {
+pub(crate) fn say_in(line: &gtk::Label, text: &str) {
     line.set_label(text);
     line.set_visible(!text.is_empty());
 }
@@ -460,42 +482,9 @@ impl Settings {
         on_import: impl Fn() + 'static,
         on_download: impl Fn() + 'static,
     ) -> Self {
-        let clipboard = ShortcutRow::new("Selection or clipboard", SHORTCUT_ID, owner);
-        let screenshot = ShortcutRow::new("Screen region (OCR)", SCREENSHOT_ID, owner);
-        let hyprland = owner == KeyOwner::Hyprland;
-        let change = gtk::Button::builder()
-            .label(if hyprland {
-                "Copy Hyprland lines"
-            } else {
-                "Configure shortcuts…"
-            })
-            .valign(gtk::Align::Center)
-            .css_classes(["settings-button"])
-            .build();
-        let configure_hint = label(
-            if hyprland {
-                HYPRLAND_HINT
-            } else {
-                CONFIGURE_HINT
-            },
-            &["hint"],
-        );
-        configure_hint.set_hexpand(true);
-        configure_hint.set_valign(gtk::Align::Center);
-        let configure_line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        configure_line.append(&configure_hint);
-        configure_line.append(&change);
-        let status = label("", &["hint"]);
-        status.set_visible(false);
-        if hyprland {
-            let copied = status.clone();
-            change.connect_clicked(move |button| {
-                button.clipboard().set_text(&hyprland_snippet());
-                say_in(&copied, HYPRLAND_COPIED);
-            });
-        } else {
-            change.connect_clicked(move |_| on_change());
-        }
+        let clipboard = ShortcutRow::new(READ_SHORTCUT, SHORTCUT_ID, owner);
+        let screenshot = ShortcutRow::new(CAPTURE_SHORTCUT, SCREENSHOT_ID, owner);
+        let (configure_line, change, status) = shortcut_configuration(owner, on_change);
 
         let key_icon = gtk::Image::builder().valign(gtk::Align::Center).build();
         let key_state = label(key_text(KeyState::Checking), &["key-state"]);
@@ -514,7 +503,7 @@ impl Settings {
             .css_classes(["key"])
             .build();
         let save = gtk::Button::builder()
-            .label("Save key")
+            .label(SAVE_KEY)
             .sensitive(false)
             .css_classes(["save"])
             .build();
@@ -569,7 +558,7 @@ impl Settings {
         cache_size.set_hexpand(true);
         cache_size.set_valign(gtk::Align::Center);
         let clear = gtk::Button::builder()
-            .label("Clear cache")
+            .label(CLEAR_CACHE)
             .valign(gtk::Align::Center)
             .css_classes(["settings-button"])
             .build();
@@ -588,7 +577,7 @@ impl Settings {
             .valign(gtk::Align::Center)
             .sensitive(false)
             .build();
-        startup.update_property(&[gtk::accessible::Property::Label("Start at login")]);
+        startup.update_property(&[gtk::accessible::Property::Label(START_AT_LOGIN)]);
         let startup_rendering = Rc::new(Cell::new(false));
         let rendering = startup_rendering.clone();
         startup.connect_state_set(move |_, wanted| {
@@ -597,7 +586,7 @@ impl Settings {
             }
             glib::Propagation::Stop
         });
-        let startup_name = label("Start at login", &[]);
+        let startup_name = label(START_AT_LOGIN, &[]);
         startup_name.set_hexpand(true);
         startup_name.set_valign(gtk::Align::Center);
         let startup_row = gtk::Box::builder()
@@ -635,7 +624,7 @@ impl Settings {
 
         let my_language = gtk::DropDown::from_strings(&my_language_names());
         my_language.set_valign(gtk::Align::Center);
-        my_language.update_property(&[gtk::accessible::Property::Label("My language")]);
+        my_language.update_property(&[gtk::accessible::Property::Label(MY_LANGUAGE)]);
         // Before the handler is connected: the start is not a choice.
         my_language.set_selected(
             Source::ALL
@@ -652,7 +641,7 @@ impl Settings {
                 on_my_language(*chosen);
             }
         });
-        let my_language_name = label("My language", &[]);
+        let my_language_name = label(MY_LANGUAGE, &[]);
         my_language_name.set_hexpand(true);
         my_language_name.set_valign(gtk::Align::Center);
         let my_language_row = gtk::Box::builder()
@@ -664,7 +653,7 @@ impl Settings {
 
         let english = gtk::DropDown::from_strings(&english_names());
         english.set_valign(gtk::Align::Center);
-        english.update_property(&[gtk::accessible::Property::Label("English spelling")]);
+        english.update_property(&[gtk::accessible::Property::Label(ENGLISH_SPELLING)]);
         // Before the handler is connected: the start is not a choice.
         english.set_selected(
             English::ALL
@@ -681,7 +670,7 @@ impl Settings {
                 on_english(*chosen);
             }
         });
-        let english_name = label("English spelling", &[]);
+        let english_name = label(ENGLISH_SPELLING, &[]);
         english_name.set_hexpand(true);
         english_name.set_valign(gtk::Align::Center);
         let english_line = gtk::Box::builder()
@@ -695,10 +684,10 @@ impl Settings {
         let english_row = row(&[english_line.upcast_ref()]);
         english_row.set_visible(false);
 
-        let key_note = label("The key is never shown back here.", &["hint"]);
+        let key_note = label(KEY_NOTE, &["hint"]);
         let import_file = file_import::Row::new();
         let download = gtk::Button::builder()
-            .label("Download dictionaries")
+            .label(DOWNLOAD_DICTIONARIES)
             .halign(gtk::Align::Start)
             .css_classes(["settings-button"])
             .build();
@@ -723,7 +712,7 @@ impl Settings {
             ],
         ));
         content.append(&section(
-            "DeepL key",
+            DEEP_L_KEY,
             &[
                 key_block.upcast_ref(),
                 key_row.upcast_ref(),

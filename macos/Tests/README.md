@@ -1,0 +1,296 @@
+# macOS contract and Intel check
+
+Install Xcode 26.3 and the `aarch64-apple-darwin` and `x86_64-apple-darwin`
+Rust targets. From the repository root, generate the bridge, build the universal
+app, then run the hosted test on the Mac's native architecture.
+
+```sh
+scripts/build-xcframework.sh
+xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release \
+  -derivedDataPath target/macos-app -arch arm64 -arch x86_64 build
+xcodebuild -project macos/Addict.xcodeproj -scheme Addict \
+  -destination 'platform=macOS' -parallel-testing-enabled NO test
+lipo -archs macos/Bridge/Generated/AddictFFI.xcframework/macos-arm64_x86_64/libaddict_ffi.a
+lipo -archs target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Addict
+```
+
+Both `lipo` commands should list `arm64` and `x86_64`.
+
+The hosted tests copy the generated fixture into a fresh temporary profile.
+For desktop acceptance on Intel and Apple silicon, quit any running copy of
+Addict, then launch the Release app with a separate fixture profile.
+
+```sh
+fixture_root=$(mktemp -d)
+cargo run --locked -p addict-ffi --example macos-fixture -- "$fixture_root/profile"
+ADDICT_FIXTURE_PROFILE="$fixture_root/profile" \
+  target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Addict
+```
+
+1. Open a new TextEdit document and place a caret in it.
+2. Choose **Show** from Addict's menu-bar item. Confirm TextEdit stays frontmost
+   and the lookup field accepts typing immediately.
+3. Type `bank` and confirm the panel shows “the ground alongside a river”.
+4. Press Esc, then type another word. Confirm the panel hides and TextEdit gets
+   the word at the original caret without a click.
+
+Choose **Quit Addict** when you finish with the app. The fixture directory is
+disposable. Record the Mac model, macOS version and result separately from CI.
+
+## Compare the fixture on Linux and macOS
+
+On Linux, quit the running Addict instance and generate the same disposable
+fixture. The symlinks place the fixture files where the Linux shell reads them.
+
+```sh
+fixture_root=$(mktemp -d)
+cargo run --locked -p addict-ffi --example macos-fixture -- "$fixture_root/profile"
+for kind in config data cache; do
+  mkdir -p "$fixture_root/xdg/$kind"
+  ln -s "$fixture_root/profile/$kind" "$fixture_root/xdg/$kind/addict"
+done
+XDG_CONFIG_HOME="$fixture_root/xdg/config" \
+XDG_DATA_HOME="$fixture_root/xdg/data" \
+XDG_CACHE_HOME="$fixture_root/xdg/cache" \
+  cargo run --locked -p addict-app --bin addict
+```
+
+- Type `bank` on both systems. Compare the headword, the offline answer
+  `берег`, the translation pill `банк`, both definitions, and the
+  pronunciations. Expand the other pronunciation and play the first one.
+  The offline fixture recording is a short tone.
+- Choose “the ground alongside a river”. Follow the `shore` synonym. Use
+  Back and Forward, then repeat with ⌘[ and ⌘], a two-finger horizontal swipe,
+  and mouse side buttons. Verify the history ends disable the respective
+  action.
+- Type `café bank ó соло́`. Click `bank` and then a word containing an accent.
+  Check that the word you click is bold and that the displayed lookup follows it.
+- Switch macOS between Light and Dark Appearance while the panel is open.
+  Check the title bar, field, language switch, article, answer and warning colors.
+- Enable VoiceOver and tab through the populated panel. Check the field,
+  history buttons, current reading language, Capture, sentence words,
+  pronunciation controls, sense rows and pills. Check the labels and the
+  disabled, selected and expanded states. Expand pronunciations and the
+  synonym sections. Tab to the revealed controls, listen to their individual
+  labels, then collapse the sections and verify the controls leave the tab order.
+- With the panel open over TextEdit, press Esc and type. Check that the text
+  goes to the original TextEdit caret without a click.
+
+## Check the status menu and app lifecycle
+
+On each Mac, use the Release app and fixture profile above.
+
+1. Open the status menu. Confirm the order is **Show**, **Settings…**,
+   **Check for Updates…**, **About Addict**, **Quit Addict**. Confirm the update
+   item is disabled and opening the menu or About prompts for no permissions.
+2. Open **About Addict** twice and confirm that one window comes to the front.
+   Check the summary “A contextual dictionary for your desktop.”, version,
+   license and repository link. In **Credits**, scroll through all sections
+   and open a link in a credit. Press Esc and reopen About. On Linux, compare
+   the About summary and the names, credits and licenses in each section.
+3. Hide the lookup panel. Open the running app from Finder, then hide the panel
+   again and run the commands below. After each launch, the resident panel
+   should reopen and there should be one status item. The second invocation
+   should exit with status 0. Use the same fixture path in both terminals.
+
+   ```sh
+   open -n --env "ADDICT_FIXTURE_PROFILE=$fixture_root/profile" \
+     target/macos-app/Build/Products/Release/Addict.app
+   ADDICT_FIXTURE_PROFILE="$fixture_root/profile" \
+     target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Addict
+   ```
+
+4. Change **Settings → General → My language** and immediately choose
+   **Quit Addict**. Check that the process exits within two seconds and that
+   the new language is selected after relaunch with the same profile. Repeat
+   a normal quit with ⌘Q while the About or Settings window is active, and
+   with `osascript -e 'quit app "Addict"'`.
+
+## Check the fatal restart
+
+Use a disposable checkout and the fixture profile above. Build the bridge with
+the Cargo feature and compile the app with the Swift condition that calls its
+test-only entry point.
+
+```sh
+ADDICT_FFI_FEATURES=fault-injection scripts/build-xcframework.sh
+xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Debug \
+  -derivedDataPath target/macos-fault \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ADDICT_FAULT_INJECTION' build
+ADDICT_FIXTURE_PROFILE="$fixture_root/profile" ADDICT_FIXTURE_FATAL=1 \
+  target/macos-fault/Build/Products/Debug/Addict.app/Contents/MacOS/Addict
+```
+
+1. Check that the panel shows the fatal heading, message and **Restart**.
+   Record the PID in Activity Monitor.
+2. Press **Restart** once. Confirm the old PID exits and one replacement
+   Addict process and status item remain.
+3. Choose **Show** and look up `bank`. The replacement should use the fixture
+   profile and display the normal fixture article. Quit the fixture app.
+4. Regenerate the default bridge with `scripts/build-xcframework.sh`. Confirm
+   `grep -c inject_controller_panic macos/Bridge/Generated/Swift/*.swift`
+   reports zero matches. Build the app without the Swift condition for the
+   default Release check.
+
+Record the Linux comparison and the Intel and Apple silicon desktop results
+under the story plan's Implementation Notes. Include the machine, macOS
+version and input devices used.
+
+## Check shortcuts and permissions on both Macs
+
+Run these checks in the desktop session on the Intel Mac and the Apple silicon
+Mac. Use a disposable test account and the fixture profile above. Quit Addict
+before resetting its macOS permissions and its saved request flags.
+
+```sh
+tccutil reset Accessibility io.github.doqhu.Addict
+tccutil reset ScreenCapture io.github.doqhu.Addict
+defaults delete io.github.doqhu.Addict AccessibilityRequested
+defaults delete io.github.doqhu.Addict ScreenRecordingRequested
+defaults delete io.github.doqhu.Addict KeyboardShortcuts_read
+defaults delete io.github.doqhu.Addict KeyboardShortcuts_capture
+```
+
+A defaults key may already be absent on a fresh account.
+
+1. Launch Addict. Check that no permission dialog appears and **Settings…**
+   shows ⌃⌥A for **Selection or clipboard** and ⌃⌥⇧A for **Screen region
+   (OCR)**. Close Settings, put the caret in TextEdit and select a word.
+2. Press each shortcut. Check that the matching explainer opens over TextEdit
+   and macOS displays no dialog. Press Esc on each one and type into TextEdit
+   without clicking. Verify the caret receives the keys and the next shortcut
+   press reopens its explainer. Resize the panel to check the illustration
+   stacks under the text.
+3. Press **Allow Accessibility…** once. Check that the system opens its
+   permission dialog and the panel changes to **Turn on the switch next to
+   Addict** while access is off. **Open System Settings** should open
+   Accessibility. Turn the switch on and return to TextEdit. The explainer
+   should clear on return. Press Read again. This build reaches the selection
+   effect and reports it unavailable.
+4. Press **Allow Screen Recording…** once. With access still off, press
+   **Open System Settings** and check the deep link. Enable Addict, decline or
+   defer any system restart, then switch back to TextEdit. Check whether the
+   restart banner appears while preflight is still false. If it appears, click
+   **Restart Addict** and verify the old process exits. With preflight granted,
+   Capture should no longer show a permission explainer. Capture input is
+   disabled in the controller for this build.
+5. In **Settings…**, record a different Read combo such as ⌃⌥B. Relaunch.
+   Revoke Accessibility and verify that the old shortcut does nothing and the
+   new shortcut opens the explainer with its own key symbols. Clear the
+   Capture recorder and verify ⌃⌥⇧A does nothing after another launch.
+
+Record both Macs' results under the story plan's Implementation Notes.
+
+### macOS 27 rechecks
+
+Record the Mac model, exact OS build, date, observed behavior and its effect
+on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
+
+1. **Modifier restriction.** Try ⌥A, ⇧A and ⌥⇧A in a recorder, then compare
+   with the two defaults. To distinguish recorder policy from OS registration,
+   use a disposable Debug build, set each candidate with
+   `KeyboardShortcuts.setShortcut(_:for:)`, and inspect
+   `KeyboardShortcuts.isEnabled(for:)` after registering its handler. Try the
+   binding from TextEdit and restore the defaults.
+2. **Panel focus.** With the caret in TextEdit, open the Read explainer and
+   check whether TextEdit remains the front app while the panel takes keyboard
+   input. Press Esc and type at the caret. Repeat for Capture and for **Show**.
+3. **Pasteboard prompt.** Use a disposable Debug build with Accessibility
+   granted. In the `.readSelection` effect handler, temporarily call
+   `NSPasteboard.general.string(forType: .string)` and discard the result.
+   Copy a test word in TextEdit and trigger global Read. Record any prompt and
+   the result after allowing or denying it. Compare with ⌘V in the focused
+   lookup field. Record whether the pasteboard developer preview was enabled.
+   [Apple's pasteboard privacy documentation](https://developer.apple.com/documentation/Updates/AppKit#macOS-pasteboard-privacy)
+4. **Screen Recording re-prompt.** Use a disposable Debug build with Screen
+   Recording granted. Temporarily call
+   `SCScreenshotManager.captureImage(in:completionHandler:)` for an on-screen
+   rectangle when the user presses the granted Capture shortcut. Discard the
+   image. Record any reminder or reauthorization prompt on first use, after
+   relaunch, and on later dates. Record elapsed time since the initial grant
+   and previous observation. A single session only establishes behavior
+   during that session.
+   [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))
+
+## Check Settings and Keychain on both Macs
+
+Run these steps on the Intel and Apple silicon Macs in a disposable macOS
+account. Use a valid, disposable DeepL test key. The app uses the account's real
+login item and Keychain even when launched with a fixture profile.
+
+1. Open **Settings…** from the menu bar. Confirm the four tabs and the title of
+   each selected tab. Check keyboard navigation and Esc. Open Settings with
+   ⌘, from the lookup panel and confirm it returns to the last tab. Use **Add
+   DeepL key…** from a lookup that offers it and confirm it opens DeepL. None
+   of these entry points should request a permission.
+2. Set **My language** to English, change **English spelling** and **Translate
+   sentence at once**, then relaunch. Check all three settings persisted.
+   Turn **Start at login** on in Addict. Turn it off in macOS Login Items,
+   close and reopen Settings, and check the switch is off.
+3. Rebind one shortcut and confirm the new key works from another app. In
+   Dictionaries, cancel an import, then import a downloaded dictionary from
+   a path with spaces. Check the import state and the download status line.
+4. Paste the DeepL key, press Return, and check the secure field empties.
+   Relaunch and confirm the key state is Free or Pro for the test key.
+   Confirm the production item exists without printing its contents.
+
+   ```sh
+   security find-generic-password -s io.github.doqhu.Addict -a deepl-api-key
+   ```
+
+5. Check that the key is absent from the following locations. In Bash, read
+   the key without echoing it or entering it into shell history. Use the
+   pattern on standard input so the key does not appear in process arguments.
+   Expect no matching filenames and no matching log lines. A missing path is
+   fine on a clean account. Include paths under the fixture root too, if used.
+
+   ```bash
+   bash <<'EOF'
+   IFS= read -rs -p 'Disposable DeepL key: ' settings_test_key </dev/tty || exit 1
+   printf '\n'
+   [[ -n "$settings_test_key" ]] || exit 1
+   for p in "$HOME/Library/Application Support/addict" "$HOME/Library/Caches/addict" \
+       "$HOME/Library/Preferences/io.github.doqhu.Addict.plist" \
+       "$HOME/Library/Logs/DiagnosticReports"; do
+       if [[ -e "$p" ]]; then
+           printf '%s\n' "$settings_test_key" | grep -r -a -l -F -f - -- "$p"
+       fi
+   done
+   grep -a -c -F -f <(printf '%s\n' "$settings_test_key") \
+       <(log show --predicate 'process == "Addict"')
+   unset settings_test_key
+   EOF
+   ```
+
+6. Click **Remove key**, close and reopen Settings, then relaunch. Confirm the
+   DeepL tab says there is no key and `security find-generic-password` reports
+   that the item is missing.
+
+Record the Mac model, macOS version and observations under the story plan's
+Implementation Notes.
+
+## Check first-run dictionary setup on both Macs
+
+Use a fresh disposable macOS account on each Mac with
+`ADDICT_FIXTURE_PROFILE` unset. In an existing disposable account, quit Addict
+and move `~/Library/Application Support/addict` aside before starting each
+fresh-profile scenario.
+
+1. Launch Addict and confirm **Welcome to Addict** opens at **Step 1 of 3**
+   without a permission prompt. Change **My language**, press Return to
+   continue, then go Back and confirm the selected language is retained.
+2. Record a new Read shortcut on step 2. Check that the displayed binding
+   updates and matches Settings. Continue and check that each dictionary has a
+   size and the total names the chosen language and approximate download size.
+3. Start downloading. Check the queue, progress, and **How it works**.
+   Close the window with its red button or Esc during the download. Confirm
+   that it reopens when installation ends and shows the ready page when all
+   dictionaries installed. Press Return and check that the empty lookup panel
+   opens without a permission prompt.
+4. In a second fresh profile, choose **Not now** and relaunch. Confirm no
+   first-run window or permission prompt appears. Open **Settings → Dictionaries**
+   and request a download. Confirm recovery uses a single page without a step
+   counter or Back and Continue.
+
+Record the Intel and Apple silicon observations under Implementation Notes in
+the story plan.

@@ -8,6 +8,16 @@ use addict_dictionary::{
     sources,
 };
 
+pub const WINDOW_TITLE: &str = "Welcome to Addict";
+pub const LANGUAGE_BODY: &str = "First, the language you want words explained in.";
+pub const SHORTCUTS_HEADING: &str = "Two shortcuts";
+pub const READ_DESCRIPTION: &str = "Reads the selected text, or the copied text";
+pub const CAPTURE_DESCRIPTION: &str = "Reads text from an area you draw";
+pub const SHORTCUTS_NOTE: &str = "You can change them later in Settings.";
+pub const HOW_IT_WORKS: &str = "How it works";
+pub const CONTINUE: &str = "Continue";
+pub const BACK: &str = "Back";
+
 /// The title of the dialog.
 pub const TITLE: &str = "Download dictionaries";
 
@@ -147,6 +157,41 @@ pub fn recovery_summary_text(queue: &Queue) -> String {
 /// `bytes` in whole megabytes, rounded up, at least one.
 fn megabytes(bytes: u64) -> u64 {
     bytes.div_ceil(1_000_000).max(1)
+}
+
+pub fn step_text(number: u8) -> String {
+    format!("Step {number} of 3")
+}
+
+pub fn total_text(language: Language, indexes: &[Published]) -> String {
+    if indexes.is_empty() {
+        return nothing_text(language);
+    }
+    let language = super::settings::my_language_name(language);
+    let total = indexes
+        .iter()
+        .fold(0_u64, |total, index| total.saturating_add(index.size));
+    let size = megabytes(total);
+    format!(
+        "For My language: {language} · about {size} MB in all. After this, lookups need no internet."
+    )
+}
+
+pub fn how_it_works(read: &str, capture: Option<&str>, note: Option<&str>) -> Vec<String> {
+    let mut points = vec![format!(
+        "Select a word or a sentence in any app and press {read}. The article opens here, and your app keeps its focus. Esc hides it."
+    )];
+    if let Some(capture) = capture {
+        points.push(format!(
+            "Press {capture} and draw a rectangle to read text from images, videos or PDFs."
+        ));
+    }
+    points.extend(note.map(str::to_owned));
+    points
+}
+
+pub fn ready_text(home: &str, read: &str) -> String {
+    format!("{home} Press {read} on any word to start.")
 }
 
 /// The row of `published` before Download: its size.
@@ -594,6 +639,51 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_run_approved_copy() {
+        assert_eq!(WINDOW_TITLE, "Welcome to Addict");
+        assert_eq!(
+            LANGUAGE_BODY,
+            "First, the language you want words explained in."
+        );
+        assert_eq!(SHORTCUTS_HEADING, "Two shortcuts");
+        assert_eq!(
+            READ_DESCRIPTION,
+            "Reads the selected text, or the copied text"
+        );
+        assert_eq!(CAPTURE_DESCRIPTION, "Reads text from an area you draw");
+        assert_eq!(SHORTCUTS_NOTE, "You can change them later in Settings.");
+        assert_eq!(HOW_IT_WORKS, "How it works");
+        assert_eq!(CONTINUE, "Continue");
+        assert_eq!(BACK, "Back");
+        assert_eq!(TITLE, "Download dictionaries");
+        assert_eq!(
+            [1, 2, 3].map(step_text),
+            ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3"]
+        );
+        let mut first = Published::of("oewn", b"entry");
+        first.size = 1_500_000;
+        let mut second = Published::of("freedict", b"entry");
+        second.size = 1_400_000;
+        assert_eq!(offered_text(&first), "2 MB");
+        assert_eq!(
+            total_text(Language::Ru, &[first, second]),
+            "For My language: Russian · about 3 MB in all. After this, lookups need no internet."
+        );
+        assert_eq!(total_text(Language::Ru, &[]), nothing_text(Language::Ru));
+        assert_eq!(
+            ready_text("Addict lives in the menu bar.", "⌃⌥A"),
+            "Addict lives in the menu bar. Press ⌃⌥A on any word to start."
+        );
+        assert_eq!(
+            how_it_works("⌃⌥A", None, None),
+            [
+                "Select a word or a sentence in any app and press ⌃⌥A. The article opens here, and your app keeps its focus. Esc hides it."
+            ]
+        );
+    }
+
     use crate::download::Downloader;
     use addict_dictionary::release::Manifest;
     use std::{fs, path::PathBuf};

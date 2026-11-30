@@ -1,0 +1,472 @@
+import AddictBridge
+import AppKit
+import os
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private enum QuitState { case running, waiting, finished }
+
+    private var controller: LookupController?
+    private var statusItem: NSStatusItem?
+    private var quitKeyMonitor: Any?
+    private let keyStore = KeychainStore()
+    private let loginItem = MainAppLoginItem()
+    private lazy var panel = handlers.makePanel()
+    private lazy var about = AboutWindow()
+    private var quitState = QuitState.running
+    private var quitTimer: Timer?
+    private var fatal = false
+    private let dispatchOverride: ((LookupEvent) -> Bool)?
+    private let quitLimit: TimeInterval
+    private let replyToTermination: (NSApplication) -> Void
+
+    private lazy var handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem, quit: { [weak self] in
+        self?.finishQuit(NSApp)
+    }) { [weak self] event in
+        self?.dispatch(event)
+    }
+
+    override convenience init() {
+        self.init(dispatch: nil)
+    }
+
+    init(dispatch: ((LookupEvent) -> Bool)?, quitLimit: TimeInterval = TimeInterval(shellQuitLimitMs()) / 1_000,
+         replyToTermination: @escaping (NSApplication) -> Void = { $0.reply(toApplicationShouldTerminate: true) },
+         handlers: EffectHandlers? = nil) {
+        dispatchOverride = dispatch
+        self.quitLimit = quitLimit
+        self.replyToTermination = replyToTermination
+        super.init()
+        if let handlers { self.handlers = handlers }
+    }
+
+    @discardableResult
+    private func dispatch(_ event: LookupEvent) -> Bool {
+        dispatchOverride?(event) ?? controller?.dispatch(event: event) ?? false
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // The hosted test owns its own controller and temporary profile.
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["ADDICT_HOSTED_TEST"] != "1" else { return }
+        let replacedPID = environment["ADDICT_REPLACES_PID"].flatMap(pid_t.init)
+        guard !SingleInstance.yieldToResident(replacedPID: replacedPID) else { return }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(residentReopened), name: SingleInstance.reopenNotification, object: String(pid),
+            suspensionBehavior: .deliverImmediately
+        )
+
+        do {
+            let profile = try Profile.resolve()
+            let shortcutState = handlers.prepareShortcuts(for: panel)
+            let permissions = handlers.observePermissions(for: panel)
+            let bindings: Bindings?
+            if case let .bound(value) = shortcutState { bindings = value } else { bindings = nil }
+            controller = try startLookup(in: profile, permissions: permissions, bindings: bindings,
+                                         keyStore: keyStore, loginItem: loginItem, renderer: MainQueueRenderer {
+                [weak self] snapshot, effects, _ in self?.apply(snapshot, effects: effects)
+            })
+            dispatch(.shortcutChanged(state: shortcutState))
+            #if ADDICT_FAULT_INJECTION
+            if environment["ADDICT_FIXTURE_FATAL"] == "1", let controller {
+                _ = injectControllerPanic(controller: controller)
+            }
+            #endif
+        } catch {
+            handlers.stopShortcuts()
+            let alert = NSAlert(error: error)
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let iconURL = Bundle.main.url(forResource: "64", withExtension: "png"),
+           let icon = NSImage(contentsOf: iconURL) {
+            icon.size = NSSize(width: 16, height: 16)
+            icon.isTemplate = true
+            item.button?.image = icon
+        } else {
+            item.button?.title = "Addict"
+        }
+        item.button?.setAccessibilityLabel("Addict")
+        let menu = makeStatusMenu()
+        item.menu = menu
+        statusItem = item
+        // An LSUIElement app has no main menu to handle Command-Q in its windows.
+        quitKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak menu] event in
+            menu?.performKeyEquivalent(with: event) == true ? nil : event
+        }
+    }
+
+    func apply(_ snapshot: LookupSnapshot, effects: [PanelEffect]) {
+        fatal = snapshot.fatal != nil
+        panel.apply(snapshot)
+        if fatal {
+            if quitState == .waiting { finishQuit(NSApp) }
+            else { panel.show() }
+            return
+        }
+        handlers.settings.apply(snapshot)
+        handlers.firstRun.apply(snapshot)
+        for effect in effects {
+            handlers.perform(effect, panel: panel)
+        }
+    }
+
+    func makeStatusMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let items: [(String, Selector?, String)] = [
+            ("Show", #selector(showPanel), ""),
+            ("Settings…", #selector(showSettings), ""),
+            ("Check for Updates…", nil, ""),
+            ("About Addict", #selector(showAbout), ""),
+            ("Quit Addict", #selector(quit), "q"),
+        ]
+        for (title, action, key) in items {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = action == nil ? nil : self
+            item.isEnabled = action != nil
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func showPanel() {
+        dispatch(.reopened)
+        if fatal { panel.show() }
+    }
+
+    @objc private func showSettings() {
+        handlers.settings.show()
+    }
+
+    @objc private func showAbout() { about.show() }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private nonisolated func residentReopened() {
+        DispatchQueue.main.async { [weak self] in self?.showPanel() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        switch quitState {
+        case .waiting: return .terminateLater
+        case .finished: return .terminateNow
+        case .running: break
+        }
+        let accepted = dispatch(.quitRequested)
+        guard accepted, !fatal, !handlers.restarting else {
+            quitState = .finished
+            return .terminateNow
+        }
+
+        quitState = .waiting
+        let timer = Timer(timeInterval: quitLimit, repeats: false) { [weak self, weak sender] _ in
+            MainActor.assumeIsolated {
+                if let sender { self?.finishQuit(sender) }
+            }
+        }
+        quitTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        return .terminateLater
+    }
+
+    private func finishQuit(_ application: NSApplication) {
+        guard quitState == .waiting else { return }
+        quitState = .finished
+        quitTimer?.invalidate()
+        quitTimer = nil
+        replyToTermination(application)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        quitTimer?.invalidate()
+        if let quitKeyMonitor { NSEvent.removeMonitor(quitKeyMonitor) }
+        DistributedNotificationCenter.default().removeObserver(self)
+        about.tearDown()
+        handlers.settings.tearDown()
+        handlers.firstRun.tearDown()
+        handlers.stopShortcuts()
+        if let retiringController = controller.map(Unmanaged.passRetained) {
+            controller = nil
+            // Dropping the bridge joins the Rust worker. A stalled worker must not hold up AppKit's exit.
+            DispatchQueue.global().async { retiringController.release() }
+        }
+    }
+}
+
+@MainActor
+final class EffectHandlers: NSObject {
+    typealias Relaunch = @MainActor (
+        URL, NSWorkspace.OpenConfiguration, @escaping @Sendable (NSRunningApplication?, Error?) -> Void
+    ) -> Void
+
+    private let dispatch: (LookupEvent) -> Void
+    private let keyStore: any KeyStore
+    private let loginItem: any LoginItem
+    private let chooseFile: @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void
+    private(set) lazy var settings = SettingsWindow(dispatch: dispatch)
+    private(set) lazy var firstRun = FirstRunWindow(dispatch: dispatch)
+    private let openURL: (URL) -> Void
+    private let relaunch: Relaunch
+    private let playback: PlaybackAdapter
+    private let permissions: PermissionService
+    private let quit: () -> Void
+    private lazy var shortcuts = Shortcuts { [weak self] state in
+        self?.dispatch(.shortcutChanged(state: state))
+        if let self, let panel = permissionPanel, let explainer = panel.explainer {
+            updateExplainer(explainer, panel: panel)
+        }
+    }
+    private weak var permissionPanel: LookupPanelController?
+    private var lastPermissionStatus: PermissionSample.Status?
+    private var readSequence: UInt64 = 0
+    private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
+    private(set) var restarting = false
+
+    init(keyStore: any KeyStore = KeychainStore(),
+         loginItem: any LoginItem = MainAppLoginItem(),
+         chooseFile: @escaping @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void = EffectHandlers.openDictionary,
+         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
+         permissions: PermissionService = PermissionService(),
+         quit: @escaping () -> Void = { NSApp.terminate(nil) },
+         relaunch: @escaping Relaunch = { url, configuration, completion in
+             NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: completion)
+         },
+         dispatch: @escaping (LookupEvent) -> Void) {
+        self.keyStore = keyStore
+        self.loginItem = loginItem
+        self.chooseFile = chooseFile
+        self.dispatch = dispatch
+        self.openURL = openURL
+        self.relaunch = relaunch
+        self.permissions = permissions
+        self.quit = quit
+        playback = PlaybackAdapter(dispatch: dispatch)
+        super.init()
+    }
+
+    nonisolated deinit {}
+
+    func makePanel() -> LookupPanelController {
+        LookupPanelController(restart: { [weak self] in
+            self?.restart()
+        }, openSettings: { [weak self] in
+            self?.settings.show()
+        }) { [weak self] event in
+            guard let self else { return }
+            if case .settingsOpened = event {
+                settings.show(.deepL)
+            } else {
+                dispatch(event)
+            }
+        }
+    }
+
+    func perform(_ effect: PanelEffect, panel: LookupPanelController) {
+        switch effect {
+        case .showPanel:
+            panel.show()
+        case let .presentCapture(_, retry):
+            panel.show(focusCapture: retry)
+        case .hidePanel:
+            panel.hide()
+        case let .openUrl(url):
+            guard let target = URL(string: url), let scheme = target.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", target.host?.isEmpty == false else {
+                log.notice("Discarded a panel URL with an unsupported scheme or invalid address")
+                return
+            }
+            openURL(target)
+        case let .writeClipboard(text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        case let .readSelection(id, _):
+            dispatch(.selectionRead(id: id, result: .failed(failure: .unavailable)))
+        case let .captureArea(id, _, _):
+            dispatch(.areaCaptured(id: id, result: .failed(failure: .unavailable), captureMs: nil))
+        case let .recognize(id, _, _, _):
+            dispatch(.textRecognized(id: id, result: .failed(failure: .unavailable),
+                                     timing: Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil)))
+        case let .chooseFile(id):
+            guard let title = settings.importTitle else {
+                dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
+                return
+            }
+            chooseFile(settings.window, title) { [dispatch] result in
+                dispatch(.fileChosen(id: id, result: result))
+            }
+        case let .play(id, path):
+            playback.play(id: id, path: path)
+        case let .storeKey(id, key):
+            let result = keyStore.save(key)
+            if case .success = result { dispatch(.keyChanged(key: .loaded(key: key))) }
+            dispatch(.keyStored(id: id, result: result))
+        case let .removeKey(id):
+            let result = keyStore.delete()
+            if case .success = result { dispatch(.keyChanged(key: .failed(failure: .missing))) }
+            dispatch(.keyRemoved(id: id, result: result))
+        case let .setLoginItem(id, on):
+            dispatch(.loginItemSet(id: id, result: loginItem.set(on), runnerMissing: false))
+        case .readLoginItem:
+            // The same fact startup reports, so Settings keeps the real state.
+            dispatch(.loginItemRead(shown: loginItem.read(), runnerMissing: false))
+        case .bindShortcuts:
+            dispatch(.shortcutChanged(state: shortcuts.rebind()))
+        case .configureShortcuts:
+            settings.show(.shortcuts)
+            dispatch(.shortcutChanged(state: .configureAnswered(detail: nil)))
+        case .quit:
+            quit()
+        case let .cancel(id):
+            playback.cancel(id: id)
+        case .recordCapture, .recordLookup, .recordOnline:
+            break
+        }
+    }
+
+    func prepareShortcuts(for panel: LookupPanelController) -> ShortcutState {
+        shortcuts.register(onRead: { [weak self, weak panel] in
+            if let panel { self?.shortcutPressed(.read, panel: panel) }
+        }, onCapture: { [weak self, weak panel] in
+            if let panel { self?.shortcutPressed(.capture, panel: panel) }
+        })
+    }
+
+    private static func openDictionary(
+        parent: NSWindow?, title: String, complete: @escaping (FileChoiceResult) -> Void
+    ) {
+        let chooser = NSOpenPanel()
+        chooser.title = title
+        chooser.canChooseDirectories = false
+        chooser.allowsMultipleSelection = false
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK else { return complete(.failed(failure: .cancelled)) }
+            guard let url = chooser.url, url.isFileURL else { return complete(.failed(failure: .notLocal)) }
+            complete(.success(path: Data(url.path.utf8)))
+        }
+        if let parent, parent.isVisible {
+            chooser.beginSheetModal(for: parent, completionHandler: finish)
+        } else {
+            chooser.begin(completionHandler: finish)
+        }
+    }
+    func stopShortcuts() { shortcuts.stop() }
+
+    func observePermissions(for panel: LookupPanelController) -> PermissionSample.Status {
+        let initial = permissions.sample().status
+        lastPermissionStatus = initial
+        permissionPanel = panel
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(permissionContextChanged),
+                              name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(permissionContextChanged),
+            name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        return initial
+    }
+
+    @objc private nonisolated func woke() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = permissionPanel else { return }
+            recheckPermissions(panel: panel)
+            dispatch(.woke)
+        }
+    }
+
+    @objc private nonisolated func permissionContextChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = permissionPanel else { return }
+            _ = recheckPermissions(panel: panel)
+        }
+    }
+
+    func shortcutPressed(_ action: PermissionAction, panel: LookupPanelController) {
+        let sample = recheckPermissions(panel: panel)
+        if let explainer = sample.explainer(for: action) {
+            updateExplainer(explainer, panel: panel)
+            panel.show()
+            return
+        }
+        panel.setExplainer(nil)
+        switch action {
+        case .read:
+            readSequence += 1
+            dispatch(.readPressed(sequence: readSequence))
+        case .capture:
+            dispatch(.capturePressed(activationToken: nil))
+        }
+    }
+
+    @discardableResult
+    private func recheckPermissions(panel: LookupPanelController) -> PermissionSample {
+        let sample = permissions.sample()
+        if lastPermissionStatus != sample.status {
+            lastPermissionStatus = sample.status
+            dispatch(.permissionChanged(accessibility: sample.status.accessibility,
+                                        screenRecording: sample.status.screenRecording))
+        }
+        if let current = panel.explainer {
+            updateExplainer(sample.explainer(for: current.action), panel: panel)
+        }
+        return sample
+    }
+
+    private func updateExplainer(_ explainer: Explainer?, panel: LookupPanelController) {
+        panel.setExplainer(explainer, readShortcut: Shortcuts.bindings.clipboard) { [weak self, weak panel] in
+            guard let self, let panel, let explainer, panel.explainer == explainer else { return }
+            switch explainer {
+            case .readAsk, .captureAsk:
+                // The user may have granted access elsewhere before activating the button.
+                if recheckPermissions(panel: panel).explainer(for: explainer.action) == explainer {
+                    permissions.request(explainer.action)
+                    recheckPermissions(panel: panel)
+                }
+            case .readSwitch, .captureSwitch:
+                openURL(explainer.action.settingsURL)
+            case .captureRestart:
+                restart()
+            }
+        }
+    }
+
+    func restart() {
+        guard !restarting else { return }
+        restarting = true
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = false
+        let process = ProcessInfo.processInfo
+        var environment = ["ADDICT_REPLACES_PID": String(process.processIdentifier)]
+        environment["ADDICT_FIXTURE_PROFILE"] = process.environment["ADDICT_FIXTURE_PROFILE"]
+        #if ADDICT_FAULT_INJECTION
+        environment["ADDICT_FIXTURE_FATAL"] = "0"
+        #endif
+        configuration.environment = environment
+        // Release global keys before the replacement instance registers them.
+        stopShortcuts()
+        relaunch(Bundle.main.bundleURL, configuration) {
+            [weak self] application, _ in
+            let launched = application != nil
+            DispatchQueue.main.async { [weak self] in
+                if launched {
+                    NSApp.terminate(nil)
+                } else {
+                    guard let self else { return }
+                    self.restarting = false
+                    self.dispatch(.shortcutChanged(state: self.shortcuts.rebind()))
+                    self.log.error("Could not restart Addict")
+                }
+            }
+        }
+    }
+}

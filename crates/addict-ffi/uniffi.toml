@@ -1,0 +1,4 @@
+[crates.addict_ffi.bindings.swift]
+module_name = "AddictBridge"
+ffi_module_name = "AddictFFI"
+generate_immutable_records = true
