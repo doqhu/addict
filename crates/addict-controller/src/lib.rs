@@ -16,7 +16,10 @@ mod lifecycle;
 mod online;
 mod playback;
 
-pub use downloads::{DownloadsView, OfferId, OfferPhase, OfferView, first_run_choice_path};
+pub use downloads::{
+    DownloadsView, FirstRunShortcut, FirstRunStep, FirstRunView, OfferId, OfferPhase, OfferView,
+    first_run_choice_path,
+};
 pub use lifecycle::FatalView;
 pub use playback::{PlaybackState, PlaybackView};
 mod selection;
@@ -67,6 +70,8 @@ use addict_engine::{
 /// Platform facts supplied by the shell.
 pub struct Platform {
     pub name: String,
+    /// Platform wording used by the first-run pages.
+    pub first_run: FirstRunWording,
     /// Help for locating the DeepL key when there is no configuration directory.
     pub key_location_hint: String,
     /// When set, the key lives in a system store. No key file is used, and
@@ -86,6 +91,21 @@ pub struct Platform {
     pub install_hints: InstallHints,
     /// The platform's display names for the history shortcuts.
     pub shortcut_names: ShortcutNames,
+}
+
+/// Platform-specific wording for first run.
+#[derive(Default)]
+pub struct FirstRunWording {
+    /// Guidance above the shortcut rows.
+    pub shortcuts_body: String,
+    /// How to refer to Read when its binding is unknown.
+    pub read_fallback: String,
+    /// How to refer to Capture when its binding is unknown.
+    pub capture_fallback: String,
+    /// Optional explanation of the permissions needed for later lookups.
+    pub permission_note: Option<String>,
+    /// Where to find Addict after setup.
+    pub home: String,
 }
 
 /// The commands a platform offers to install the OCR engine or data.
@@ -381,6 +401,12 @@ pub enum Event {
     DownloadPressed,
     /// The shell has opened the first-run dialog for this offer.
     OfferPresented(OfferId),
+    /// Advance the first-run offer to its next setup step.
+    OfferContinuePressed(OfferId),
+    /// Return the first-run offer to its previous setup step.
+    OfferBackPressed(OfferId),
+    /// Close the completed first-run offer and show an empty lookup panel.
+    OfferStartPressed(OfferId),
     OfferDownloadPressed(OfferId),
     OfferNotNowPressed(OfferId),
     OfferCancelPressed(OfferId, Option<String>),
@@ -970,6 +996,8 @@ impl Model {
 
     fn view(&self) -> ViewState {
         let manual = &self.manual;
+        let settings = self.settings.view();
+        let downloads = self.downloads_view(&settings);
         ViewState {
             revision: self.revision,
             field: self.field.clone(),
@@ -1007,8 +1035,8 @@ impl Model {
             context: manual.chosen().and_then(|index| manual.sentence_of(index)),
             looking_up: self.lookup.is_some(),
             answered: self.answered,
-            settings: self.settings.view(),
-            downloads: self.downloads.view.clone(),
+            settings,
+            downloads,
             playback: self.playback.as_ref().map(|playback| playback.view.clone()),
             fatal: None,
         }
@@ -1190,6 +1218,9 @@ impl Model {
                 self.offer_presented(id);
                 false
             }
+            Event::OfferContinuePressed(id) => self.move_first_run(id, true),
+            Event::OfferBackPressed(id) => self.move_first_run(id, false),
+            Event::OfferStartPressed(id) => self.offer_start(id, effects),
             Event::OfferDownloadPressed(id) => self.offer_download(id),
             Event::OfferNotNowPressed(id) => self.offer_not_now(id),
             Event::OfferCancelPressed(id, name) => self.offer_cancel(id, name),

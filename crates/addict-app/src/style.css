@@ -1110,6 +1110,15 @@ window.addict.first-run .first-run-progress {
   padding: 14px 16px;
 }
 
+window.addict.first-run .first-run-shortcut {
+  padding: 8px 12px;
+}
+
+window.addict.first-run .first-run-how {
+  padding: 12px 14px;
+  background: var(--accent-soft);
+}
+
 window.addict.first-run .figure {
   padding: 12px 16px;
 }

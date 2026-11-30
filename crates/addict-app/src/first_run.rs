@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use addict_controller::{FirstRunStep, FirstRunView, SettingsView};
 use addict_core::translation::Source as Language;
 use addict_dictionary::release::Published;
 use addict_engine::view::{first_run::*, settings::my_language_names};
@@ -171,6 +172,19 @@ pub struct Offer {
     window: gtk::Window,
     recovery: bool,
     hero: gtk::Box,
+    indicator: gtk::Label,
+    indicator_row: gtk::Box,
+    step_dots: gtk::Label,
+    shortcuts: gtk::Box,
+    shortcut_rows: gtk::Box,
+    shortcut_action: gtk::Box,
+    configure: RefCell<Option<(addict_platform::shortcut::KeyOwner, gtk::Button, gtk::Label)>>,
+    total: gtk::Label,
+    how: gtk::Box,
+    ready: gtk::Label,
+    back: gtk::Button,
+    forward: gtk::Button,
+    start: gtk::Button,
     done_mark: gtk::Box,
     eyebrow: gtk::Label,
     heading: gtk::Label,
@@ -261,6 +275,27 @@ impl Offer {
             hero.append(widget);
         }
 
+        let indicator = single("", &["hint"]);
+        let step_dots = single("", &["hint"]);
+        let indicator_row = line(8, &[]);
+        indicator_row.append(&step_dots);
+        indicator_row.append(&indicator);
+        indicator_row.set_visible(false);
+        let shortcut_rows = column(8, &[]);
+        let shortcut_action = column(4, &[]);
+        let shortcuts = column(8, &[]);
+        shortcuts.append(&shortcut_rows);
+        shortcuts.append(&shortcut_action);
+        shortcuts.append(&label(SHORTCUTS_NOTE, &["hint"]));
+        shortcuts.set_visible(false);
+        let how = column(8, &["first-run-card", "first-run-how"]);
+        how.set_visible(false);
+        let ready = label("", &["hint"]);
+        ready.set_justify(gtk::Justification::Center);
+        ready.set_xalign(0.5);
+        ready.set_halign(gtk::Align::Center);
+        ready.set_visible(false);
+
         let figures = column(0, &[]);
 
         let current = single(INSTALLING, &["strong"]);
@@ -297,6 +332,9 @@ impl Offer {
             .visible(false)
             .build();
 
+        let total = label("", &["hint"]);
+        total.set_halign(gtk::Align::Fill);
+        total.set_visible(false);
         let note = label(CREDIT, &["hint"]);
         note.set_hexpand(true);
         let credit = label(CREDIT, &["hint"]);
@@ -311,12 +349,20 @@ impl Offer {
             .build();
         let download_content = line(8, &[]);
         download_content.append(&gtk::Image::from_icon_name("folder-download-symbolic"));
-        download_content.append(&gtk::Label::new(Some(DOWNLOAD)));
+        download_content.append(&gtk::Label::new(Some(if recovery {
+            DOWNLOAD
+        } else {
+            TITLE
+        })));
         let download = gtk::Button::builder()
             .child(&download_content)
             .css_classes(["save"])
             .build();
-        download.update_property(&[gtk::accessible::Property::Label(DOWNLOAD)]);
+        download.update_property(&[gtk::accessible::Property::Label(if recovery {
+            DOWNLOAD
+        } else {
+            TITLE
+        })]);
         let cancel = gtk::Button::builder()
             .label(CANCEL_ALL)
             .css_classes(["first-run-button"])
@@ -327,13 +373,32 @@ impl Offer {
             .css_classes(["save"])
             .visible(false)
             .build();
+        let back = gtk::Button::with_label(BACK);
+        back.add_css_class("first-run-button");
+        let forward = gtk::Button::with_label(CONTINUE);
+        forward.add_css_class("save");
+        let start = gtk::Button::with_label(START);
+        start.add_css_class("save");
+        for button in [&back, &forward, &start] {
+            button.set_visible(false);
+        }
         let buttons = line(10, &[]);
         buttons.set_valign(gtk::Align::Center);
-        for button in [&not_now, &download, &cancel, &close] {
+        if !recovery {
+            buttons.set_halign(gtk::Align::End);
+            buttons.set_hexpand(true);
+        }
+        if recovery {
+            buttons.append(&not_now);
+        }
+        for button in [&back, &forward, &download, &cancel, &close, &start] {
             buttons.append(button);
         }
         let footer = line(16, &[]);
         footer.append(&note);
+        if !recovery {
+            footer.append(&not_now);
+        }
         footer.append(&buttons);
 
         let content = column(18, &[]);
@@ -342,24 +407,30 @@ impl Offer {
         content.set_margin_start(28);
         content.set_margin_end(28);
         for widget in [
-            hero.upcast_ref::<gtk::Widget>(),
+            indicator_row.upcast_ref::<gtk::Widget>(),
+            hero.upcast_ref(),
+            shortcuts.upcast_ref(),
             figures.upcast_ref(),
             progress.upcast_ref(),
             list.upcast_ref(),
             cards.upcast_ref(),
+            total.upcast_ref(),
+            how.upcast_ref(),
+            ready.upcast_ref(),
             credit.upcast_ref(),
             footer.upcast_ref(),
         ] {
             content.append(widget);
         }
 
+        let title = if recovery { TITLE } else { WINDOW_TITLE };
         let window = gtk::Window::builder()
-            .title(TITLE)
+            .title(title)
             .transient_for(parent)
             .default_width(560)
             .resizable(false)
             .hide_on_close(true)
-            .titlebar(&crate::resident::header_bar(TITLE))
+            .titlebar(&crate::resident::header_bar(title))
             .child(&content)
             .css_classes(["addict", "settings", "first-run"])
             .build();
@@ -408,6 +479,19 @@ impl Offer {
             window,
             recovery,
             hero,
+            indicator,
+            indicator_row,
+            step_dots,
+            shortcuts,
+            shortcut_rows,
+            shortcut_action,
+            configure: RefCell::new(None),
+            total,
+            how,
+            ready,
+            back,
+            forward,
+            start,
             done_mark,
             eyebrow,
             heading,
@@ -435,7 +519,133 @@ impl Offer {
             close,
         };
         offer.list(indexes);
+        if !recovery {
+            offer.listing(FirstRunStep::MyLanguage);
+        }
         offer
+    }
+
+    pub fn connect_steps(
+        &self,
+        back: impl Fn() + 'static,
+        forward: impl Fn() + 'static,
+        start: impl Fn() + 'static,
+        configure: impl Fn() + 'static,
+        owner: addict_platform::shortcut::KeyOwner,
+    ) {
+        self.back.connect_clicked(move |_| back());
+        self.forward.connect_clicked(move |_| forward());
+        self.start.connect_clicked(move |_| start());
+        let (line, button, status) = crate::settings::shortcut_configuration(owner, configure);
+        self.shortcut_action.append(&line);
+        self.shortcut_action.append(&status);
+        *self.configure.borrow_mut() = Some((owner, button, status));
+    }
+
+    pub fn render_shortcut_action(&self, settings: &SettingsView) {
+        use addict_engine::view::settings::change_sensitive;
+        if let Some((owner, button, status)) = &*self.configure.borrow() {
+            button.set_sensitive(
+                *owner == addict_platform::shortcut::KeyOwner::Hyprland
+                    || change_sensitive(
+                        matches!(settings.binding, addict_engine::view::Binding::Bound),
+                        settings.rebinding,
+                    ),
+            );
+            if *owner == addict_platform::shortcut::KeyOwner::Portal {
+                crate::settings::say_in(status, &settings.status_line);
+            }
+        }
+    }
+
+    pub fn listing(&self, step: FirstRunStep) {
+        let language = step == FirstRunStep::MyLanguage;
+        let shortcuts = step == FirstRunStep::Shortcuts;
+        let confirm = step == FirstRunStep::Confirm;
+        self.eyebrow.set_visible(language);
+        self.heading.set_label(match step {
+            FirstRunStep::MyLanguage => HEADING,
+            FirstRunStep::Shortcuts => SHORTCUTS_HEADING,
+            FirstRunStep::Confirm => TITLE,
+        });
+        if language {
+            self.lead.set_label(LANGUAGE_BODY);
+        } else if confirm {
+            self.lead.set_label(BODY);
+        }
+        self.language.set_visible(language);
+        self.shortcuts.set_visible(shortcuts);
+        self.figures.set_visible(false);
+        self.list.set_visible(confirm);
+        self.total.set_visible(confirm);
+        self.note.set_visible(false);
+        self.back.set_visible(!language);
+        self.forward.set_visible(!confirm);
+        self.download.set_visible(confirm);
+        self.focus_action();
+    }
+
+    pub fn first_run_text(&self, view: &FirstRunView, step: Option<FirstRunStep>) {
+        self.indicator_row.set_visible(view.step_line.is_some());
+        self.step_dots.set_label(match step {
+            Some(FirstRunStep::MyLanguage) => "● ○ ○",
+            Some(FirstRunStep::Shortcuts) => "● ● ○",
+            _ => "● ● ●",
+        });
+        self.indicator
+            .set_label(view.step_line.as_deref().unwrap_or_default());
+        match step {
+            Some(FirstRunStep::Shortcuts) => {
+                self.lead.set_label(&view.shortcuts_body);
+                while let Some(child) = self.shortcut_rows.first_child() {
+                    self.shortcut_rows.remove(&child);
+                }
+                for shortcut in &view.shortcuts {
+                    let row = line(12, &["first-run-card", "first-run-shortcut"]);
+                    let text = column(4, &[]);
+                    text.set_hexpand(true);
+                    text.append(&label(shortcut.title, &["strong"]));
+                    text.append(&label(shortcut.description, &["hint"]));
+                    row.append(&text);
+                    row.append(&label(&shortcut.binding, &["hint"]));
+                    self.shortcut_rows.append(&row);
+                }
+            }
+            Some(FirstRunStep::Confirm) => {
+                self.total.set_label(&view.total_line);
+                self.download.set_sensitive(!self.rows.borrow().is_empty());
+            }
+            Some(FirstRunStep::MyLanguage) => {}
+            None => {
+                self.ready.set_label(&view.ready_line);
+                while let Some(child) = self.how.first_child() {
+                    self.how.remove(&child);
+                }
+                self.how.append(&label(HOW_IT_WORKS, &["strong"]));
+                for (index, point) in view.how_it_works.iter().enumerate() {
+                    let point = label(&format!("{}. {point}", index + 1), &[]);
+                    point.set_halign(gtk::Align::Fill);
+                    self.how.append(&point);
+                }
+            }
+        }
+    }
+
+    fn focus_action(&self) {
+        if let Some(button) = [
+            &self.forward,
+            &self.download,
+            &self.cancel,
+            &self.start,
+            &self.close,
+            &self.not_now,
+        ]
+        .into_iter()
+        .find(|button| button.is_visible() && button.is_sensitive())
+        {
+            self.window.set_default_widget(Some(button));
+            button.grab_focus();
+        }
     }
 
     /// The dialog lists `indexes`, grouped by language, in place of what it
@@ -483,6 +693,16 @@ impl Offer {
     }
 
     #[cfg(test)]
+    pub(crate) fn first_run_actions(&self) -> (&gtk::Button, &gtk::Button, &gtk::Box) {
+        (&self.download, &self.start, &self.how)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn step_controls(&self) -> (&gtk::Button, &gtk::Button, &gtk::Label, &gtk::Label) {
+        (&self.back, &self.forward, &self.indicator, &self.total)
+    }
+
+    #[cfg(test)]
     pub(crate) fn my_language(&self) -> &gtk::DropDown {
         &self.my_language
     }
@@ -513,10 +733,10 @@ impl Offer {
         self.window.close();
     }
 
-    /// Shows the dialog, with Download focused.
+    /// Shows the dialog and focuses the current action.
     pub fn present(&self) {
         self.window.present();
-        self.download.grab_focus();
+        self.focus_action();
     }
 
     /// The installs run: the figures give way to the progress card, and
@@ -527,14 +747,21 @@ impl Offer {
         self.heading.set_label(INSTALLING_HEADING);
         self.lead.set_label(INSTALLING_BODY);
         self.language.set_visible(false);
+        self.shortcuts.set_visible(false);
+        self.back.set_visible(false);
+        self.forward.set_visible(false);
+        self.list.set_visible(true);
+        self.eyebrow.set_visible(self.recovery);
+        self.how.set_visible(!self.recovery);
+        self.total.set_visible(false);
+        self.note.set_visible(self.recovery);
         self.figures.set_visible(false);
         self.progress.set_visible(true);
-        self.note
-            .set_label(if self.recovery { RETRY } else { AFTER_FAILURE });
+        self.note.set_label(RETRY);
         self.download.set_visible(false);
         self.not_now.set_visible(false);
         self.cancel.set_visible(true);
-        self.cancel.grab_focus();
+        self.focus_action();
     }
 
     /// Every row says where its source stands in `queue`, and the card
@@ -564,7 +791,12 @@ impl Offer {
         row.status.set_css_classes(&["row-status"]);
         row.icon.set_visible(false);
         row.bar.set_visible(false);
-        row.status.set_label(&state.text(size));
+        let status = if !self.recovery && matches!(state, RowState::Running { .. }) {
+            INSTALLING.to_owned()
+        } else {
+            state.text(size)
+        };
+        row.status.set_label(&status);
         match state {
             RowState::Running { received } => {
                 row.line.add_css_class("running");
@@ -589,18 +821,18 @@ impl Offer {
         row.cancel.set_visible(state.is_open());
     }
 
-    /// The installs ended: the heading says how, `line` under it says what
-    /// came, and only Close is left. `complete`, every source installed,
-    /// trades the list for a card per language. The dialog is shown
-    /// again, as it may have been closed while they ran.
+    /// Renders the final result. The controller's presentation counter
+    /// determines when the window is shown again.
     pub fn ended(&self, heading: &str, line: &str, complete: bool) {
         self.heading.set_label(heading);
         if complete && !self.recovery {
-            self.lead.set_label(&format!("{line} {READY_BODY}"));
+            self.lead.set_label(READY_BODY);
         } else {
             self.lead.set_label(line);
         }
         self.eyebrow.set_visible(false);
+        self.indicator_row.set_visible(false);
+        self.how.set_visible(false);
         self.figures.set_visible(false);
         self.progress.set_visible(false);
         for row in self.rows.borrow().iter() {
@@ -615,22 +847,24 @@ impl Offer {
                 text.set_xalign(0.5);
             }
             self.list.set_visible(false);
-            self.cards.set_visible(true);
+            self.cards.set_visible(self.recovery);
             self.note.set_visible(false);
             self.credit.set_visible(true);
             self.footer.set_halign(gtk::Align::Center);
             if !self.recovery {
-                self.close.set_label(START);
+                self.ready.set_visible(true);
             }
         } else {
-            self.note.set_label(CREDIT);
+            self.note.set_visible(true);
+            self.note
+                .set_label(if self.recovery { CREDIT } else { AFTER_FAILURE });
         }
         self.download.set_visible(false);
         self.not_now.set_visible(false);
         self.cancel.set_visible(false);
-        self.close.set_visible(true);
-        self.window.present();
-        self.close.grab_focus();
+        self.start.set_visible(complete && !self.recovery);
+        self.close.set_visible(!self.start.is_visible());
+        self.focus_action();
     }
 }
 
@@ -643,6 +877,43 @@ impl Drop for Offer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs a display; run alone"]
+    fn first_run_renders_and_clears_portal_shortcut_status() {
+        gtk::init().expect("a display");
+        let parent = gtk::Window::new();
+        let offer = Offer::new(
+            &parent,
+            &[],
+            false,
+            Some(Language::Ru),
+            |_| {},
+            || {},
+            || {},
+            |_| {},
+        );
+        offer.connect_steps(
+            || {},
+            || {},
+            || {},
+            || {},
+            addict_platform::shortcut::KeyOwner::Portal,
+        );
+        offer.listing(FirstRunStep::Shortcuts);
+        let mut settings = addict_controller::ViewState::default().settings;
+        settings.status_line = addict_engine::view::settings::REBINDING.to_owned();
+        offer.render_shortcut_action(&settings);
+
+        let status = offer.configure.borrow().as_ref().unwrap().2.clone();
+        assert!(status.get_visible());
+        assert_eq!(status.label(), "Choose the keys in the system's dialog.");
+
+        settings.status_line.clear();
+        offer.render_shortcut_action(&settings);
+        assert!(!status.get_visible());
+        assert_eq!(status.label(), "");
+    }
 
     /// An entry of `name` whose asset has `size` bytes.
     fn entry(name: &str, size: u64) -> Published {
@@ -704,8 +975,47 @@ mod tests {
             |_| {},
         );
         offer.present();
-        let mut queue = Queue::new(indexes);
         let state = std::env::var("ADDICT_SHOT_STATE");
+        let (step, step_line) = match state.as_deref() {
+            Ok("shortcuts") => (Some(FirstRunStep::Shortcuts), Some(step_text(2))),
+            Ok("confirm") => (Some(FirstRunStep::Confirm), Some(step_text(3))),
+            Ok("installing") => (None, Some(step_text(3))),
+            Ok("complete" | "ended") => (None, None),
+            _ => (Some(FirstRunStep::MyLanguage), Some(step_text(1))),
+        };
+        offer.connect_steps(
+            || {},
+            || {},
+            || {},
+            || {},
+            addict_platform::shortcut::KeyOwner::Portal,
+        );
+        if let Some(step) = step {
+            offer.listing(step);
+        }
+        offer.first_run_text(
+            &FirstRunView {
+                step_line,
+                total_line: total_text(Language::Ru, &indexes),
+                shortcuts_body: "They work in every app.".into(),
+                shortcuts: vec![
+                    addict_controller::FirstRunShortcut {
+                        title: addict_engine::view::settings::READ_SHORTCUT,
+                        description: READ_DESCRIPTION,
+                        binding: "Super+Q".into(),
+                    },
+                    addict_controller::FirstRunShortcut {
+                        title: addict_engine::view::settings::CAPTURE_SHORTCUT,
+                        description: CAPTURE_DESCRIPTION,
+                        binding: "Super+Shift+Q".into(),
+                    },
+                ],
+                how_it_works: how_it_works("Super+Q", Some("Super+Shift+Q"), None),
+                ready_line: ready_text("Addict lives in the tray.", "Super+Q"),
+            },
+            step,
+        );
+        let mut queue = Queue::new(indexes);
         if state.as_deref() == Ok("complete") {
             offer.installing();
             while let Some(published) = queue.next() {

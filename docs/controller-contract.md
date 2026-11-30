@@ -51,7 +51,9 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `ShortcutChanged` | `ShortcutState` reported by the shell. |
 | `DownloadPressed` | Requests a dictionary download from Settings. |
 | `OfferPresented` | `OfferId` of the dialog the shell has shown. |
-| `OfferDownloadPressed`, `OfferNotNowPressed` | `OfferId` of the offer accepted or deferred. |
+| `OfferContinuePressed`, `OfferBackPressed` | `OfferId` of a first-run offer. Moves between My language, Shortcuts and Confirm when a step exists in that direction. |
+| `OfferStartPressed` | `OfferId` of a completed first-run offer. Clears the offer and field, then emits `ShowPanel` with no read sequence. |
+| `OfferDownloadPressed`, `OfferNotNowPressed` | `OfferId` of the offer accepted or declined. First-run downloads require Confirm. Not now declines from any listing step. |
 | `OfferCancelPressed` | `OfferId` and optional source name to cancel. |
 | `ImportPressed` | Requests a local dictionary import. |
 | `FileChosen` | `id`, `result` of the file chooser. |
@@ -113,7 +115,9 @@ The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and 
 
 `SettingsView` includes `my_language`, `reading`, `english`, `english_shown`, `at_once`, `languages_read` and `my_chosen` for language choices. Key and cache controls receive `key`, `key_line`, `key_entry_clears`, `cache` and `cache_line`. Login controls receive `login_on`, `login_confirmed`, `login_sensitive`, `login_line` and `runner_missing`. Shortcut controls receive `binding`, `bindings`, `rebinding` and `status_line`.
 
-An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`Listing`, `Installing` with the queue, or `Ended { heading, text, complete }`). Its `queue()` method provides the per-source outcomes when available.
+An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`Listing { step }`, `Installing` with the queue, or `Ended { heading, text, complete }`). Its `queue()` method provides the per-source outcomes when available.
+
+`Listing.step` is `Some(MyLanguage | Shortcuts | Confirm)` for first run and `None` for recovery. A first-run offer also supplies `first_run` with `step_line`, `total_line`, `shortcuts_body`, shortcut rows (`title`, `description`, `binding`), `how_it_works` points and `ready_line`. These use the current bindings and the offer's language and list. The `present` counter rises when installation ends so a shell can show a hidden offer again. The Swift bridge exports the existing offer fields and events until story 2.7 adds step rendering.
 
 ## Platform and startup
 
@@ -125,6 +129,7 @@ An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`
 | `ocr_languages` | Languages offered by OCR. Linux includes English, Spanish, Catalan and Russian. |
 | `install_hints` | `InstallHints` has `en`, `es`, `ca` and `ru`, each an `InstallHint` with optional `engine` and `data` strings. Linux supplies both Fedora commands for each language. An absent hint omits the install instruction and Copy. |
 | `shortcut_names` | `ShortcutNames.back` and `ShortcutNames.forward`. Linux supplies `Alt+Left` and `Alt+Right`. |
+| `first_run` | `FirstRunWording` supplies `shortcuts_body`, `read_fallback`, `capture_fallback`, optional `permission_note` and the `home` line. Linux omits the permission note and names the tray. |
 | `key_location_hint` | Wording for locating the DeepL key when there is no key file path. Linux names the XDG and home directory settings. |
 
 | `StartFacts` field | Meaning and Linux value |

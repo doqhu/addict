@@ -340,6 +340,9 @@ const _: fn(controller::Event) = |event| {
         | LoginItemToggled(_)
         | ShortcutChanged(_)
         | OfferPresented(_)
+        | OfferContinuePressed(_) // story 2.7
+        | OfferBackPressed(_)
+        | OfferStartPressed(_)
         | OfferDownloadPressed(_)
         | OfferNotNowPressed(_)
         | OfferCancelPressed(_, _)

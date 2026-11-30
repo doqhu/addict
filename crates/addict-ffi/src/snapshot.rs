@@ -754,7 +754,7 @@ impl From<controller::OfferView> for Offer {
             listed: listed.into_iter().map(Into::into).collect(),
             queue,
             phase: match phase {
-                controller::OfferPhase::Listing => OfferPhase::Listing,
+                controller::OfferPhase::Listing { .. } => OfferPhase::Listing,
                 controller::OfferPhase::Installing(_) => OfferPhase::Installing,
                 controller::OfferPhase::Ended {
                     heading,

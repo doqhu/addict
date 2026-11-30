@@ -118,6 +118,7 @@ impl LookupController {
             forward_shortcut,
         } = capabilities;
         let platform = controller::Platform {
+            first_run: controller::FirstRunWording::default(), // story 2.7
             name,
             key_location_hint,
             key_store_hint,

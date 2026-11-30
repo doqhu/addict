@@ -1197,6 +1197,34 @@ impl Session {
         if !next.recovery && old.is_none_or(|old| old.my_language != next.my_language) {
             offer.render_my_language(next.my_language);
         }
+        offer.render_shortcut_action(&self.view_state.settings);
+        Self::render_download_offer(offer, next, old);
+        if state.present > previous.downloads.present {
+            offer.present();
+        }
+    }
+
+    fn render_download_offer(
+        offer: &Offer,
+        next: &controller::OfferView,
+        old: Option<&controller::OfferView>,
+    ) {
+        let step = match next.phase {
+            OfferPhase::Listing { step } => step,
+            _ => None,
+        };
+        let phase_changed = old.is_none_or(|old| old.phase != next.phase);
+        if let Some(step) = step.filter(|_| phase_changed) {
+            offer.listing(step);
+        }
+        if let Some(view) = &next.first_run
+            && old.is_none_or(|old| {
+                old.first_run.as_ref() != Some(view)
+                    || matches!(old.phase, OfferPhase::Listing { .. }) != step.is_some()
+            })
+        {
+            offer.first_run_text(view, step);
+        }
         match &next.phase {
             OfferPhase::Installing(queue) => {
                 if !old.is_some_and(|old| matches!(old.phase, OfferPhase::Installing(_))) {
@@ -1220,9 +1248,6 @@ impl Session {
                 offer.ended(heading, text, *complete);
             }
             _ => {}
-        }
-        if state.present > previous.downloads.present {
-            offer.present();
         }
     }
 
@@ -1267,25 +1292,24 @@ impl Session {
                 ));
             },
         );
-        offer.present();
-        match &state.phase {
-            OfferPhase::Listing => {}
-            OfferPhase::Installing(queue) => {
-                offer.installing();
-                offer.show(queue);
-            }
-            OfferPhase::Ended {
-                heading,
-                text,
-                complete,
-            } => {
-                offer.installing();
-                if let Some(queue) = state.queue() {
-                    offer.show(queue);
+        if !state.recovery {
+            let send = |event: fn(controller::OfferId) -> controller::Event| {
+                let sender = self.sender.clone();
+                move || {
+                    let _ = sender.unbounded_send(Event::Setting(event(id)));
                 }
-                offer.ended(heading, text, *complete);
-            }
+            };
+            offer.connect_steps(
+                send(controller::Event::OfferBackPressed),
+                send(controller::Event::OfferContinuePressed),
+                send(controller::Event::OfferStartPressed),
+                send(|_| controller::Event::ConfigurePressed),
+                KeyOwner::detect(),
+            );
         }
+        offer.render_shortcut_action(&self.view_state.settings);
+        Self::render_download_offer(&offer, state, None);
+        offer.present();
         if !state.recovery {
             self.dispatch_controller(controller::Event::OfferPresented(id));
         }
@@ -2097,6 +2121,13 @@ pub(crate) fn controller_platform() -> Platform {
     };
     Platform {
         name: "Linux".to_owned(),
+        first_run: addict_controller::FirstRunWording {
+            shortcuts_body: "They work in every app.".into(),
+            read_fallback: "the Selection or clipboard shortcut".into(),
+            capture_fallback: "the Screen region shortcut".into(),
+            permission_note: None,
+            home: "Addict lives in the tray.".into(),
+        },
         key_store_hint: None,
         shortcuts_hint: None,
         key_location_hint: KEY_LOCATION_HINT.to_owned(),
@@ -3933,6 +3964,8 @@ mod tests {
             }
             let run = session.download_offer.as_ref().unwrap().0;
             let (release, _gate) = hold_controller_worker(&_controller);
+            session.handle(Event::Setting(controller::Event::OfferContinuePressed(run)));
+            session.handle(Event::Setting(controller::Event::OfferContinuePressed(run)));
             session.handle(Event::Setting(controller::Event::OfferDownloadPressed(run)));
             pump_until(&mut session, &mut events, is_installing);
             assert_eq!(
@@ -3944,6 +3977,9 @@ mod tests {
             // Settings leaves the queue as it is.
             let (_, offer) = session.download_offer.as_ref().expect("installing");
             assert!(!offer.shows_my_language());
+            let offer_window = offer.window().clone();
+            offer_window.close();
+            assert!(!offer_window.is_visible());
             let before = queued(&session);
             session.handle(Event::Setting(addict_controller::Event::MyLanguageChosen(
                 Language::Ca,
@@ -3956,6 +3992,7 @@ mod tests {
                 run, None,
             )));
             pump_until(&mut session, &mut events, is_ended);
+            assert!(offer_window.is_visible());
             drop(release);
             // At most the first of the set was asked for before the cancel.
             let allowed = set(chosen.unwrap_or(Language::Ru));
@@ -3974,6 +4011,122 @@ mod tests {
         }
         assert_eq!(set(Language::Ru), release::LEGACY_PUBLISHED);
         assert_ne!(set(Language::En), set(Language::Ru));
+    }
+
+    #[test]
+    #[ignore = "needs a display; run alone"]
+    fn first_run_step_buttons_keep_the_language_and_total() {
+        use super::*;
+        use addict_dictionary::{
+            format::{Contents, Headword, encode},
+            release::{self, Published},
+        };
+        use controller::FirstRunStep::*;
+
+        gtk::init().expect("a display");
+        let data = KeyTestDir::new("addict-first-run-steps");
+        let index = encode(&Contents {
+            source: "first-run-steps".into(),
+            headwords: vec![Headword {
+                word: "banco".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+        let mut packed = Vec::new();
+        lzma_rs::xz_compress(&mut index.as_slice(), &mut packed).unwrap();
+        let english = Published::of("wikdict-es-en", &packed);
+        let path = format!("/{}/{}", release::tag(), english.asset());
+        let server = download_stub(
+            vec![english, Published::of("wikdict-es-ru", b"asset")],
+            [(path, crate::stub::Route::File(packed))].into(),
+        );
+        let (mut session, mut events, _work) = test_session(
+            "io.github.doqhu.Addict.FirstRunStepsTest",
+            Dirs {
+                config: Some(data.0.join("config")),
+                data: Some(data.0.join("data")),
+                cache: None,
+            },
+        );
+        let controller = attach_controller_with_release(&mut session, server.base_url());
+        session.window.set_visible(true);
+        pump_until(&mut session, &mut events, |session| {
+            session.download_offer.is_some()
+        });
+        let offer = &session.download_offer.as_ref().unwrap().1;
+        assert_eq!(offer.window().title().as_deref(), Some("Welcome to Addict"));
+        assert_eq!(offer.step_controls().2.label(), "Step 1 of 3");
+        offer.my_language().set_selected(0);
+        pump_until(&mut session, &mut events, |session| {
+            session.view_state.settings.my_language == Language::En
+        });
+
+        for (forward, step, counter) in [
+            (true, Shortcuts, "Step 2 of 3"),
+            (true, Confirm, "Step 3 of 3"),
+            (false, Shortcuts, "Step 2 of 3"),
+            (false, MyLanguage, "Step 1 of 3"),
+            (true, Shortcuts, "Step 2 of 3"),
+            (true, Confirm, "Step 3 of 3"),
+        ] {
+            let offer = &session.download_offer.as_ref().unwrap().1;
+            let (back, next, _, _) = offer.step_controls();
+            let button = if forward { next } else { back };
+            assert!(button.is_visible());
+            button.emit_clicked();
+            pump_until(&mut session, &mut events, |session| {
+                session.view_state.downloads.offer.as_ref().unwrap().phase
+                    == OfferPhase::Listing { step: Some(step) }
+            });
+            let offer = &session.download_offer.as_ref().unwrap().1;
+            assert_eq!(offer.step_controls().2.label(), counter);
+            if step == MyLanguage {
+                assert_eq!(offer.my_language().selected(), 0);
+            }
+            if step == Confirm {
+                assert_eq!(offer.listed(), ["wikdict-es-en"]);
+                assert_eq!(
+                    offer.step_controls().3.label(),
+                    "For My language: English · about 1 MB in all. After this, lookups need no internet."
+                );
+            }
+        }
+        let (release, _gate) = hold_controller_worker(&controller);
+        let offer = &session.download_offer.as_ref().unwrap().1;
+        let window = offer.window().clone();
+        offer.first_run_actions().0.emit_clicked();
+        pump_until(&mut session, &mut events, is_installing);
+        let offer = &session.download_offer.as_ref().unwrap().1;
+        let how = offer.first_run_actions().2;
+        assert!(how.is_visible());
+        assert_eq!(
+            how.first_child()
+                .unwrap()
+                .downcast::<gtk::Label>()
+                .unwrap()
+                .label(),
+            "How it works"
+        );
+        window.close();
+        assert!(!window.is_visible());
+        drop(release);
+        pump_until(&mut session, &mut events, is_ended);
+        assert!(window.is_visible());
+        let offer = &session.download_offer.as_ref().unwrap().1;
+        let start = offer.first_run_actions().1;
+        assert!(start.is_visible());
+        start.emit_clicked();
+        pump_until(&mut session, &mut events, |session| {
+            session.download_offer.is_none()
+        });
+        assert!(!window.is_visible());
+        assert!(session.window.is_visible());
+        assert_eq!(session.view.field_text(), "");
+
+        session.settings.window().destroy();
+        session.window.destroy();
     }
 
     /// The reading switch and the gloss's English link end with the same

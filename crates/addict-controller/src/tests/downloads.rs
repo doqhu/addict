@@ -193,8 +193,13 @@ pub(super) fn listing(shell: &mut FakeShell) -> ViewState {
         view.downloads
             .offer
             .as_ref()
-            .is_some_and(|offer| offer.phase == OfferPhase::Listing)
+            .is_some_and(|offer| matches!(offer.phase, OfferPhase::Listing { .. }))
     })
+}
+
+fn confirm_first_run(shell: &mut FakeShell, id: OfferId) {
+    shell.dispatch(Event::OfferContinuePressed(id));
+    shell.dispatch(Event::OfferContinuePressed(id));
 }
 
 fn row(view: &ViewState, name: &str) -> Option<first_run::RowState> {
@@ -333,6 +338,10 @@ fn first_run_uses_the_saved_language_in_either_order() {
                 assert_eq!(offer.my_language, my);
                 assert_eq!(offer.listed[0].name, "oewn");
                 assert_eq!(server.seen().len(), 1);
+                confirm_first_run(&mut shell, offer.id);
+                let confirm = at_step(&mut shell, crate::FirstRunStep::Confirm);
+                assert_eq!(confirm.my_language, my);
+                assert_eq!(confirm.listed, offer.listed);
             } else {
                 assert!(mark(&mut shell).downloads.offer.is_none());
                 assert!(server.seen().is_empty());
@@ -688,6 +697,7 @@ fn download_cancel_one_starts_the_next_and_cancel_all_leaves_no_partial_file() {
     let offer = listing(&mut shell).downloads.offer.unwrap();
     assert!(!offer.recovery);
     let id = offer.id;
+    confirm_first_run(&mut shell, id);
     shell.dispatch(Event::OfferDownloadPressed(id));
     shell.wait_for(|view| matches!(row(view, "oewn"), Some(first_run::RowState::Running { received }) if received > 0));
     shell.dispatch(Event::OfferCancelPressed(id, Some("oewn".to_owned())));
@@ -735,6 +745,7 @@ fn successful_install_reports_only_after_indexes_refresh() {
         Limits::default(),
     );
     let id = listing(&mut shell).downloads.offer.unwrap().id;
+    confirm_first_run(&mut shell, id);
     shell.dispatch(Event::OfferDownloadPressed(id));
     shell.wait_for(|view| {
         matches!(
@@ -821,6 +832,7 @@ fn timed_out_install_fails_its_row() {
         },
     );
     let id = listing(&mut shell).downloads.offer.unwrap().id;
+    confirm_first_run(&mut shell, id);
     shell.dispatch(Event::OfferDownloadPressed(id));
     let end = ended(&mut shell);
     assert_eq!(
@@ -999,4 +1011,193 @@ fn stale_preparation_progress_and_install_outcomes_do_not_change_a_new_recovery(
     shell.wait_for(|view| matches!(row(view, "oewn"), Some(first_run::RowState::Running { received }) if received > 0));
     shell.dispatch(Event::OfferCancelPressed(id, None));
     ended(&mut shell);
+}
+
+fn at_step(shell: &mut FakeShell, step: crate::FirstRunStep) -> crate::OfferView {
+    shell
+        .wait_for(|view| {
+            view.downloads
+                .offer
+                .as_ref()
+                .is_some_and(|offer| offer.phase == OfferPhase::Listing { step: Some(step) })
+        })
+        .downloads
+        .offer
+        .unwrap()
+}
+
+#[test]
+fn first_run_starts_with_language_and_ignores_inapplicable_actions() {
+    use crate::FirstRunStep::*;
+    let temp = TestDir::new();
+    let server = stub(vec![Published::of("oewn", b"entry")], []);
+    let mut shell = at_release(temp.dirs(), &server);
+    let offer = at_step(&mut shell, MyLanguage);
+    let id = offer.id;
+    assert_eq!(
+        offer.first_run.unwrap().step_line.as_deref(),
+        Some("Step 1 of 3")
+    );
+    shell.quiet(Event::OfferBackPressed(id));
+    shell.quiet(Event::OfferStartPressed(id));
+    shell.quiet(Event::OfferDownloadPressed(id));
+    shell.quiet(Event::OfferContinuePressed(RequestId(u64::MAX)));
+    confirm_first_run(&mut shell, id);
+    at_step(&mut shell, Confirm);
+    shell.quiet(Event::OfferContinuePressed(id));
+    shell.quiet(Event::OfferBackPressed(RequestId(u64::MAX)));
+    shell.dispatch(Event::OfferNotNowPressed(id));
+    shell.wait_for(|view| view.downloads.offer.is_none());
+    let id = recover(&mut shell);
+    shell.quiet(Event::OfferContinuePressed(id));
+    shell.quiet(Event::OfferBackPressed(id));
+    shell.quiet(Event::OfferStartPressed(id));
+}
+
+#[test]
+fn first_run_back_and_continue_preserve_the_language_and_its_total() {
+    use crate::FirstRunStep::*;
+    let temp = TestDir::new();
+    let server = stub(
+        vec![
+            Published::of("oewn", b"entry"),
+            Published::of("wikdict-es-ru", b"entry"),
+            Published::of("wikdict-es-en", b"entry"),
+        ],
+        [],
+    );
+    let mut shell = at_release(temp.dirs(), &server);
+    let id = at_step(&mut shell, MyLanguage).id;
+    shell.dispatch(Event::MyLanguageChosen(Language::En));
+    confirm_first_run(&mut shell, id);
+    let confirm = at_step(&mut shell, Confirm);
+    assert_eq!(confirm.my_language, Language::En);
+    assert!(
+        confirm
+            .listed
+            .iter()
+            .any(|entry| entry.name == "wikdict-es-en")
+    );
+    assert!(
+        !confirm
+            .listed
+            .iter()
+            .any(|entry| entry.name == "wikdict-es-ru")
+    );
+    assert_eq!(
+        confirm.first_run.as_ref().unwrap().total_line,
+        "For My language: English · about 1 MB in all. After this, lookups need no internet."
+    );
+    shell.dispatch(Event::OfferBackPressed(id));
+    assert_eq!(at_step(&mut shell, Shortcuts).my_language, Language::En);
+    shell.dispatch(Event::OfferBackPressed(id));
+    assert_eq!(at_step(&mut shell, MyLanguage).my_language, Language::En);
+    confirm_first_run(&mut shell, id);
+    assert_eq!(at_step(&mut shell, Confirm), confirm);
+}
+
+#[test]
+fn first_run_completion_represents_the_offer_and_start_opens_an_empty_panel() {
+    use crate::FirstRunStep::*;
+    let temp = TestDir::new();
+    let (entry, bytes) = asset("oewn", "bank");
+    let server = stub(
+        vec![entry.clone()],
+        [(route(&entry.asset()), Route::File(bytes))],
+    );
+    let mut shell = at_release(temp.dirs(), &server);
+    let initial = listing(&mut shell);
+    let id = initial.downloads.offer.unwrap().id;
+    confirm_first_run(&mut shell, id);
+    let confirm = at_step(&mut shell, Confirm);
+    assert_eq!(
+        confirm.first_run.as_ref().unwrap().step_line.as_deref(),
+        Some("Step 3 of 3")
+    );
+    let (release, _held) = shell.hold_worker();
+    shell.dispatch(Event::OfferDownloadPressed(id));
+    let installing = shell
+        .wait_for(|view| row(view, "oewn") == Some(first_run::RowState::Running { received: 0 }));
+    assert_eq!(installing.downloads.present, initial.downloads.present);
+    let text = installing.downloads.offer.unwrap().first_run.unwrap();
+    assert_eq!(text.step_line.as_deref(), Some("Step 3 of 3"));
+    assert_eq!(text.how_it_works.len(), 2);
+    assert!(text.how_it_works[0].contains("the Selection or clipboard shortcut"));
+    drop(release);
+    let ready = ended(&mut shell);
+    assert_eq!(ready.downloads.present, initial.downloads.present + 1);
+    let offer = ready.downloads.offer.unwrap();
+    assert!(matches!(
+        offer.phase,
+        OfferPhase::Ended { complete: true, .. }
+    ));
+    assert_eq!(
+        offer.first_run.unwrap().ready_line,
+        "Addict lives in the tray. Press the Selection or clipboard shortcut on any word to start."
+    );
+    shell.quiet(Event::OfferStartPressed(RequestId(u64::MAX)));
+    shell.edit("previous text");
+    shell.wait_for(|view| view.field.text == "previous text");
+    shell.dispatch(Event::OfferStartPressed(id));
+    let (view, effects) = shell.next();
+    assert!(view.downloads.offer.is_none());
+    assert!(view.field.text.is_empty());
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::ShowPanel {
+            read_sequence: None
+        }]
+    ));
+}
+
+#[test]
+fn first_run_can_be_declined_from_every_listing_step() {
+    for step in [
+        crate::FirstRunStep::MyLanguage,
+        crate::FirstRunStep::Shortcuts,
+        crate::FirstRunStep::Confirm,
+    ] {
+        let temp = TestDir::new();
+        let server = stub(vec![Published::of("oewn", b"entry")], []);
+        let mut shell = at_release(temp.dirs(), &server);
+        let id = listing(&mut shell).downloads.offer.unwrap().id;
+        let actions = match step {
+            crate::FirstRunStep::MyLanguage => 0,
+            crate::FirstRunStep::Shortcuts => 1,
+            crate::FirstRunStep::Confirm => 2,
+        };
+        for _ in 0..actions {
+            shell.dispatch(Event::OfferContinuePressed(id));
+        }
+        shell.dispatch(Event::OfferNotNowPressed(id));
+        shell.wait_for(|view| view.downloads.offer.is_none());
+        let path = crate::first_run_choice_path(temp.dirs().config.as_deref()).unwrap();
+        wait_until(Duration::from_secs(4), || path.is_file());
+        assert_eq!(fs::read_to_string(path).unwrap(), "declined\n");
+        let requests = server.seen();
+        drop(shell);
+        let mut restarted = at_release(temp.dirs(), &server);
+        assert!(settled_start(&mut restarted).downloads.offer.is_none());
+        assert!(mark(&mut restarted).downloads.offer.is_none());
+        assert_eq!(server.seen(), requests);
+    }
+}
+
+#[test]
+fn first_run_confirmation_explains_an_empty_set() {
+    use crate::FirstRunStep::*;
+    let temp = TestDir::new();
+    let server = stub(vec![Published::of("wikdict-es-ru", b"entry")], []);
+    let mut shell = at_release(temp.dirs(), &server);
+    let id = at_step(&mut shell, MyLanguage).id;
+    shell.dispatch(Event::OfferPresented(id));
+    shell.dispatch(Event::MyLanguageChosen(Language::En));
+    confirm_first_run(&mut shell, id);
+    let confirm = at_step(&mut shell, Confirm);
+    assert!(confirm.listed.is_empty());
+    assert_eq!(
+        confirm.first_run.unwrap().total_line,
+        first_run::nothing_text(Language::En)
+    );
+    shell.quiet(Event::OfferDownloadPressed(id));
 }

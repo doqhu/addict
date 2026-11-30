@@ -406,8 +406,51 @@ fn titled(name: &str, card: &gtk::Box) -> gtk::Box {
     section
 }
 
+/// Builds the shortcut configuration action, hint, and status label.
+pub(crate) fn shortcut_configuration(
+    owner: KeyOwner,
+    on_change: impl Fn() + 'static,
+) -> (gtk::Box, gtk::Button, gtk::Label) {
+    let hyprland = owner == KeyOwner::Hyprland;
+    let change = gtk::Button::builder()
+        .label(if hyprland {
+            "Copy Hyprland lines"
+        } else {
+            "Configure shortcuts…"
+        })
+        .valign(gtk::Align::Center)
+        .css_classes(["settings-button"])
+        .build();
+    let configure_hint = label(
+        if hyprland {
+            HYPRLAND_HINT
+        } else {
+            CONFIGURE_HINT
+        },
+        &["hint"],
+    );
+    configure_hint.set_hexpand(true);
+    configure_hint.set_valign(gtk::Align::Center);
+    let configure_line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    configure_line.append(&configure_hint);
+    configure_line.append(&change);
+    let status = label("", &["hint"]);
+    status.set_visible(false);
+    if hyprland {
+        let copied = status.clone();
+        change.connect_clicked(move |button| {
+            button.clipboard().set_text(&hyprland_snippet());
+            say_in(&copied, HYPRLAND_COPIED);
+        });
+    } else {
+        change.connect_clicked(move |_| on_change());
+    }
+
+    (configure_line, change, status)
+}
+
 /// A line that hides itself while it is empty.
-fn say_in(line: &gtk::Label, text: &str) {
+pub(crate) fn say_in(line: &gtk::Label, text: &str) {
     line.set_label(text);
     line.set_visible(!text.is_empty());
 }
@@ -441,40 +484,7 @@ impl Settings {
     ) -> Self {
         let clipboard = ShortcutRow::new(READ_SHORTCUT, SHORTCUT_ID, owner);
         let screenshot = ShortcutRow::new(CAPTURE_SHORTCUT, SCREENSHOT_ID, owner);
-        let hyprland = owner == KeyOwner::Hyprland;
-        let change = gtk::Button::builder()
-            .label(if hyprland {
-                "Copy Hyprland lines"
-            } else {
-                "Configure shortcuts…"
-            })
-            .valign(gtk::Align::Center)
-            .css_classes(["settings-button"])
-            .build();
-        let configure_hint = label(
-            if hyprland {
-                HYPRLAND_HINT
-            } else {
-                CONFIGURE_HINT
-            },
-            &["hint"],
-        );
-        configure_hint.set_hexpand(true);
-        configure_hint.set_valign(gtk::Align::Center);
-        let configure_line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        configure_line.append(&configure_hint);
-        configure_line.append(&change);
-        let status = label("", &["hint"]);
-        status.set_visible(false);
-        if hyprland {
-            let copied = status.clone();
-            change.connect_clicked(move |button| {
-                button.clipboard().set_text(&hyprland_snippet());
-                say_in(&copied, HYPRLAND_COPIED);
-            });
-        } else {
-            change.connect_clicked(move |_| on_change());
-        }
+        let (configure_line, change, status) = shortcut_configuration(owner, on_change);
 
         let key_icon = gtk::Image::builder().valign(gtk::Align::Center).build();
         let key_state = label(key_text(KeyState::Checking), &["key-state"]);
