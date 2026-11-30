@@ -9,7 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var panel = LookupPanelController(restart: { [weak self] in
         self?.handlers.restart()
     }) { [weak self] event in
-        _ = self?.controller?.dispatch(event: event)
+        guard let self else { return }
+        if case .settingsOpened = event { handlers.showShortcuts() }
+        _ = controller?.dispatch(event: event)
     }
 
     private lazy var handlers = EffectHandlers { [weak self] event in
@@ -21,7 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard ProcessInfo.processInfo.environment["ADDICT_HOSTED_TEST"] != "1" else { return }
 
         do {
-            controller = try startLookup(in: Profile.resolve(), renderer: MainQueueRenderer {
+            let profile = try Profile.resolve()
+            let shortcutState = handlers.prepareShortcuts(for: panel)
+            let permissions = handlers.observePermissions(for: panel)
+            let bindings: Bindings?
+            if case let .bound(value) = shortcutState { bindings = value } else { bindings = nil }
+            controller = try startLookup(in: profile, permissions: permissions, bindings: bindings,
+                                         renderer: MainQueueRenderer {
                 [weak self] snapshot, effects, _ in
                 guard let self else { return }
                 panel.apply(snapshot)
@@ -29,7 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     handlers.perform(effect, panel: panel)
                 }
             })
+            _ = controller?.dispatch(event: .shortcutChanged(state: shortcutState))
         } catch {
+            handlers.stopShortcuts()
             let alert = NSAlert(error: error)
             alert.runModal()
             NSApp.terminate(nil)
@@ -50,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let show = NSMenuItem(title: "Show", action: #selector(showPanel), keyEquivalent: "")
         show.target = self
         menu.addItem(show)
+        let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
         item.menu = menu
         statusItem = item
     }
@@ -58,27 +71,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = controller?.dispatch(event: .reopened)
     }
 
+    @objc private func showSettings() {
+        handlers.showShortcuts()
+        _ = controller?.dispatch(event: .settingsOpened)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        handlers.stopShortcuts()
         controller = nil
     }
 }
 
 @MainActor
-final class EffectHandlers {
+final class EffectHandlers: NSObject {
     private let dispatch: (LookupEvent) -> Void
     private let storeKey: (String) -> KeyStoreResult
     private let openURL: (URL) -> Void
     private let playback: PlaybackAdapter
+    private let permissions: PermissionService
+    private lazy var shortcuts = Shortcuts { [weak self] state in
+        self?.dispatch(.shortcutChanged(state: state))
+        if let self, let panel = permissionPanel, let explainer = panel.explainer {
+            updateExplainer(explainer, panel: panel)
+        }
+    }
+    private weak var permissionPanel: LookupPanelController?
+    private var lastPermissionStatus: PermissionSample.Status?
+    private var readSequence: UInt64 = 0
     private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
     private var restarting = false
 
     init(storeKey: @escaping (String) -> KeyStoreResult = { _ in .failed(failure: .unavailable) },
          openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
+         permissions: PermissionService = PermissionService(),
          dispatch: @escaping (LookupEvent) -> Void) {
         self.storeKey = storeKey
         self.dispatch = dispatch
         self.openURL = openURL
+        self.permissions = permissions
         playback = PlaybackAdapter(dispatch: dispatch)
+        super.init()
     }
 
     nonisolated deinit {}
@@ -122,15 +154,96 @@ final class EffectHandlers {
             // The same fact startup reports, so Settings keeps the real state.
             dispatch(.loginItemRead(shown: Profile.loginItemShown(), runnerMissing: false))
         case .bindShortcuts:
-            dispatch(.shortcutChanged(state: .failed(detail: "Shortcuts are unavailable.")))
+            dispatch(.shortcutChanged(state: shortcuts.rebind()))
         case .configureShortcuts:
-            dispatch(.shortcutChanged(state: .configureAnswered(detail: "Shortcut configuration is unavailable.")))
+            showShortcuts()
+            dispatch(.shortcutChanged(state: .configureAnswered(detail: nil)))
         case .quit:
             NSApp.terminate(nil)
         case let .cancel(id):
             playback.cancel(id: id)
         case .recordCapture, .recordLookup, .recordOnline:
             break
+        }
+    }
+
+    func prepareShortcuts(for panel: LookupPanelController) -> ShortcutState {
+        shortcuts.register(onRead: { [weak self, weak panel] in
+            if let panel { self?.shortcutPressed(.read, panel: panel) }
+        }, onCapture: { [weak self, weak panel] in
+            if let panel { self?.shortcutPressed(.capture, panel: panel) }
+        })
+    }
+
+    func showShortcuts() { Shortcuts.showSettings() }
+    func stopShortcuts() { shortcuts.stop() }
+
+    func observePermissions(for panel: LookupPanelController) -> PermissionSample.Status {
+        let initial = permissions.sample().status
+        lastPermissionStatus = initial
+        permissionPanel = panel
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.didActivateApplicationNotification] {
+            workspace.addObserver(self, selector: #selector(permissionContextChanged), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(permissionContextChanged),
+            name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        return initial
+    }
+
+    @objc private nonisolated func permissionContextChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = permissionPanel else { return }
+            _ = recheckPermissions(panel: panel)
+        }
+    }
+
+    func shortcutPressed(_ action: PermissionAction, panel: LookupPanelController) {
+        let sample = recheckPermissions(panel: panel)
+        if let explainer = sample.explainer(for: action) {
+            updateExplainer(explainer, panel: panel)
+            panel.show()
+            return
+        }
+        panel.setExplainer(nil)
+        switch action {
+        case .read:
+            readSequence += 1
+            dispatch(.readPressed(sequence: readSequence))
+        case .capture:
+            dispatch(.capturePressed(activationToken: nil))
+        }
+    }
+
+    @discardableResult
+    private func recheckPermissions(panel: LookupPanelController) -> PermissionSample {
+        let sample = permissions.sample()
+        if lastPermissionStatus != sample.status {
+            lastPermissionStatus = sample.status
+            dispatch(.permissionChanged(accessibility: sample.status.accessibility,
+                                        screenRecording: sample.status.screenRecording))
+        }
+        if let current = panel.explainer {
+            updateExplainer(sample.explainer(for: current.action), panel: panel)
+        }
+        return sample
+    }
+
+    private func updateExplainer(_ explainer: Explainer?, panel: LookupPanelController) {
+        panel.setExplainer(explainer, readShortcut: Shortcuts.bindings.clipboard) { [weak self, weak panel] in
+            guard let self, let panel, let explainer, panel.explainer == explainer else { return }
+            switch explainer {
+            case .readAsk, .captureAsk:
+                // The user may have granted access elsewhere before activating the button.
+                if recheckPermissions(panel: panel).explainer(for: explainer.action) == explainer {
+                    permissions.request(explainer.action)
+                    recheckPermissions(panel: panel)
+                }
+            case .readSwitch, .captureSwitch:
+                openURL(explainer.action.settingsURL)
+            case .captureRestart:
+                restart()
+            }
         }
     }
 
@@ -143,6 +256,8 @@ final class EffectHandlers {
         if let fixture = ProcessInfo.processInfo.environment["ADDICT_FIXTURE_PROFILE"] {
             configuration.environment = ["ADDICT_FIXTURE_PROFILE": fixture]
         }
+        // Release global keys before the replacement instance registers them.
+        stopShortcuts()
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) {
             [weak self] application, _ in
             let launched = application != nil
@@ -150,8 +265,10 @@ final class EffectHandlers {
                 if launched {
                     NSApp.terminate(nil)
                 } else {
-                    self?.restarting = false
-                    self?.log.error("Could not restart Addict")
+                    guard let self else { return }
+                    self.restarting = false
+                    self.dispatch(.shortcutChanged(state: self.shortcuts.rebind()))
+                    self.log.error("Could not restart Addict")
                 }
             }
         }

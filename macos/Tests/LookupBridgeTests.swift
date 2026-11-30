@@ -3,7 +3,27 @@ import AddictBridge
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import KeyboardShortcuts
 import XCTest
+
+@MainActor
+private final class FakePermissionProbe: PermissionProbe {
+    var accessibility = false
+    var screen = false
+    var seeOtherWindowNames = false
+    var accessibilitySamples = 0
+    var accessibilityRequests = 0
+    var screenRequests = 0
+
+    func accessibilityTrusted() -> Bool {
+        accessibilitySamples += 1
+        return accessibility
+    }
+    func screenRecordingPreflight() -> Bool { screen }
+    func requestAccessibility() { accessibilityRequests += 1 }
+    func requestScreenRecording() { screenRequests += 1 }
+    func canSeeOtherWindowNames() -> Bool { seeOtherWindowNames }
+}
 
 nonisolated private final class FixtureImage: ForeignImage {
     let token: UInt64
@@ -243,20 +263,18 @@ final class LookupBridgeTests: XCTestCase {
         for effect: PanelEffect in [
             .chooseFile(id: request), .play(id: request + 1, path: Data([0x61, 0xff])),
             .storeKey(id: request + 2, key: fixtureKey), .setLoginItem(id: request + 3, on: true),
-            .cancel(id: request + 2), .readLoginItem, .bindShortcuts, .configureShortcuts
+            .cancel(id: request + 2), .readLoginItem
         ] {
             handlers.perform(effect, panel: panel)
         }
-        XCTAssertEqual(events.count, 8)
-        guard events.count == 8 else { return }
+        XCTAssertEqual(events.count, 6)
+        guard events.count == 6 else { return }
         guard case let .fileChosen(fileId, file) = events[0],
               case let .played(playId, playback) = events[1],
               case let .keyChanged(.loaded(key)) = events[2],
               case let .keyStored(keyId, keyResult) = events[3],
               case let .loginItemSet(loginId, login, runnerMissing) = events[4],
-              case let .loginItemRead(shown, readRunnerMissing) = events[5],
-              case .shortcutChanged(state: .failed) = events[6],
-              case .shortcutChanged(state: .configureAnswered) = events[7] else {
+              case let .loginItemRead(shown, readRunnerMissing) = events[5] else {
             return XCTFail("Expected one matching response per effect, with key change before store completion")
         }
         XCTAssertEqual(fileId, request)
@@ -278,6 +296,192 @@ final class LookupBridgeTests: XCTestCase {
         guard case let .keyStored(id, result)? = events.first else { return XCTFail("Expected key-store failure") }
         XCTAssertEqual(id, request)
         XCTAssertEqual(result, .failed(failure: .unavailable))
+    }
+
+    @MainActor
+    func testShortcutDefaultsRebindingClearingAndConfigureEffect() async throws {
+        // KeyboardShortcuts has isolated deinits. Use a main-actor task that
+        // doesn't inherit XCTest's task-local values on the macOS 15 runtime.
+        let initial = try await Task.detached { @MainActor in
+            try Self.checkShortcutRegistration()
+        }.value
+        let permissions = PermissionSample.Status(accessibility: .denied, screenRecording: .notDetermined)
+        let snapshot = try await fixtureSnapshot(permissions: permissions, bindings: initial)
+        XCTAssertEqual(snapshot.settings.bindings, initial)
+        XCTAssertEqual(snapshot.permissions.accessibility, .denied)
+        XCTAssertEqual(snapshot.permissions.screenRecording, .notDetermined)
+    }
+
+    @MainActor
+    private static func checkShortcutRegistration() throws -> Bindings {
+        let preferences = UserDefaults.standard
+        let preferenceKeys = ["KeyboardShortcuts_read", "KeyboardShortcuts_capture"]
+        let saved = preferenceKeys.map { preferences.object(forKey: $0) }
+        let enabled = KeyboardShortcuts.isEnabled
+        let probe = FakePermissionProbe()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let panel = LookupPanelController { _ in }
+        var changes: [ShortcutState] = []
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe, defaults: defaults)) {
+            if case let .shortcutChanged(state) = $0 { changes.append(state) }
+        }
+        defer {
+            handlers.stopShortcuts()
+            for (key, value) in zip(preferenceKeys, saved) { preferences.set(value, forKey: key) }
+            KeyboardShortcuts.isEnabled = enabled
+            defaults.removePersistentDomain(forName: suite)
+        }
+        KeyboardShortcuts.reset(.read, .capture)
+        let initial = Bindings(clipboard: "⌃⌥A", screenshot: "⌃⌥⇧A")
+        XCTAssertEqual(handlers.prepareShortcuts(for: panel), .bound(bindings: initial))
+        XCTAssertTrue(KeyboardShortcuts.isEnabled(for: .read))
+        XCTAssertTrue(KeyboardShortcuts.isEnabled(for: .capture))
+        let permissions = handlers.observePermissions(for: panel)
+        XCTAssertEqual(permissions.accessibility, .notDetermined)
+        XCTAssertEqual(permissions.screenRecording, .notDetermined)
+        let newRead = KeyboardShortcuts.Shortcut(.b, modifiers: [.control, .option])
+        KeyboardShortcuts.setShortcut(newRead, for: .read)
+        KeyboardShortcuts.setShortcut(newRead, for: .read)
+        let rebound = Bindings(clipboard: newRead.description, screenshot: initial.screenshot)
+        XCTAssertEqual(changes, [.changed(bindings: rebound)])
+        XCTAssertEqual(KeyboardShortcuts.getShortcut(for: .read), newRead)
+        KeyboardShortcuts.setShortcut(nil, for: .capture)
+        let oneBinding = Bindings(clipboard: newRead.description, screenshot: nil)
+        XCTAssertEqual(changes.last, .changed(bindings: oneBinding))
+        XCTAssertFalse(KeyboardShortcuts.isEnabled(for: .capture))
+        XCTAssertEqual(changes.count, 2)
+
+        KeyboardShortcuts.isEnabled = false
+        handlers.perform(.bindShortcuts, panel: panel)
+        if case .failed = changes.last {} else { XCTFail("Expected registration failure") }
+        KeyboardShortcuts.isEnabled = true
+        handlers.perform(.bindShortcuts, panel: panel)
+        XCTAssertEqual(changes.last, .bound(bindings: oneBinding))
+        handlers.perform(.configureShortcuts, panel: panel)
+        let window = try XCTUnwrap(NSApp.windows.first { $0.title == "Shortcuts" && $0.isVisible })
+        defer { window.close() }
+        XCTAssertEqual(changes.last, .configureAnswered(detail: nil))
+        XCTAssertEqual(probe.accessibilityRequests, 0)
+        XCTAssertEqual(probe.screenRequests, 0)
+        return initial
+    }
+
+    @MainActor
+    func testPermissionExplainersRequestOnAllowAndFollowPermissionChanges() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let probe = FakePermissionProbe()
+        let permissions = PermissionService(probe: probe, defaults: defaults)
+        var events: [LookupEvent] = []
+        var opened: [URL] = []
+        let handlers = EffectHandlers(openURL: { opened.append($0) }, permissions: permissions) { events.append($0) }
+        let panel = LookupPanelController { events.append($0) }
+        defer { panel.hide() }
+        panel.apply(try await fixtureSnapshot(typing: "bank"))
+        _ = handlers.observePermissions(for: panel)
+        initializeHostedAccessibility(in: panel)
+
+        for (action, state) in [(PermissionAction.read, Explainer.readAsk), (.capture, .captureAsk)] {
+            handlers.shortcutPressed(action, panel: panel)
+            XCTAssertTrue(panel.window.isVisible)
+            XCTAssertTrue(panel.window.styleMask.contains(.nonactivatingPanel))
+            XCTAssertEqual(panel.explainer, state)
+            try sendKey("\u{1b}", modifiers: [], keyCode: 53, to: panel)
+            guard case .dismissPressed = events.last else { return XCTFail("Expected Esc to dismiss") }
+            handlers.perform(.hidePanel, panel: panel)
+            XCTAssertFalse(panel.window.isVisible)
+            XCTAssertNil(panel.explainer)
+            handlers.shortcutPressed(action, panel: panel)
+            XCTAssertEqual(panel.explainer, state)
+        }
+        XCTAssertEqual(probe.accessibilityRequests, 0)
+        XCTAssertEqual(probe.screenRequests, 0)
+        XCTAssertFalse(events.contains { event in
+            switch event {
+            case .permissionChanged, .readPressed, .capturePressed: true
+            default: false
+            }
+        }, "A blocked shortcut never reaches the controller")
+
+        handlers.shortcutPressed(.read, panel: panel)
+        XCTAssertTrue(panel.window.makeFirstResponder(panel.field))
+        try sendKey("\r", modifiers: [], keyCode: 36, to: panel)
+        guard case .fieldSubmitted = events.last else { return XCTFail("Expected Return to submit the lookup") }
+        XCTAssertEqual(probe.accessibilityRequests, 0)
+        XCTAssertEqual(panel.explainer, .readAsk)
+        panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.field))
+        XCTAssertNil(panel.explainer)
+        handlers.shortcutPressed(.read, panel: panel)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Allow Accessibility…") != nil }
+        try pressSwiftUIControl(in: panel, label: "Allow Accessibility…")
+        try await waitFor { panel.explainer == .readSwitch }
+        XCTAssertEqual(probe.accessibilityRequests, 1)
+        XCTAssertEqual(PermissionService(probe: probe, defaults: defaults).sample().status.accessibility, .denied)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Open System Settings") != nil }
+        try pressSwiftUIControl(in: panel, label: "Open System Settings")
+        try await waitFor { opened.count == 1 }
+        XCTAssertEqual(opened, [PermissionAction.read.settingsURL])
+        XCTAssertEqual(probe.accessibilityRequests, 1)
+
+        func permissionEvents() -> [PermissionSample.Status] {
+            events.compactMap {
+                guard case let .permissionChanged(accessibility, screen) = $0 else { return nil }
+                return .init(accessibility: accessibility, screenRecording: screen)
+            }
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        let beforeActivation = probe.accessibilitySamples
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try await waitFor { probe.accessibilitySamples > beforeActivation }
+        XCTAssertEqual(permissionEvents(), [.init(accessibility: .denied, screenRecording: .notDetermined)])
+
+        probe.accessibility = true
+        workspace.post(name: NSWorkspace.didActivateApplicationNotification, object: NSWorkspace.shared)
+        try await waitFor { panel.explainer == nil }
+        XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .notDetermined))
+        handlers.shortcutPressed(.capture, panel: panel)
+        XCTAssertEqual(panel.explainer, .captureAsk)
+        handlers.shortcutPressed(.read, panel: panel)
+        XCTAssertNil(panel.explainer)
+        handlers.shortcutPressed(.read, panel: panel)
+        let sequences = events.compactMap { event -> UInt64? in
+            if case let .readPressed(sequence) = event { return sequence }
+            return nil
+        }
+        XCTAssertEqual(sequences, [1, 2])
+
+        handlers.shortcutPressed(.capture, panel: panel)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Allow Screen Recording…") != nil }
+        try pressSwiftUIControl(in: panel, label: "Allow Screen Recording…")
+        try await waitFor { panel.explainer == .captureSwitch }
+        XCTAssertEqual(probe.screenRequests, 1)
+        XCTAssertEqual(PermissionService(probe: probe, defaults: defaults).sample().status.screenRecording, .denied)
+        XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .denied))
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Open System Settings") != nil }
+        try pressSwiftUIControl(in: panel, label: "Open System Settings")
+        try await waitFor { opened.count == 2 }
+        XCTAssertEqual(opened.last, PermissionAction.capture.settingsURL)
+        XCTAssertEqual(probe.screenRequests, 1)
+
+        let beforeHeuristic = permissionEvents().count
+        probe.seeOtherWindowNames = true
+        workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+        try await waitFor { panel.explainer == .captureRestart }
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Restart Addict") != nil }
+        XCTAssertEqual(permissionEvents().count, beforeHeuristic)
+
+        probe.screen = true
+        workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+        try await waitFor { panel.explainer == nil }
+        XCTAssertEqual(permissionEvents().count, beforeHeuristic + 1)
+        XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .granted))
+        handlers.shortcutPressed(.capture, panel: panel)
+        guard case .capturePressed(activationToken: nil) = events.last else {
+            return XCTFail("Expected Capture to reach the controller")
+        }
+        XCTAssertEqual(probe.screenRequests, 1)
     }
 
     @MainActor
@@ -680,12 +884,17 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
-    private func fixtureSnapshot(typing word: String? = nil) async throws -> LookupSnapshot {
+    private func fixtureSnapshot(typing word: String? = nil,
+                                 permissions: PermissionSample.Status = .init(
+                                     accessibility: .notDetermined, screenRecording: .notDetermined
+                                 ),
+                                 bindings: Bindings? = nil) async throws -> LookupSnapshot {
         let profile = try fixtureProfile()
         defer { try? FileManager.default.removeItem(at: profile) }
         var snapshot: LookupSnapshot?
         var controller: LookupController? = try startLookup(
-            in: Profile.fixture(at: profile), renderer: MainQueueRenderer { view, _, _ in snapshot = view }
+            in: Profile.fixture(at: profile), permissions: permissions, bindings: bindings,
+            renderer: MainQueueRenderer { view, _, _ in snapshot = view }
         )
         defer { controller = nil }
         XCTAssertEqual(controller?.dispatch(event: .reopened), true)

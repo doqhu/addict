@@ -108,3 +108,79 @@ normal fixture article. Quit the fixture app and discard the temporary edit.
 Record the comparison and Mac interaction results under the story plan's
 Implementation Notes. Include the machine, macOS version and input devices
 used.
+
+## Check shortcuts and permissions on both Macs
+
+Run these checks in the desktop session on the Intel Mac and the Apple silicon
+Mac. Use a disposable test account and the fixture profile above. Quit Addict
+before resetting its macOS permissions and its saved request flags.
+
+```sh
+tccutil reset Accessibility io.github.doqhu.Addict
+tccutil reset ScreenCapture io.github.doqhu.Addict
+defaults delete io.github.doqhu.Addict AccessibilityRequested
+defaults delete io.github.doqhu.Addict ScreenRecordingRequested
+defaults delete io.github.doqhu.Addict KeyboardShortcuts_read
+defaults delete io.github.doqhu.Addict KeyboardShortcuts_capture
+```
+
+A defaults key may already be absent on a fresh account.
+
+1. Launch Addict. Check that no permission dialog appears and **Settings…**
+   shows ⌃⌥A for **Selection or clipboard** and ⌃⌥⇧A for **Screen region
+   (OCR)**. Close Settings, put the caret in TextEdit and select a word.
+2. Press each shortcut. Check that the matching explainer opens over TextEdit
+   and macOS displays no dialog. Press Esc on each one and type into TextEdit
+   without clicking. Verify the caret receives the keys and the next shortcut
+   press reopens its explainer. Resize the panel to check the illustration
+   stacks under the text.
+3. Press **Allow Accessibility…** once. Check that the system opens its
+   permission dialog and the panel changes to **Turn on the switch next to
+   Addict** while access is off. **Open System Settings** should open
+   Accessibility. Turn the switch on and return to TextEdit. The explainer
+   should clear on return. Press Read again. This build reaches the selection
+   effect and reports it unavailable.
+4. Press **Allow Screen Recording…** once. With access still off, press
+   **Open System Settings** and check the deep link. Enable Addict, decline or
+   defer any system restart, then switch back to TextEdit. Check whether the
+   restart banner appears while preflight is still false. If it appears, click
+   **Restart Addict** and verify the old process exits. With preflight granted,
+   Capture should no longer show a permission explainer. Capture input is
+   disabled in the controller for this build.
+5. In **Settings…**, record a different Read combo such as ⌃⌥B. Relaunch.
+   Revoke Accessibility and verify that the old shortcut does nothing and the
+   new shortcut opens the explainer with its own key symbols. Clear the
+   Capture recorder and verify ⌃⌥⇧A does nothing after another launch.
+
+Record both Macs' results under the story plan's Implementation Notes.
+
+### macOS 27 rechecks
+
+Record the Mac model, exact OS build, date, observed behavior and its effect
+on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
+
+1. **Modifier restriction.** Try ⌥A, ⇧A and ⌥⇧A in a recorder, then compare
+   with the two defaults. To distinguish recorder policy from OS registration,
+   use a disposable Debug build, set each candidate with
+   `KeyboardShortcuts.setShortcut(_:for:)`, and inspect
+   `KeyboardShortcuts.isEnabled(for:)` after registering its handler. Try the
+   binding from TextEdit and restore the defaults.
+2. **Panel focus.** With the caret in TextEdit, open the Read explainer and
+   check whether TextEdit remains the front app while the panel takes keyboard
+   input. Press Esc and type at the caret. Repeat for Capture and for **Show**.
+3. **Pasteboard prompt.** Use a disposable Debug build with Accessibility
+   granted. In the `.readSelection` effect handler, temporarily call
+   `NSPasteboard.general.string(forType: .string)` and discard the result.
+   Copy a test word in TextEdit and trigger global Read. Record any prompt and
+   the result after allowing or denying it. Compare with ⌘V in the focused
+   lookup field. Record whether the pasteboard developer preview was enabled.
+   [Apple's pasteboard privacy documentation](https://developer.apple.com/documentation/Updates/AppKit#macOS-pasteboard-privacy)
+4. **Screen Recording re-prompt.** Use a disposable Debug build with Screen
+   Recording granted. Temporarily call
+   `SCScreenshotManager.captureImage(in:completionHandler:)` for an on-screen
+   rectangle when the user presses the granted Capture shortcut. Discard the
+   image. Record any reminder or reauthorization prompt on first use, after
+   relaunch, and on later dates. Record elapsed time since the initial grant
+   and previous observation. A single session only establishes behavior
+   during that session.
+   [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))

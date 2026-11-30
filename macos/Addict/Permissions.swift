@@ -1,0 +1,124 @@
+import AddictBridge
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+enum PermissionAction {
+    case read
+    case capture
+
+    var settingsURL: URL {
+        switch self {
+        case .read:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        case .capture:
+            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+        }
+    }
+}
+
+protocol PermissionProbe {
+    func accessibilityTrusted() -> Bool
+    func screenRecordingPreflight() -> Bool
+    func requestAccessibility()
+    func requestScreenRecording()
+    func canSeeOtherWindowNames() -> Bool
+}
+
+struct SystemPermissionProbe: PermissionProbe {
+    func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
+    func screenRecordingPreflight() -> Bool { CGPreflightScreenCaptureAccess() }
+
+    func requestAccessibility() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    func requestScreenRecording() {
+        _ = CGRequestScreenCaptureAccess()
+    }
+
+    func canSeeOtherWindowNames() -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains { window in
+            guard let owner = window[kCGWindowOwnerPID as String] as? Int32, owner != getpid(),
+                  let ownerName = window[kCGWindowOwnerName as String] as? String,
+                  ownerName != "Window Server", ownerName != "Dock",
+                  window[kCGWindowLayer as String] as? Int == 0 else {
+                return false
+            }
+            return window[kCGWindowName as String] is String
+        }
+    }
+}
+
+struct PermissionSample {
+    struct Status: Equatable {
+        let accessibility: Permission
+        let screenRecording: Permission
+    }
+
+    let status: Status
+    let screenRestartNeeded: Bool
+
+    func explainer(for action: PermissionAction) -> Explainer? {
+        switch action {
+        case .read:
+            switch status.accessibility {
+            case .granted: nil
+            case .notDetermined: .readAsk
+            case .denied: .readSwitch
+            }
+        case .capture:
+            switch status.screenRecording {
+            case .granted: nil
+            case .notDetermined: .captureAsk
+            case .denied: screenRestartNeeded ? .captureRestart : .captureSwitch
+            }
+        }
+    }
+}
+
+final class PermissionService {
+    private let probe: any PermissionProbe
+    private let defaults: UserDefaults
+
+    init(probe: any PermissionProbe = SystemPermissionProbe(), defaults: UserDefaults = .standard) {
+        self.probe = probe
+        self.defaults = defaults
+    }
+
+    nonisolated deinit {}
+
+    func sample() -> PermissionSample {
+        let accessibility = status(for: .read, granted: probe.accessibilityTrusted())
+        let screenRecording = status(for: .capture, granted: probe.screenRecordingPreflight())
+        return PermissionSample(
+            status: .init(accessibility: accessibility, screenRecording: screenRecording),
+            screenRestartNeeded: screenRecording == .denied && probe.canSeeOtherWindowNames()
+        )
+    }
+
+    func request(_ action: PermissionAction) {
+        let key = requestedKey(for: action)
+        guard !defaults.bool(forKey: key) else { return }
+        // Record the request before macOS can deliver an activation notification.
+        defaults.set(true, forKey: key)
+        switch action {
+        case .read: probe.requestAccessibility()
+        case .capture: probe.requestScreenRecording()
+        }
+    }
+
+    private func status(for action: PermissionAction, granted: Bool) -> Permission {
+        if granted { return .granted }
+        return defaults.bool(forKey: requestedKey(for: action)) ? .denied : .notDetermined
+    }
+
+    private func requestedKey(for action: PermissionAction) -> String {
+        switch action {
+        case .read: "AccessibilityRequested"
+        case .capture: "ScreenRecordingRequested"
+        }
+    }
+}

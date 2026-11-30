@@ -1,6 +1,4 @@
 import AddictBridge
-import ApplicationServices
-import CoreGraphics
 import Foundation
 import ServiceManagement
 
@@ -36,7 +34,8 @@ enum Profile {
 }
 
 @MainActor
-func startLookup(in profile: ProfilePaths, renderer: LookupRenderer) throws -> LookupController {
+func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status = PermissionService().sample().status,
+                 bindings: Bindings? = nil, renderer: LookupRenderer) throws -> LookupController {
     let hint = InstallHint(engine: nil, data: nil)
     return try LookupController.start(
         profile: profile,
@@ -46,12 +45,12 @@ func startLookup(in profile: ProfilePaths, renderer: LookupRenderer) throws -> L
             installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]"
         ),
         facts: StartupFacts(
-            accessibility: AXIsProcessTrusted() ? .granted : .notDetermined,
-            screenRecording: CGPreflightScreenCaptureAccess() ? .granted : .notDetermined,
+            accessibility: permissions.accessibility,
+            screenRecording: permissions.screenRecording,
             key: .failed(failure: .missing), recording: false,
             release: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
             loginItem: Profile.loginItemShown(),
-            bindings: nil
+            bindings: bindings
         ),
         renderer: renderer
     )

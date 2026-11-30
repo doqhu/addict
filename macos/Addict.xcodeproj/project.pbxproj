@@ -13,6 +13,7 @@
 		A10000000000000000000005 /* AddictBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* AddictBridge.framework */; };
 		A10000000000000000000006 /* FixtureProfile in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* FixtureProfile */; };
 		A10000000000000000000007 /* 64.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* 64.png */; };
+		A10000000000000000000008 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* KeyboardShortcuts */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,7 +65,7 @@
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		A50000000000000000000001 /* Test instructions */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (README.md, );
+			membershipExceptions = (README.md, "macos-27-verdicts.md", );
 			target = A90000000000000000000003 /* AddictTests */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -84,7 +85,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AddictFFI.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* AddictBridge.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -137,6 +138,7 @@
 			dependencies = (AA0000000000000000000001 /* AddictBridge */, );
 			fileSystemSynchronizedGroups = (A60000000000000000000001 /* Addict */, );
 			name = Addict;
+			packageProductDependencies = (B10000000000000000000002 /* KeyboardShortcuts */, );
 			productName = Addict;
 			productReference = A20000000000000000000004 /* Addict.app */;
 			productType = "com.apple.product-type.application";
@@ -204,6 +206,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (en, Base, );
 			mainGroup = A80000000000000000000001;
+			packageReferences = (B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A80000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -367,6 +370,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCRemoteSwiftPackageReference section */
+		B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts";
+			requirement = {kind = exactVersion; version = 3.1.0; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B10000000000000000000002 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AC0000000000000000000001 /* Project object */;
 }

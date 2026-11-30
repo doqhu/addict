@@ -75,6 +75,9 @@ struct LookupResultView: View {
     var state: LookupResultState?
     var dispatch: (LookupEvent) -> Void
     var restart: () -> Void
+    var explainer: Explainer? = nil
+    var readShortcut: String? = nil
+    var performPermissionAction: () -> Void = {}
 
     var body: some View {
         Group {
@@ -90,28 +93,33 @@ struct LookupResultView: View {
                         .keyboardShortcut(.defaultAction)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let state {
+            } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let banner = state.banner {
+                    if let explainer {
+                        PermissionExplainer(state: explainer, readShortcut: readShortcut,
+                                            perform: performPermissionAction)
+                    } else if let banner = state?.banner {
                         warning(banner)
                     }
-                    if state.words.count > 1 {
-                        LookupSentenceLine(
-                            sentence: state.sentence, ranges: state.words, chosen: state.chosen
-                        ) { index in
-                            dispatch(.wordChosen(text: state.textNumber, index: index))
-                        }
-                    }
-                    ScrollViewReader { scroll in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                LookupArticleView(state: state, dispatch: dispatch)
+                    if let state, explainer == nil || explainer == .captureRestart {
+                        if state.words.count > 1 {
+                            LookupSentenceLine(
+                                sentence: state.sentence, ranges: state.words, chosen: state.chosen
+                            ) { index in
+                                dispatch(.wordChosen(text: state.textNumber, index: index))
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id("top")
                         }
-                        .onChange(of: state.articleId.generation) {
-                            scroll.scrollTo("top", anchor: .top)
+                        ScrollViewReader { scroll in
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    LookupArticleView(state: state, dispatch: dispatch)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id("top")
+                            }
+                            .onChange(of: state.articleId.generation) {
+                                scroll.scrollTo("top", anchor: .top)
+                            }
                         }
                     }
                 }

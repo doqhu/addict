@@ -7,6 +7,7 @@ private final class LookupPanel: NSPanel {
     var dismiss: (() -> Void)?
     var navigate: ((Bool) -> Bool)?
     var settings: (() -> Void)?
+    var defaultAction: ((_ repeatEvent: Bool) -> Bool)?
     var swipeEnabled: () -> Bool = { NSEvent.isSwipeTrackingFromScrollEventsEnabled }
     var swipeInverted: (NSEvent) -> Bool = { $0.isDirectionInvertedFromDevice }
 
@@ -24,6 +25,9 @@ private final class LookupPanel: NSPanel {
                 return
             }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if modifiers.isEmpty, [36, 76].contains(event.keyCode), defaultAction?(event.isARepeat) == true {
+                return
+            }
             if modifiers == .command {
                 switch Self.commandKey(event) {
                 case "[", "]":
@@ -160,6 +164,12 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         panel.backgroundColor = LookupPalette.head
         panel.delegate = self
         panel.dismiss = { [weak self] in self?.dispatch(.dismissPressed) }
+        panel.defaultAction = { [weak self] repeatEvent in
+            guard let self, !fieldIsFirstResponder, renderState?.fatal == nil, let explainer,
+                  explainer != .captureRestart else { return false }
+            if !repeatEvent { result.rootView.performPermissionAction() }
+            return true
+        }
         panel.navigate = { [weak self] in self?.navigate(forward: $0) ?? false }
         panel.swipeEnabled = swipeEnabled
         panel.swipeInverted = swipeInverted
@@ -310,7 +320,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
                     panel.makeFirstResponder(isFatal ? result : field)
                 }
             }
-            if panel.isVisible, let banner = state.banner, previous?.banner != banner {
+            if panel.isVisible, explainer == nil, let banner = state.banner, previous?.banner != banner {
                 announce(banner)
             }
         }
@@ -338,10 +348,29 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     private func announce(_ banner: PanelBanner) {
+        announce([banner.text, banner.detail].compactMap { $0 }.joined(separator: " "))
+    }
+
+    private func announce(_ text: String) {
         NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
-            .announcement: [banner.text, banner.detail].compactMap { $0 }.joined(separator: " "),
+            .announcement: text,
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
+    }
+
+    var explainer: Explainer? { result.rootView.explainer }
+
+    func setExplainer(_ explainer: Explainer?, readShortcut: String? = nil, perform: @escaping () -> Void = {}) {
+        var view = result.rootView
+        guard view.explainer != explainer || view.readShortcut != readShortcut else { return }
+        let previous = view.explainer
+        view.explainer = explainer
+        view.readShortcut = readShortcut
+        view.performPermissionAction = perform
+        result.rootView = view
+        if explainer == .captureRestart, previous != .captureRestart, panel.isVisible, renderState?.fatal == nil {
+            announce(Explainer.captureRestart.heading)
+        }
     }
 
     func show(focusCapture: Bool = false) {
@@ -357,24 +386,32 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
             panel.makeFirstResponder(field)
         }
         updateFieldFocus()
-        if !wasVisible, renderState?.fatal == nil, let banner = renderState?.banner {
-            announce(banner)
+        if !wasVisible, renderState?.fatal == nil {
+            if explainer == .captureRestart {
+                announce(Explainer.captureRestart.heading)
+            } else if explainer == nil, let banner = renderState?.banner {
+                announce(banner)
+            }
         }
     }
 
     func hide() {
         panel.orderOut(nil)
+        setExplainer(nil)
         dispatch(.panelClosed)
     }
 
     /// Whether the field draws its focus ring and halo.
     var fieldShowsFocus: Bool { fieldFrame.editing }
 
+    private var fieldIsFirstResponder: Bool {
+        let responder = panel.firstResponder
+        return responder === field || (responder as? NSText)?.delegate === field
+    }
+
     /// The field has focus from the moment it is first responder, before any keystroke.
     private func updateFieldFocus() {
-        let responder = panel.firstResponder
-        fieldFrame.editing = panel.isKeyWindow
-            && (responder === field || (responder as? NSText)?.delegate === field)
+        fieldFrame.editing = panel.isKeyWindow && fieldIsFirstResponder
     }
 
     func windowDidBecomeKey(_ notification: Notification) { updateFieldFocus() }
@@ -384,6 +421,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     func controlTextDidChange(_ notification: Notification) {
         guard !replacingField else { return }
+        setExplainer(nil)
         dispatch(.fieldEdited(text: field.stringValue, replaced: false, source: nil))
     }
 
