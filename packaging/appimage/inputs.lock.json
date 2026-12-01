@@ -3,8 +3,8 @@
   "architecture": "x86_64",
   "base": "registry.fedoraproject.org/fedora@sha256:1965dd267a1be0f695534e132de7719e50b142389528226d49288a8866dbe5ad",
   "resolved": "2026-11-10",
-  "rpm_resolution": "Fedora 43; dnf download --resolve --alldeps; install_weak_deps=False; exclude=*.i686; complete closure including base packages; Mesa Vulkan driver closure included for GTK runtime; libglvnd-gles for dynamically loaded libGLESv2; GStreamer Good plugins for pronunciation playback; signed RPM URLs use Fedora Koji or the Fedora updates archive, with openh264 from Cisco's codec host",
-  "rust": "1.99.1-2.fc43",
+  "rpm_resolution": "Fedora 43; dnf download --resolve --alldeps; install_weak_deps=False; exclude=*.i686; complete closure including base packages; Mesa Vulkan driver closure included for GTK runtime; libglvnd-gles for dynamically loaded libGLESv2; GStreamer Good plugins for pronunciation playback; signed RPM URLs use Fedora Koji or the Fedora updates archive, with openh264 from Cisco's codec host; 2026-12-01: Koji pruned the signed rust, rust-std-static, cargo 1.99.1-2.fc43 and sqlite-libs 3.50.2-3.fc43 copies, so only those were replaced by the current Fedora 43 builds (rust 1.100.0-1.fc43, sqlite 3.50.2-4.fc43, source RPM included), checked by an offline install of the locked closure in the pinned base image; the rest of the closure is unchanged from 2026-11-10",
+  "rust": "1.100.0-1.fc43",
   "quick_sharun_revision": "ce344325ab1db718a7ad4ce9868a92a38d4af12a",
   "embedded_runtime": "uruntime 0.8.1 / DwarFS; patch URUNTIME_EXTRACT=3 to =2",
   "notices_resolution": "5.4: srpms are the Koji source RPMs of every Fedora package that contributes an AppDir file (packages/NAME/VERSION/RELEASE/src); notices are license texts and source archives of non-Fedora components at pinned revisions: uruntime v0.8.1 (6ec68e6), DwarFS v0.15.7 (3945d23), Anylinux-sharun 3.8.3 (2748a37), dash 0.5.13.5 (Debian orig, sha512 per Anylinux-sharun tools/build-dash.sh), Anylinux-AppImages ce34432, cross-libc-dlopen v0.2.10 (741c506)",
@@ -116,9 +116,9 @@
       "sha256": "903489912375e45a4ffda5334178f461d899e2b2b72b779599881a3d87db99ed"
     },
     {
-      "file": "cargo-1.99.1-2.fc43.x86_64.rpm",
-      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.99.1/2.fc43/data/signed/31645531/x86_64/cargo-1.99.1-2.fc43.x86_64.rpm",
-      "sha256": "6f4ecef5035fad38b377a3af462204ffaa524e917177259d5aace900135bb355"
+      "file": "cargo-1.100.0-1.fc43.x86_64.rpm",
+      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.100.0/1.fc43/data/signed/31645531/x86_64/cargo-1.100.0-1.fc43.x86_64.rpm",
+      "sha256": "32bf13a7d658703f35a233988a7a1529ac7016a5d6300024c9731d13abef1793"
     },
     {
       "file": "cdparanoia-libs-10.2-48.fc43.x86_64.rpm",
@@ -1866,14 +1866,14 @@
       "sha256": "b9a1ce9bde9e00dff41b1c3c9d8d0bb9c97b9e900d1efb3ecd0fc742cbf85929"
     },
     {
-      "file": "rust-1.99.1-2.fc43.x86_64.rpm",
-      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.99.1/2.fc43/data/signed/31645531/x86_64/rust-1.99.1-2.fc43.x86_64.rpm",
-      "sha256": "0f5e85cef5b2bf137d41ac24781ee02c182ff4118db2a70f1f6f56379839bdd2"
+      "file": "rust-1.100.0-1.fc43.x86_64.rpm",
+      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.100.0/1.fc43/data/signed/31645531/x86_64/rust-1.100.0-1.fc43.x86_64.rpm",
+      "sha256": "3ec57db99d3a8d2f5384dd3c44b69dbf39be7855ea63abc5c5690eaf9ce3a667"
     },
     {
-      "file": "rust-std-static-1.99.1-2.fc43.x86_64.rpm",
-      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.99.1/2.fc43/data/signed/31645531/x86_64/rust-std-static-1.99.1-2.fc43.x86_64.rpm",
-      "sha256": "9478f1431d5312c087264012196c67d6e05ddaf6cf03cf10c83d948bcac40777"
+      "file": "rust-std-static-1.100.0-1.fc43.x86_64.rpm",
+      "url": "https://kojipkgs.fedoraproject.org/packages/rust/1.100.0/1.fc43/data/signed/31645531/x86_64/rust-std-static-1.100.0-1.fc43.x86_64.rpm",
+      "sha256": "01d25c5afdded7eca77ec2a1193a6ce2c74cfd64943b2b51a321b7f7df81c992"
     },
     {
       "file": "sed-4.9-5.fc43.x86_64.rpm",
@@ -1901,9 +1901,9 @@
       "sha256": "ca0a7a2a60414ed847779f88cc2fb3271adf5d600bb2b13dabcdfac0671ca4c7"
     },
     {
-      "file": "sqlite-libs-3.50.2-3.fc43.x86_64.rpm",
-      "url": "https://kojipkgs.fedoraproject.org/packages/sqlite/3.50.2/3.fc43/data/signed/31645531/x86_64/sqlite-libs-3.50.2-3.fc43.x86_64.rpm",
-      "sha256": "abb93704015abf54b10c3cdda2f4678667b7365b3f16b627c3916963170721db"
+      "file": "sqlite-libs-3.50.2-4.fc43.x86_64.rpm",
+      "url": "https://kojipkgs.fedoraproject.org/packages/sqlite/3.50.2/4.fc43/data/signed/31645531/x86_64/sqlite-libs-3.50.2-4.fc43.x86_64.rpm",
+      "sha256": "24e018b5820ad06bd2f53c25f24dfd3d2a308ffb73799205506103eb8d5e07f6"
     },
     {
       "file": "strace-7.3-1.fc43.x86_64.rpm",
@@ -2824,9 +2824,9 @@
       "sha256": "a6989fe2c666992de61f77b4ada096da85c5b6af9e0aa9bb49f4d66477e99b50"
     },
     {
-      "file": "sqlite-3.50.2-3.fc43.src.rpm",
-      "url": "https://kojipkgs.fedoraproject.org/packages/sqlite/3.50.2/3.fc43/src/sqlite-3.50.2-3.fc43.src.rpm",
-      "sha256": "ad5c9252518743745cb9e15604b7a46be5f0e041851ea2da7c8ceff95d9f1633"
+      "file": "sqlite-3.50.2-4.fc43.src.rpm",
+      "url": "https://kojipkgs.fedoraproject.org/packages/sqlite/3.50.2/4.fc43/src/sqlite-3.50.2-4.fc43.src.rpm",
+      "sha256": "b37406fde7c20595490d51ac72e745e00e9a330b97828be60b943438b1c9a7e1"
     },
     {
       "file": "systemd-258.11-1.fc43.src.rpm",

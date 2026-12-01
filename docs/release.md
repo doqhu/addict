@@ -154,10 +154,12 @@ Tag runs and dry runs both build the universal `Addict.app` (arm64 and
 x86_64, minimum macOS 15.2, bundle ID `io.github.doqhu.Addict`). On
 `macos-26` with Xcode 26.3, `mac-app` signs the unsandboxed app with a
 Developer ID Application identity, hardened runtime and a secure timestamp.
-It submits a zip to Apple's notary service, staples the ticket to the app
-and archives it again. The workflow artifact
-`Addict-<version>-macos-universal` retains the zip and its `.zip.sha256`
-for seven days. Download it from the workflow run in Actions.
+Xcode builds the app ad hoc, then `codesign` re-signs the embedded framework
+and resource bundles before the app and checks the team ID. It submits a zip
+to Apple's notary service, staples the ticket to the app and archives it
+again. The workflow artifact `Addict-<version>-macos-universal` retains the
+zip and its `.zip.sha256` for seven days. Download it from the workflow run
+in Actions.
 
 On a fresh runner, `mac-gatekeeper` downloads the artifact, checks the
 checksum, unpacks it and sets the quarantine attribute. It checks the two
@@ -190,10 +192,15 @@ Add these six repository secrets under **Settings → Secrets and variables
 | `ASC_ISSUER_ID` | App Store Connect Issuer ID |
 | `ASC_KEY_P8` | Complete text of the downloaded `.p8`, including the header and footer |
 
-`mac-app` reports any missing secret by name before building. If Apple
-rejects notarization, the job prints the submission log and stops before
-stapling or uploading an artifact. The job cleans up the temporary keychain
-and key file even on failure.
+Export the **Developer ID Application** identity, not an Apple Development
+or Apple Distribution one. In Keychain Access, expand the certificate to
+check that its private key is beneath it before exporting.
+
+`mac-app` reports any missing secret by name before building. It stops if
+the `.p12` has no Developer ID Application certificate with its private key.
+If Apple rejects notarization, the job prints the submission log and stops
+before stapling or uploading an artifact. The job cleans up the temporary
+keychain and key file even on failure.
 
 For a local Xcode 26.3 build, install the Rust targets
 `aarch64-apple-darwin` and `x86_64-apple-darwin`, then run:
@@ -299,15 +306,18 @@ network and no GitHub access. It needs Python 3.11+ with PyYAML, `git` and
   release-please;
 - the `mac-app` credential step from `release.yml`, with each of the six
   secrets empty in turn. Each failure names the missing secret before any
-  signing setup and prints no secret values;
+  signing setup and prints no secret values. With stub tools, a Developer
+  ID Application identity passes and an Apple Development one stops with a
+  named error;
 - `scripts/release-macos.sh` and `scripts/check-macos-app.sh` on Linux with
   stub Apple tools. Tag and dry runs exercise accepted notarization,
-  stapling, and the downloaded artifact's checksum, quarantine and
-  Gatekeeper checks. The ad-hoc build writes a zip and checksum and checks
-  both slices and hardened runtime. Rejected notarization prints the
-  submission log and stops before stapling or writing artifacts. A missing
-  slice, missing hardened runtime or unexpected entitlement fails before
-  submission and identifies the binary and the problem;
+  stapling, re-signing of nested code before the app, and the downloaded
+  artifact's checksum, quarantine and Gatekeeper checks. The ad-hoc build
+  writes a zip and checksum and checks both slices and hardened runtime.
+  Rejected notarization prints the submission log and stops before stapling
+  or writing artifacts. A signature from another team, a missing slice,
+  missing hardened runtime or unexpected entitlement fails before submission
+  and identifies the binary and the problem;
 - `scripts/release-upload.sh`, the upload job's logic, against a stub `gh`
   that keeps its releases in a temporary directory and records its calls:
   a draft version published only after the final upload, retries after upload
