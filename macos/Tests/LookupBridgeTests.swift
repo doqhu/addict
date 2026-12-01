@@ -1682,7 +1682,10 @@ final class LookupBridgeTests: XCTestCase {
         if let word {
             XCTAssertEqual(controller?.dispatch(event: .fieldEdited(text: word, replaced: true, source: nil)), true)
             XCTAssertEqual(controller?.dispatch(event: .fieldSubmitted), true)
-            try await waitFor { snapshot?.article?.headword == word }
+            // The headword can arrive before the dictionary senses.
+            try await waitFor {
+                snapshot?.article?.headword == word && snapshot?.article?.contents.senses.isEmpty == false
+            }
         } else {
             try await waitFor { snapshot != nil }
         }

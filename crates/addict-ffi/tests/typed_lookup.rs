@@ -576,10 +576,12 @@ fn typed_first_run_decline_persists_and_recovery_has_no_step() {
     await_render(&receive, |(_, view, _)| view.downloads.offer.is_none());
     let choice = addict_controller::first_run_choice_path(Some(&profile.join("config"))).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !choice.exists() && Instant::now() < deadline {
+    // The file exists before its contents are written, so wait for them.
+    let read = || std::fs::read_to_string(&choice).unwrap_or_default();
+    while read() != "declined\n" && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(std::fs::read_to_string(choice).unwrap(), "declined\n");
+    assert_eq!(read(), "declined\n");
     drop(owner);
 
     let manifest_requests = stub.seen();

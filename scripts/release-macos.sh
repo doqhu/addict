@@ -9,9 +9,7 @@ fi
 
 version=$1
 unsigned=${ADDICT_MAC_UNSIGNED:-0}
-if [[ "$unsigned" == 1 ]]; then
-    signing=(CODE_SIGN_IDENTITY=- OTHER_CODE_SIGN_FLAGS=--timestamp=none)
-else
+if [[ "$unsigned" != 1 ]]; then
     for name in MACOS_SIGN_IDENTITY MACOS_TEAM_ID MACOS_KEYCHAIN ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; do
         if [[ -z "${!name:-}" ]]; then
             printf '::error::Missing required environment variable %s\n' "$name" >&2
@@ -22,8 +20,6 @@ else
         echo "::error::ASC_KEY_PATH and MACOS_KEYCHAIN must point to readable signing files." >&2
         exit 1
     fi
-    signing=("CODE_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" "DEVELOPMENT_TEAM=$MACOS_TEAM_ID"
-        "OTHER_CODE_SIGN_FLAGS=--timestamp --keychain \"$MACOS_KEYCHAIN\"")
 fi
 
 mkdir -p -- "$2"
@@ -36,9 +32,24 @@ scripts/build-xcframework.sh
 xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release \
     -derivedDataPath "$work/xcode" -arch arm64 -arch x86_64 \
     MACOSX_DEPLOYMENT_TARGET=15.2 ENABLE_HARDENED_RUNTIME=YES \
-    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO "${signing[@]}" build
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO CODE_SIGN_IDENTITY=- OTHER_CODE_SIGN_FLAGS=--timestamp=none build
 
 app="$work/xcode/Build/Products/Release/Addict.app"
+if [[ "$unsigned" != 1 ]]; then
+    # Xcode signs ad hoc. An identity override would also apply to SwiftPM's
+    # automatically signed resource bundles, which Xcode rejects. Re-sign the
+    # nested code, deepest first, then the app.
+    sign=(codesign --force --options runtime --timestamp --keychain "$MACOS_KEYCHAIN" --sign "$MACOS_SIGN_IDENTITY")
+    while IFS= read -r -d '' nested; do
+        "${sign[@]}" "$nested"
+    done < <(find "$app/Contents" -mindepth 2 -depth \( -name '*.framework' -o -name '*.bundle' -o -name '*.dylib' \) -print0)
+    "${sign[@]}" "$app"
+    details=$(codesign -d --verbose=4 "$app" 2>&1)
+    if ! grep -Fxq "TeamIdentifier=$MACOS_TEAM_ID" <<< "$details"; then
+        echo "::error::$app is not signed by team MACOS_TEAM_ID." >&2
+        exit 1
+    fi
+fi
 # The distribution checks need a stapled ticket. Check the build before submission.
 scripts/check-macos-app.sh --unsigned "$app"
 

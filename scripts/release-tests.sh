@@ -7,10 +7,12 @@
 #   it, upload waits for CI, source and both Mac jobs and is the only writer,
 #   and dry runs share one concurrency group; the Cargo.lock release-please
 #   rule covers all workspace packages;
-# - the Mac credential step with each secret empty, and the Mac build and
+# - the Mac credential step with each secret empty and with and without a
+#   Developer ID Application identity, and the Mac build and
 #   verification scripts with stub Apple tools: accepted tag and dry runs,
-#   ad-hoc signing, rejected notarization, missing slices or hardened
-#   runtime, and unexpected entitlements;
+#   ad-hoc signing, Developer ID re-signing of nested code before the app,
+#   another team's signature, rejected notarization, missing slices or
+#   hardened runtime, and unexpected entitlements;
 # - scripts/release-upload.sh against a stub gh that keeps its releases in a
 #   temporary directory and records its calls;
 # - scripts/release-source.sh on a mixed fixture git repository, with a stub
@@ -747,24 +749,32 @@ case $tool in
     xcodebuild)
         [[ " $* " == *" -configuration Release "* && " $* " == *" -arch arm64 -arch x86_64 "* ]]
         [[ " $* " == *" MACOSX_DEPLOYMENT_TARGET=15.2 ENABLE_HARDENED_RUNTIME=YES "* ]]
-        [[ " $* " == *" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO "* ]]
+        [[ " $* " == *" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO CODE_SIGN_IDENTITY=- OTHER_CODE_SIGN_FLAGS=--timestamp=none "* ]]
+        [[ " $* " != *" DEVELOPMENT_TEAM="* ]]
         while [[ $1 != -derivedDataPath ]]; do shift; done
         app=$2/Build/Products/Release/Addict.app
-        mkdir -p "$app/Contents/MacOS"
+        mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/Resources/Nested.bundle" \
+            "$app/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle"
         printf 'fixture executable\n' > "$app/Contents/MacOS/Addict"
-        if [[ ${ADDICT_MAC_UNSIGNED:-0} == 1 ]]; then
-            [[ " $* " == *" CODE_SIGN_IDENTITY=- OTHER_CODE_SIGN_FLAGS=--timestamp=none "* ]]
-        else
-            [[ " $* " == *" CODE_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY DEVELOPMENT_TEAM=$MACOS_TEAM_ID "* ]]
-            [[ " $* " == *" OTHER_CODE_SIGN_FLAGS=--timestamp --keychain \"$MACOS_KEYCHAIN\" "* ]]
-            touch "$app/developer-id"
-        fi ;;
+        printf 'fixture library\n' > "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/AddictBridge" ;;
     lipo)
         [[ $1 == -archs && -f $2 ]]
         echo "${MAC_SLICES:-arm64 x86_64}" ;;
     codesign)
+        if [[ $1 == --force ]]; then
+            [[ "${*:1:$#-1}" == "--force --options runtime --timestamp --keychain $MACOS_KEYCHAIN --sign $MACOS_SIGN_IDENTITY" ]]
+            echo "codesign-sign ${app##*/}" >> "$MAC_CALLS"
+            # Everything nested must already be signed.
+            for inner in "$app"/*/*/*.bundle "$app"/*/*/*/*/*/*.bundle "$app"/*/*/*.framework; do
+                [[ ! -d $inner || -f $inner/developer-id ]]
+            done
+            touch "$app/developer-id"
+            exit 0
+        fi
         [[ -f $app/Contents/MacOS/Addict ]]
-        case "$1 $2 $3 $4" in
+        case "$1 $2 $3 ${4:-}" in
+            '-d --verbose=4 '*)
+                echo "TeamIdentifier=${MAC_TEAM:-$MACOS_TEAM_ID}" >&2 ;;
             '--verify --deep --strict '*) ;;
             '-d --arch '*' --verbose=4')
                 if [[ $3 == "${MAC_NO_RUNTIME:-}" ]]; then
@@ -811,6 +821,19 @@ case $tool in
     xattr)
         [[ $1 == -w && $2 == com.apple.quarantine && $3 == '0081;'* && -f $app/stapled ]]
         touch "$app/quarantined" ;;
+    openssl)
+        [[ "$*" == 'rand -hex 32' ]] && echo fixture-password ;;
+    base64)
+        [[ $1 == -D ]] && cat ;;
+    security)
+        case $1 in
+            create-keychain|set-keychain-settings|unlock-keychain|import|set-key-partition-list|list-keychains) ;;
+            find-identity)
+                [[ $2 == -p && $3 == codesigning ]]
+                echo "  1) 0000 \"${MAC_IDENTITY:-Developer ID Application: Fixture (FIXTURE)}\""
+                echo '     1 identities found' ;;
+            *) exit 99 ;;
+        esac ;;
     shasum)
         [[ $1 == -a && $2 == 256 ]]
         shift 2
@@ -867,6 +890,20 @@ for missing in "${mac_secrets[@]}"; do
         '[[ $code == 1 && $out == "::error::Missing required secret $missing" && ! -s $mac_calls && $(ls -A -- "$mac_runner") == calls ]]'
 done
 
+mac_credentials() {
+    mac_env=()
+    for secret in "${mac_secrets[@]}"; do mac_env+=("$secret=fixture-value-$secret"); done
+    mac_run "${mac_env[@]}" "$@" bash --noprofile --norc -eo pipefail credentials.sh
+}
+mac_case
+mac_credentials
+mac_expect "Mac credentials: a Developer ID Application identity is accepted" \
+    '[[ $code == 0 && -s $mac_runner/addict-notary.p8 ]] && mac_called "^security find-identity"'
+mac_case
+mac_credentials "MAC_IDENTITY=Apple Development: Fixture (FIXTURE)"
+mac_expect "Mac credentials: a .p12 without a Developer ID Application identity stops" \
+    '[[ $code == 1 && $out == *"MACOS_DEVELOPER_ID_P12 has no Developer ID Application certificate"* && ! -e $mac_runner/addict-notary.p8 ]]'
+
 mac_signed_build() {
     printf 'fixture signing file\n' > "$mac_runner/keychain"
     printf 'fixture API key\n' > "$mac_runner/notary.p8"
@@ -901,7 +938,9 @@ for event in push workflow_dispatch; do
          mac_calls_match "^(build-xcframework$|xcodebuild|ditto|xcrun|spctl|shasum)" \
             "build-xcframework" "xcodebuild -project macos/Addict.xcodeproj" \
             "ditto -c -k" "xcrun notarytool submit" "xcrun stapler staple" \
-            "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256"'
+            "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256" &&
+         [[ $(grep "^codesign-sign" "$mac_calls" | sort | tr "\n" " ") == "codesign-sign Addict.app codesign-sign AddictBridge.framework codesign-sign KeyboardShortcuts_KeyboardShortcuts.bundle codesign-sign Nested.bundle " ]] &&
+         [[ $(grep "^codesign-sign" "$mac_calls" | tail -1) == "codesign-sign Addict.app" ]]'
     : > "$mac_calls"
     mac_run "VERSION=$mac_version" bash --noprofile --norc -eo pipefail gatekeeper.sh
     mac_expect "$event Mac handoff: checksum, quarantine, staple and Gatekeeper checks pass" \
@@ -918,7 +957,13 @@ mac_expect "unsigned Mac build: verifies both slices and hardened runtime and pa
     '[[ $code == 0 && $out == *"slices arm64 x86_64"*"(arm64): hardened runtime flag present"*"(x86_64): hardened runtime flag present"* ]] &&
      [[ -s $mac_runner/mac-app/$mac_zip ]] &&
      (cd -- "$mac_runner/mac-app" && sha256sum --check --strict "$mac_zip.sha256") >/dev/null &&
-     ! mac_called "^(xcrun|spctl)"'
+     ! mac_called "^(xcrun|spctl|codesign-sign)"'
+
+mac_case
+mac_signed_build MAC_TEAM=OTHER
+mac_expect "Mac app signed by another team: stops before notarization" \
+    '[[ $code == 1 && $out == *"is not signed by team MACOS_TEAM_ID."* ]] &&
+     ! mac_called "^(ditto|xcrun)" && mac_no_artifacts'
 
 mac_case
 mac_signed_build MAC_NOTARY_STATUS=Invalid
