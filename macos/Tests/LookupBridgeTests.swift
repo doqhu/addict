@@ -1384,6 +1384,24 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testPanelLanguageSwitchSendsTheChosenReadingLanguage() async throws {
+        let snapshot = try await fixtureSnapshot()
+        var chosen: [Language] = []
+        let panel = LookupPanelController { event in
+            if case let .readingChosen(language) = event { chosen.append(language) }
+        }
+        panel.apply(snapshot)
+        let options = snapshot.readingOptions
+        let index = try XCTUnwrap(options.firstIndex { $0.language != snapshot.settings.reading })
+        XCTAssertEqual(panel.language.segmentCount, options.count)
+        XCTAssertNotNil(panel.language.action, "The custom cell keeps the switch's action")
+        // A click selects the segment, then AppKit sends the control's own action.
+        panel.language.selectedSegment = index
+        XCTAssertTrue(panel.language.sendAction(panel.language.action, to: panel.language.target))
+        XCTAssertEqual(chosen, [options[index].language])
+    }
+
+    @MainActor
     func testPanelSwipesAndSideButtonsRespectHistoryAvailability() async throws {
         let snapshot = try await fixtureSnapshot()
         var issued: [String] = []
@@ -1573,6 +1591,8 @@ final class LookupBridgeTests: XCTestCase {
         panel.window.contentView?.layoutSubtreeIfNeeded()
         XCTAssertTrue(panel.field.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(restarts, 0)
+        panel.hideIfVisible()
+        XCTAssertTrue(panel.window.isVisible, "Settings and About leave the fatal Restart panel up")
 
         // An AX request to this process initializes the provider for SwiftUI's virtual elements.
         let app = AXUIElementCreateApplication(getpid())

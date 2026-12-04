@@ -130,7 +130,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     let field = NSTextField(string: "")
     private let back = LookupHeaderButton(joined: true)
     private let forward = LookupHeaderButton(joined: true)
-    private let language = NSSegmentedControl()
+    let language = NSSegmentedControl()
     private let capture = LookupHeaderButton()
     private let source = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
@@ -221,9 +221,10 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         history.addArrangedSubview(back)
         history.addArrangedSubview(forward)
         history.spacing = 0
+        // The cell holds target and action, so replace it before setting them.
+        language.cell = LookupLanguageCell()
         language.target = self
         language.action = #selector(changeLanguage)
-        language.cell = LookupLanguageCell()
         language.trackingMode = .selectOne
         language.segmentStyle = .rounded
         language.segmentDistribution = .fillEqually
@@ -403,8 +404,9 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 
     /// Hides the floating panel so a normal window (Settings, About, first run) is not covered by it.
+    /// A fatal panel stays: it holds the only Restart.
     func hideIfVisible() {
-        guard panel.isVisible else { return }
+        guard panel.isVisible, renderState?.fatal == nil else { return }
         hide()
     }
 
