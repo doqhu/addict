@@ -85,10 +85,12 @@ renamed indexes with the `ADDICTIX` header). Refusal tests use disposable layout
 published dictionary fixtures. These checks do not prove a visible window or
 translation on a desktop.
 
-Failures name their step and input/component. Fedora RPMs come from Koji and
-the Fedora updates archive. If a signed Koji copy disappears, check the archive
-for the same file and confirm its locked SHA-256 before changing the URL. Review
-a new lock if the exact file is unavailable. For a bad cached checksum, remove
+Failures name their step and input/component. Fedora 43 binary RPMs come from
+the Fedora archive on `dl.fedoraproject.org/pub/archive` (release and updates
+trees) and the Fedora updates archive; source RPMs come from Koji. Koji prunes
+its signed copies, so do not pin binary RPMs there. If a locked URL disappears,
+find the same file elsewhere and confirm its locked SHA-256 before changing the
+URL. Review a new lock if the exact file is unavailable. For a bad cached checksum, remove
 only the named cached input and retry. Set
 `ADDICT_APPIMAGE_KEEP_WORK=1` to retain the temporary source/build workspace
 for diagnosis; each later build still starts with a fresh directory. Existing
@@ -550,7 +552,9 @@ container after quick-sharun's deployment and before AppDir validation.
 ### Prerequisites
 
 Besides the hosts listed above, the build downloads from
-`kojipkgs.fedoraproject.org` (source RPMs), `raw.githubusercontent.com`,
+`dl.fedoraproject.org` and `fedoraproject-updates-archive.fedoraproject.org`
+(binary RPMs), `kojipkgs.fedoraproject.org` (source RPMs),
+`raw.githubusercontent.com`,
 `deb.debian.org` (the dash tarball), `static.crates.io`,
 `static.rust-lang.org`, `ziglang.org`, `gcc.gnu.org`, `www.gnu.org` and
 `musl.libc.org`. The first build fetches about 2.3 GB of source RPMs and
