@@ -4,6 +4,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import KeyboardShortcuts
+import os
 import Security
 import ServiceManagement
 import XCTest
@@ -60,21 +61,61 @@ private final class FakeDictionaryChooser {
 
 @MainActor
 private final class FakePermissionProbe: PermissionProbe {
-    var accessibility = false
+    private let accessibilityState = OSAllocatedUnfairLock(initialState: (trusted: false, samples: 0))
+    var accessibility: Bool {
+        get { accessibilityState.withLock { $0.trusted } }
+        set { accessibilityState.withLock { $0.trusted = newValue } }
+    }
     var screen = false
     var seeOtherWindowNames = false
-    var accessibilitySamples = 0
+    var accessibilitySamples: Int { accessibilityState.withLock { $0.samples } }
     var accessibilityRequests = 0
     var screenRequests = 0
 
-    func accessibilityTrusted() -> Bool {
-        accessibilitySamples += 1
-        return accessibility
+    nonisolated func accessibilityTrusted() -> Bool {
+        accessibilityState.withLock { state in
+            state.samples += 1
+            return state.trusted
+        }
     }
     func screenRecordingPreflight() -> Bool { screen }
     func requestAccessibility() { accessibilityRequests += 1 }
     func requestScreenRecording() { screenRequests += 1 }
     func canSeeOtherWindowNames() -> Bool { seeOtherWindowNames }
+}
+
+nonisolated private struct FakeAXSelectionProbe: AXSelectionProbe {
+    let focused: () -> AXSelection
+    let webArea: () -> AXSelection
+
+    init(focused: @escaping () -> AXSelection, webArea: @escaping () -> AXSelection = {
+        XCTFail("Web-area fallback was unexpected")
+        return .unsupported
+    }) {
+        self.focused = focused
+        self.webArea = webArea
+    }
+
+    func focusedSelection() -> AXSelection {
+        XCTAssertFalse(Thread.isMainThread)
+        return focused()
+    }
+
+    func webAreaSelection() -> AXSelection {
+        XCTAssertFalse(Thread.isMainThread)
+        return webArea()
+    }
+}
+
+@MainActor
+private final class NamedClipboardReader: ClipboardReader {
+    let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+    private(set) var reads = 0
+
+    func readString() -> String? {
+        reads += 1
+        return pasteboard.string(forType: .string)
+    }
 }
 
 nonisolated private final class FixtureImage: ForeignImage {
@@ -402,14 +443,15 @@ final class LookupBridgeTests: XCTestCase {
         var pickers: [UInt64] = []
         var recognition: [UInt64] = []
         var terminal: [UInt64] = []
+        var selectionResults: [SelectionResult] = []
         var sourceErrors: Set<String> = []
         weak var capturedImage: FixtureImage?
         let token = UInt64.max - 20
         let panel = LookupPanelController { _ in }
-        let handlers = EffectHandlers { event in
+        let dispatch: (LookupEvent) -> Void = { event in
             switch event {
             case let .selectionRead(id, result):
-                XCTAssertEqual(result, .failed(failure: .unavailable))
+                selectionResults.append(result)
                 terminal.append(id)
             case let .areaCaptured(id, result, captureMs):
                 guard case .failed(failure: .unavailable) = result else {
@@ -426,6 +468,18 @@ final class LookupBridgeTests: XCTestCase {
             }
             XCTAssertEqual(controller?.dispatch(event: event), true)
         }
+        let readSuperseded = DispatchSemaphore(value: 0)
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: {
+                if readSuperseded.wait(timeout: .now() + 2) != .success {
+                    XCTFail("The first selection read was not superseded")
+                } else {
+                    readSuperseded.signal()
+                }
+                return .unsupported
+            }, webArea: { .unsupported })
+        }, accessibilityTrusted: { true }, dispatch: dispatch)
+        let handlers = EffectHandlers(selectionReader: reader, dispatch: dispatch)
 
         let renderer = MainQueueRenderer { snapshot, effects, callbackOnMain in
             guard controller != nil else { return }
@@ -444,6 +498,9 @@ final class LookupBridgeTests: XCTestCase {
                     XCTAssertEqual(sequence, snapshot.readSequence)
                 case let .cancel(id):
                     cancelled.append(id)
+                    handlers.perform(effect, panel: panel)
+                    if id == reads.first { readSuperseded.signal() }
+                    continue
                 case let .captureArea(id, sequence, activationToken):
                     pickers.append(id)
                     XCTAssertEqual(sequence, secondRead)
@@ -487,13 +544,14 @@ final class LookupBridgeTests: XCTestCase {
             renderer: renderer
         )
 
-        // Both presses reach Rust before the main queue runs either fallback.
+        // Keep the first probe open until the second press cancels it.
         XCTAssertEqual(controller?.dispatch(event: .readPressed(sequence: firstRead)), true)
         XCTAssertEqual(controller?.dispatch(event: .readPressed(sequence: secondRead)), true)
         try await waitFor { reads.count == 2 && sourceErrors.count == 1 }
         XCTAssertEqual(readSequences, [firstRead, secondRead])
         XCTAssertEqual(cancelled, Array(reads.prefix(1)))
         XCTAssertEqual(terminal, reads)
+        XCTAssertEqual(selectionResults, [.failed(failure: .cancelled), .failed(failure: .unavailable)])
 
         XCTAssertEqual(controller?.dispatch(event: .capturePressed(activationToken: "fixture-unavailable")), true)
         try await waitFor { pickers.count == 1 && sourceErrors.count == 2 }
@@ -1628,6 +1686,199 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(parts.filter { $0.index != nil }, [
             .init(text: "café", index: 0), .init(text: "ó", index: 2), .init(text: "со\u{301}ло", index: 4),
         ])
+    }
+
+    @MainActor
+    func testSelectionReaderUsesClipboardOnlyForConfirmedEmptiness() async throws {
+        let clipboard = NamedClipboardReader()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        clipboard.pasteboard.clearContents()
+        XCTAssertTrue(clipboard.pasteboard.setString("bank", forType: .string))
+        let changeCount = clipboard.pasteboard.changeCount
+        let cases: [(AXSelection, AXSelection?, SelectionResult, Int)] = [
+            (.text("shore"), nil, .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
+            (.unsupported, .text("shore"), .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
+            (.empty, .text("shore"), .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
+            (.empty, .unsupported, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
+            (.unsupported, .empty, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
+            (.unsupported, .unsupported, .failed(failure: .unavailable), 0),
+        ]
+        for (index, test) in cases.enumerated() {
+            let (focused, webArea, expected, reads) = test
+            let id = UInt64(index)
+            let priorReads = clipboard.reads
+            var results: [SelectionResult] = []
+            let reader = SelectionReader(makeProbe: { _ in
+                FakeAXSelectionProbe(focused: { focused }, webArea: {
+                    guard let webArea else {
+                        XCTFail("Web-area fallback was unexpected")
+                        return .unsupported
+                    }
+                    return webArea
+                })
+            }, accessibilityTrusted: {
+                XCTAssertFalse(Thread.isMainThread)
+                return true
+            }, clipboard: clipboard) { event in
+                guard case let .selectionRead(request, result) = event else {
+                    return XCTFail("Expected SelectionRead")
+                }
+                XCTAssertEqual(request, id)
+                results.append(result)
+            }
+            reader.read(id: id)
+            try await waitFor { !results.isEmpty }
+            XCTAssertEqual(results, [expected])
+            XCTAssertEqual(clipboard.reads - priorReads, reads)
+            XCTAssertEqual(clipboard.pasteboard.changeCount, changeCount)
+            XCTAssertEqual(clipboard.pasteboard.string(forType: .string), "bank")
+        }
+    }
+
+    @MainActor
+    func testUntrustedSelectionReadSkipsAXAndClipboard() async throws {
+        let clipboard = NamedClipboardReader()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        let changeCount = clipboard.pasteboard.changeCount
+        var results: [SelectionResult] = []
+        let reader = SelectionReader(makeProbe: { _ in
+            XCTFail("An untrusted read must skip the AX probe")
+            return FakeAXSelectionProbe(focused: { .unsupported })
+        }, accessibilityTrusted: { false }, clipboard: clipboard) { event in
+            guard case let .selectionRead(id, result) = event else {
+                return XCTFail("Expected SelectionRead")
+            }
+            XCTAssertEqual(id, 1)
+            results.append(result)
+        }
+        reader.read(id: 1)
+        try await waitFor { !results.isEmpty }
+        XCTAssertEqual(results, [.failed(failure: .noPermission)])
+        XCTAssertEqual(clipboard.reads, 0)
+        XCTAssertEqual(clipboard.pasteboard.changeCount, changeCount)
+    }
+
+    @MainActor
+    func testDefaultSelectionReaderUsesInjectedPermissionProbe() async throws {
+        let probe = FakePermissionProbe()
+        var results: [SelectionResult] = []
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe)) { event in
+            guard case let .selectionRead(id, result) = event else { return XCTFail("Expected SelectionRead") }
+            XCTAssertEqual(id, 1)
+            results.append(result)
+        }
+        handlers.perform(.readSelection(id: 1, readSequence: 1), panel: handlers.makePanel())
+        try await waitFor { !results.isEmpty }
+        XCTAssertEqual(results, [.failed(failure: .noPermission)])
+        XCTAssertEqual(probe.accessibilitySamples, 1)
+    }
+
+    @MainActor
+    func testSelectionCancellationThroughEffectHandlersCompletesOnce() async throws {
+        let clipboard = NamedClipboardReader()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        clipboard.pasteboard.clearContents()
+        XCTAssertTrue(clipboard.pasteboard.setString("bank", forType: .string))
+        let changeCount = clipboard.pasteboard.changeCount
+        let probing = expectation(description: "Selection probe started")
+        let drained = expectation(description: "Selection queue drained")
+        let resumeProbe = DispatchSemaphore(value: 0)
+        var results: [UInt64: [SelectionResult]] = [:]
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: {
+                probing.fulfill()
+                if resumeProbe.wait(timeout: .now() + 5) != .success {
+                    XCTFail("Timed out waiting for cancellation")
+                }
+                return .empty
+            }, webArea: { .unsupported })
+        }, accessibilityTrusted: { true }, enableManualAccessibility: { pid in
+            // This runs behind the cancelled probe on the serial AX queue.
+            XCTAssertFalse(Thread.isMainThread)
+            XCTAssertEqual(pid, 123)
+            DispatchQueue.main.async { drained.fulfill() }
+        }, clipboard: clipboard) { event in
+            guard case let .selectionRead(id, result) = event else {
+                return XCTFail("Expected SelectionRead")
+            }
+            results[id, default: []].append(result)
+        }
+        let handlers = EffectHandlers(selectionReader: reader) { _ in }
+        let panel = handlers.makePanel()
+        handlers.perform(.readSelection(id: 1, readSequence: 1), panel: panel)
+        await fulfillment(of: [probing], timeout: 2)
+        handlers.perform(.cancel(id: 99), panel: panel)
+        handlers.perform(.cancel(id: 1), panel: panel)
+        handlers.perform(.cancel(id: 1), panel: panel)
+        XCTAssertEqual(results, [1: [.failed(failure: .cancelled)]])
+        resumeProbe.signal()
+        // Drain the late completion before checking the final count and clipboard.
+        reader.appActivated(pid: 123, bundleID: nil)
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(results, [1: [.failed(failure: .cancelled)]])
+        XCTAssertEqual(clipboard.reads, 0)
+        XCTAssertEqual(clipboard.pasteboard.changeCount, changeCount)
+        XCTAssertEqual(clipboard.pasteboard.string(forType: .string), "bank")
+    }
+
+    @MainActor
+    func testReadEffectCompletesBeforeTheControllerShowsAndKeysThePanel() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let clipboard = NamedClipboardReader()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        var controller: LookupController?
+        var steps: [String] = []
+        var headword: String?
+        var request: UInt64?
+        let panel = LookupPanelController { _ in }
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: { .text("bank") })
+        }, accessibilityTrusted: { true }, clipboard: clipboard) { event in
+            guard case let .selectionRead(id, result) = event else {
+                return XCTFail("Expected SelectionRead")
+            }
+            XCTAssertEqual(id, request)
+            XCTAssertEqual(result, .success(text: SelectionText(selection: "bank", clipboard: nil)))
+            XCTAssertFalse(panel.window.isVisible)
+            XCTAssertFalse(panel.window.isKeyWindow)
+            steps.append("selectionRead")
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        let handlers = EffectHandlers(selectionReader: reader) { _ in }
+        let renderer = MainQueueRenderer { snapshot, effects, _ in
+            guard controller != nil else { return }
+            panel.apply(snapshot)
+            headword = snapshot.article?.headword
+            for effect in effects {
+                switch effect {
+                case let .readSelection(id, sequence):
+                    XCTAssertEqual(sequence, 1)
+                    XCTAssertFalse(panel.window.isVisible)
+                    XCTAssertFalse(panel.window.isKeyWindow)
+                    request = id
+                    steps.append("readSelection")
+                case .showPanel(readSequence: 1):
+                    XCTAssertFalse(panel.window.isKeyWindow)
+                    steps.append("showPanel")
+                default: break
+                }
+                handlers.perform(effect, panel: panel)
+                if case .showPanel(readSequence: 1) = effect {
+                    XCTAssertTrue(panel.window.isKeyWindow)
+                    steps.append("panel key")
+                }
+            }
+        }
+        controller = try startLookup(in: Profile.fixture(at: profile), keyStore: FakeKeyStore(), renderer: renderer)
+        defer {
+            panel.window.orderOut(nil)
+            controller = nil
+        }
+        XCTAssertEqual(controller?.dispatch(event: .readPressed(sequence: 1)), true)
+        try await waitFor { headword == "bank" }
+        XCTAssertEqual(steps, ["readSelection", "selectionRead", "showPanel", "panel key"])
+        XCTAssertEqual(clipboard.reads, 0)
     }
 
     @MainActor
