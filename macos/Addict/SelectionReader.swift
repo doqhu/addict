@@ -25,7 +25,7 @@ nonisolated protocol AXSelectionProbe {
 // Each read owns its probe on the serial AX queue. Both steps use the same focus.
 nonisolated final class SystemAXSelectionProbe: AXSelectionProbe {
     private static let messagingTimeout: Float = 0.3
-    private static let log = Logger(subsystem: "io.github.doqhu.Addict", category: "Selection")
+    private static let log = Logger(subsystem: "app.addict", category: "Selection")
     private let deadline: ContinuousClock.Instant
     private var focused: AXUIElement?
 
@@ -132,7 +132,7 @@ final class SelectionReader {
     init(makeProbe: @escaping @Sendable (ContinuousClock.Instant) -> any AXSelectionProbe = {
              SystemAXSelectionProbe(deadline: $0)
          },
-         accessibilityTrusted: @escaping @Sendable () -> Bool = { SystemPermissionProbe().accessibilityTrusted() },
+         accessibilityTrusted: @escaping @Sendable () -> Bool,
          enableManualAccessibility: @escaping @Sendable (pid_t) -> Void = SystemAXSelectionProbe.enableManualAccessibility,
          clipboard: any ClipboardReader = SystemClipboardReader(),
          dispatch: @escaping (LookupEvent) -> Void) {
@@ -147,17 +147,21 @@ final class SelectionReader {
 
     func read(id: UInt64) {
         guard outstanding.insert(id).inserted else { return }
-        // Leave time for main-queue delivery before the controller's 1 s deadline.
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(800))
         queue.async { [makeProbe, accessibilityTrusted] in
             guard accessibilityTrusted() else {
                 DispatchQueue.main.async { self.finish(id, with: .failed(failure: .noPermission)) }
                 return
             }
-            let probe = makeProbe(deadline)
-            let selection = switch probe.focusedSelection() {
+            let probe = makeProbe(ContinuousClock.now.advanced(by: .milliseconds(800)))
+            let selection: AXSelection = switch probe.focusedSelection() {
             case .unsupported: probe.webAreaSelection()
-            case let result: result
+            case .empty:
+                // A caret on the focused element can coexist with a page selection.
+                switch probe.webAreaSelection() {
+                case let .text(text): .text(text)
+                case .empty, .unsupported: .empty
+                }
+            case let .text(text): .text(text)
             }
             DispatchQueue.main.async { [self] in
                 guard outstanding.contains(id) else { return }

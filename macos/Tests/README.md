@@ -226,8 +226,9 @@ swift -e 'import AppKit; print(NSPasteboard.general.changeCount)'
    the original app without a click.
 2. Select `bank` on a Safari page and press Read. Check for the fixture
    article and an unchanged pasteboard change count.
-3. Leave `bank` selected in Slack, switch away, then switch back and press
-   Read immediately. Check that the first press shows the fixture article.
+3. Quit Slack if it is running. With Addict already running, launch Slack,
+   select `bank` on its first activation and press Read immediately. Check
+   that the first press shows the fixture article.
 4. Copy `bank` in TextEdit, then click to leave only a caret. Press Read and
    check that the panel shows the fixture article from the clipboard.
 

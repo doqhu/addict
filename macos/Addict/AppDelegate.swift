@@ -259,7 +259,9 @@ final class EffectHandlers: NSObject {
         self.permissions = permissions
         self.quit = quit
         playback = PlaybackAdapter(dispatch: dispatch)
-        self.selectionReader = selectionReader ?? SelectionReader(dispatch: dispatch)
+        self.selectionReader = selectionReader ?? SelectionReader(
+            accessibilityTrusted: { permissions.accessibilityTrusted() }, dispatch: dispatch
+        )
         super.init()
     }
 

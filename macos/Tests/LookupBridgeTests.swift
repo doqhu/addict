@@ -4,6 +4,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import KeyboardShortcuts
+import os
 import Security
 import ServiceManagement
 import XCTest
@@ -60,16 +61,22 @@ private final class FakeDictionaryChooser {
 
 @MainActor
 private final class FakePermissionProbe: PermissionProbe {
-    var accessibility = false
+    private let accessibilityState = OSAllocatedUnfairLock(initialState: (trusted: false, samples: 0))
+    var accessibility: Bool {
+        get { accessibilityState.withLock { $0.trusted } }
+        set { accessibilityState.withLock { $0.trusted = newValue } }
+    }
     var screen = false
     var seeOtherWindowNames = false
-    var accessibilitySamples = 0
+    var accessibilitySamples: Int { accessibilityState.withLock { $0.samples } }
     var accessibilityRequests = 0
     var screenRequests = 0
 
-    func accessibilityTrusted() -> Bool {
-        accessibilitySamples += 1
-        return accessibility
+    nonisolated func accessibilityTrusted() -> Bool {
+        accessibilityState.withLock { state in
+            state.samples += 1
+            return state.trusted
+        }
     }
     func screenRecordingPreflight() -> Bool { screen }
     func requestAccessibility() { accessibilityRequests += 1 }
@@ -1691,7 +1698,8 @@ final class LookupBridgeTests: XCTestCase {
         let cases: [(AXSelection, AXSelection?, SelectionResult, Int)] = [
             (.text("shore"), nil, .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
             (.unsupported, .text("shore"), .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
-            (.empty, nil, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
+            (.empty, .text("shore"), .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
+            (.empty, .unsupported, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
             (.unsupported, .empty, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
             (.unsupported, .unsupported, .failed(failure: .unavailable), 0),
         ]
@@ -1751,6 +1759,21 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testDefaultSelectionReaderUsesInjectedPermissionProbe() async throws {
+        let probe = FakePermissionProbe()
+        var results: [SelectionResult] = []
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe)) { event in
+            guard case let .selectionRead(id, result) = event else { return XCTFail("Expected SelectionRead") }
+            XCTAssertEqual(id, 1)
+            results.append(result)
+        }
+        handlers.perform(.readSelection(id: 1, readSequence: 1), panel: handlers.makePanel())
+        try await waitFor { !results.isEmpty }
+        XCTAssertEqual(results, [.failed(failure: .noPermission)])
+        XCTAssertEqual(probe.accessibilitySamples, 1)
+    }
+
+    @MainActor
     func testSelectionCancellationThroughEffectHandlersCompletesOnce() async throws {
         let clipboard = NamedClipboardReader()
         defer { clipboard.pasteboard.releaseGlobally() }
@@ -1768,7 +1791,7 @@ final class LookupBridgeTests: XCTestCase {
                     XCTFail("Timed out waiting for cancellation")
                 }
                 return .empty
-            })
+            }, webArea: { .unsupported })
         }, accessibilityTrusted: { true }, enableManualAccessibility: { pid in
             // This runs behind the cancelled probe on the serial AX queue.
             XCTAssertFalse(Thread.isMainThread)

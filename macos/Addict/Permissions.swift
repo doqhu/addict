@@ -17,8 +17,9 @@ enum PermissionAction {
     }
 }
 
-protocol PermissionProbe {
-    func accessibilityTrusted() -> Bool
+@MainActor
+protocol PermissionProbe: Sendable {
+    nonisolated func accessibilityTrusted() -> Bool
     func screenRecordingPreflight() -> Bool
     func requestAccessibility()
     func requestScreenRecording()
@@ -26,8 +27,6 @@ protocol PermissionProbe {
 }
 
 struct SystemPermissionProbe: PermissionProbe {
-    nonisolated init() {}
-
     nonisolated func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
     func screenRecordingPreflight() -> Bool { CGPreflightScreenCaptureAccess() }
 
@@ -92,8 +91,12 @@ final class PermissionService {
 
     nonisolated deinit {}
 
+    nonisolated func accessibilityTrusted() -> Bool {
+        probe.accessibilityTrusted()
+    }
+
     func sample() -> PermissionSample {
-        let accessibility = status(for: .read, granted: probe.accessibilityTrusted())
+        let accessibility = status(for: .read, granted: accessibilityTrusted())
         let screenRecording = status(for: .capture, granted: probe.screenRecordingPreflight())
         return PermissionSample(
             status: .init(accessibility: accessibility, screenRecording: screenRecording),
