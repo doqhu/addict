@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let profile = try Profile.resolve()
             let shortcutState = handlers.prepareShortcuts(for: panel)
             let permissions = handlers.observePermissions(for: panel)
+            handlers.firstRun.willPresent = { [weak self] in self?.panel.hideIfVisible() }
             let bindings: Bindings?
             if case let .bound(value) = shortcutState { bindings = value } else { bindings = nil }
             controller = try startLookup(in: profile, permissions: permissions, bindings: bindings,
@@ -140,10 +141,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showSettings() {
+        panel.hideIfVisible()
         handlers.settings.show()
     }
 
-    @objc private func showAbout() { about.show() }
+    @objc private func showAbout() {
+        panel.hideIfVisible()
+        about.show()
+    }
 
     @objc private func quit() { NSApp.terminate(nil) }
 
@@ -258,18 +263,24 @@ final class EffectHandlers: NSObject {
     nonisolated deinit {}
 
     func makePanel() -> LookupPanelController {
-        LookupPanelController(restart: { [weak self] in
+        // Settings opened from the panel hides it: the floating panel would cover the window.
+        weak var made: LookupPanelController?
+        let panel = LookupPanelController(restart: { [weak self] in
             self?.restart()
         }, openSettings: { [weak self] in
+            made?.hideIfVisible()
             self?.settings.show()
         }) { [weak self] event in
             guard let self else { return }
             if case .settingsOpened = event {
+                made?.hideIfVisible()
                 settings.show(.deepL)
             } else {
                 dispatch(event)
             }
         }
+        made = panel
+        return panel
     }
 
     func perform(_ effect: PanelEffect, panel: LookupPanelController) {

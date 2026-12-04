@@ -11,9 +11,13 @@ use addict_dictionary::{
 pub const WINDOW_TITLE: &str = "Welcome to Addict";
 pub const LANGUAGE_BODY: &str = "First, the language you want words explained in.";
 pub const SHORTCUTS_HEADING: &str = "Two shortcuts";
+/// The heading of the shortcuts step when the platform offers only Read.
+pub const SHORTCUT_HEADING: &str = "One shortcut";
 pub const READ_DESCRIPTION: &str = "Reads the selected text, or the copied text";
 pub const CAPTURE_DESCRIPTION: &str = "Reads text from an area you draw";
 pub const SHORTCUTS_NOTE: &str = "You can change them later in Settings.";
+/// The note under the shortcuts step when the platform offers only Read.
+pub const SHORTCUT_NOTE: &str = "You can change it later in Settings.";
 pub const HOW_IT_WORKS: &str = "How it works";
 pub const CONTINUE: &str = "Continue";
 pub const BACK: &str = "Back";
@@ -648,12 +652,14 @@ mod tests {
             "First, the language you want words explained in."
         );
         assert_eq!(SHORTCUTS_HEADING, "Two shortcuts");
+        assert_eq!(SHORTCUT_HEADING, "One shortcut");
         assert_eq!(
             READ_DESCRIPTION,
             "Reads the selected text, or the copied text"
         );
         assert_eq!(CAPTURE_DESCRIPTION, "Reads text from an area you draw");
         assert_eq!(SHORTCUTS_NOTE, "You can change them later in Settings.");
+        assert_eq!(SHORTCUT_NOTE, "You can change it later in Settings.");
         assert_eq!(HOW_IT_WORKS, "How it works");
         assert_eq!(CONTINUE, "Continue");
         assert_eq!(BACK, "Back");
