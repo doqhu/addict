@@ -402,6 +402,12 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         dispatch(.panelClosed)
     }
 
+    /// Hides the floating panel so a normal window (Settings, About, first run) is not covered by it.
+    func hideIfVisible() {
+        guard panel.isVisible else { return }
+        hide()
+    }
+
     /// Whether the field draws its focus ring and halo.
     var fieldShowsFocus: Bool { fieldFrame.editing }
 

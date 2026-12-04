@@ -562,7 +562,7 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
-    func testPanelCommandCommaOpensLastSettingsTabWithOneEvent() async throws {
+    func testPanelCommandCommaHidesPanelAndOpensLastSettingsTab() async throws {
         let snapshot = try await fixtureSnapshot(typing: "bank")
         var events: [LookupEvent] = []
         let handlers = EffectHandlers { events.append($0) }
@@ -584,12 +584,15 @@ final class LookupBridgeTests: XCTestCase {
 
         XCTAssertEqual(handlers.settings.selectedTab, .dictionaries)
         XCTAssertTrue(window.isVisible)
-        XCTAssertEqual(events.count, 1)
-        guard case .settingsOpened? = events.first else { return XCTFail("Expected SettingsOpened") }
+        // The floating panel hides so it does not cover Settings, and reports it like any shell hide.
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertEqual(events.count, 2)
+        guard case .panelClosed? = events.first else { return XCTFail("Expected PanelClosed") }
+        guard case .settingsOpened? = events.last else { return XCTFail("Expected SettingsOpened") }
     }
 
     @MainActor
-    func testPanelAddDeepLKeyOpensDeepLSettingsTabWithOneEvent() async throws {
+    func testPanelAddDeepLKeyHidesPanelAndOpensDeepLSettingsTab() async throws {
         let snapshot = try await fixtureSnapshot(typing: "bank")
         let noKey = Answer(label: "", word: nil, sentence: nil, pills: [], missing: nil,
                            source: "", whole: nil, noKey: true)
@@ -613,8 +616,11 @@ final class LookupBridgeTests: XCTestCase {
 
         XCTAssertEqual(handlers.settings.selectedTab, .deepL)
         XCTAssertTrue(window.isVisible)
-        XCTAssertEqual(events.count, 1)
-        guard case .settingsOpened? = events.first else { return XCTFail("Expected SettingsOpened") }
+        // The floating panel hides so it does not cover Settings, and reports it like any shell hide.
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertEqual(events.count, 2)
+        guard case .panelClosed? = events.first else { return XCTFail("Expected PanelClosed") }
+        guard case .settingsOpened? = events.last else { return XCTFail("Expected SettingsOpened") }
     }
 
     @MainActor
@@ -697,6 +703,8 @@ final class LookupBridgeTests: XCTestCase {
         let recoveryEyebrow = "Fixture recovery eyebrow"
         var events: [LookupEvent] = []
         let firstRun = FirstRunWindow { events.append($0) }
+        var presented = 0
+        firstRun.willPresent = { presented += 1 }
         defer { firstRun.tearDown() }
 
         func apply(_ phase: OfferPhase?, step: String? = nil, present: UInt64 = 1,
@@ -736,6 +744,7 @@ final class LookupBridgeTests: XCTestCase {
         let window = try XCTUnwrap(firstRun.window)
         XCTAssertTrue(window.isVisible)
         XCTAssertEqual(window.title, labels.windowTitle)
+        XCTAssertEqual(presented, 1)
         apply(.listing(step: .myLanguage), step: "Step 1 of 3")
         // Initialize SwiftUI's accessibility provider when this test runs by itself.
         let app = AXUIElementCreateApplication(getpid())
@@ -752,6 +761,10 @@ final class LookupBridgeTests: XCTestCase {
         apply(.listing(step: .shortcuts), step: "Step 2 of 3")
         try await expectText(shortcut.title, in: window)
         try await expectText(shortcut.binding, in: window)
+        // One row: the heading and note are singular.
+        try await expectText(labels.shortcutHeading, in: window)
+        try await expectText(labels.shortcutNote, in: window)
+        XCTAssertNil(swiftUIElement(in: window, label: labels.shortcutsHeading))
         XCTAssertEqual(Self.recorderCount(in: try XCTUnwrap(window.contentView)), 1)
         try pressSwiftUIControl(in: window, label: labels.back)
         guard case .offerBackPressed(id) = events.last else { return XCTFail("Expected Back") }

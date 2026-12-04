@@ -42,7 +42,8 @@ func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status 
             hasCapture: false, readBeforeShow: true, ocrLanguages: [],
             installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]",
             firstRun: FirstRunWording(
-                shortcutsBody: "They work in every app. Keep these or click one and press new keys.",
+                // One shortcut while hasCapture is false; make it plural with Capture.
+                shortcutsBody: "It works in every app. Keep it or click it and press new keys.",
                 readFallback: "the Selection or clipboard shortcut",
                 captureFallback: "the Screen region shortcut",
                 permissionNote: "The first time, macOS asks to allow Addict: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.",

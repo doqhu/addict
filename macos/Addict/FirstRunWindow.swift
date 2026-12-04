@@ -9,6 +9,8 @@ final class FirstRunWindow: NSObject, NSWindowDelegate {
     private let dispatch: (LookupEvent) -> Void
     private var present: UInt64 = 0
     private(set) var window: NSWindow?
+    /// Runs before the window is brought to the front, so the shell can hide the floating panel.
+    var willPresent: (() -> Void)?
 
     init(dispatch: @escaping (LookupEvent) -> Void) {
         self.dispatch = dispatch
@@ -47,6 +49,7 @@ final class FirstRunWindow: NSObject, NSWindowDelegate {
             window.center()
             self.window = window
         }
+        willPresent?()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         if newOffer && !offer.recovery {
@@ -144,7 +147,9 @@ private struct OfferPage: View {
             languagePicker(offer, labels, settings)
             hint(labels.myLanguageHint)
         case .listing(.shortcuts):
-            heading(labels.shortcutsHeading)
+            // The platform may offer only Read (no Capture without OCR).
+            let single = offer.firstRun?.shortcuts.count == 1
+            heading(single ? labels.shortcutHeading : labels.shortcutsHeading)
             if let firstRun = offer.firstRun {
                 Text(firstRun.shortcutsBody)
                 ForEach(firstRun.shortcuts, id: \.action) { row in
@@ -161,7 +166,7 @@ private struct OfferPage: View {
                     }
                 }
             }
-            hint(labels.shortcutsNote)
+            hint(single ? labels.shortcutNote : labels.shortcutsNote)
         case .listing:
             if offer.recovery { hint(offer.eyebrow) }
             heading(offer.recovery ? labels.recoveryHeading : labels.title)

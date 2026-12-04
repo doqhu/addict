@@ -838,6 +838,9 @@ pub struct OfferLabels {
     pub my_language_hint: String,
     pub shortcuts_heading: String,
     pub shortcuts_note: String,
+    /// The heading and note of the shortcuts step when it lists one shortcut.
+    pub shortcut_heading: String,
+    pub shortcut_note: String,
     pub how_it_works: String,
     pub body: String,
     pub installing_heading: String,
@@ -870,6 +873,8 @@ impl OfferLabels {
             my_language_hint: MY_LANGUAGE_HINT.into(),
             shortcuts_heading: SHORTCUTS_HEADING.into(),
             shortcuts_note: SHORTCUTS_NOTE.into(),
+            shortcut_heading: SHORTCUT_HEADING.into(),
+            shortcut_note: SHORTCUT_NOTE.into(),
             how_it_works: HOW_IT_WORKS.into(),
             body: BODY.into(),
             installing_heading: INSTALLING_HEADING.into(),
