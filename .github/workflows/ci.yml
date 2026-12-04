@@ -261,12 +261,48 @@ jobs:
           mv "$installation.copy" "$installation"
           flatpak list --runtime
 
+      # The SDK extensions come from Flathub, so an outage there fails the
+      # job without any fault in the change. If the install fails three
+      # times and the last failure is a network one (server error, rate
+      # limit, redirect loop, DNS, timeout, refused or reset connection,
+      # TLS), a pull request skips the build with a warning, so it can still
+      # merge; re-run the job once Flathub recovers. On main and in releases
+      # (workflow_call from a tag or a manual run) an outage still fails: a
+      # release needs the bundle. Any other failure, such as a ref that does
+      # not exist, is the manifest's and fails everywhere.
+      - name: Install the build dependencies from Flathub
+        id: deps
+        shell: bash
+        env:
+          TOLERATE_OUTAGE: ${{ github.event_name == 'pull_request' }}
+        run: |
+          log=$RUNNER_TEMP/deps.log
+          for attempt in 1 2 3; do
+            if flatpak-builder --install-deps-from=flathub --install-deps-only --disable-rofiles-fuse --state-dir "$RUNNER_TEMP/deps-state" "$RUNNER_TEMP/deps-build" packaging/flatpak/io.github.doqhu.Addict.yml 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            echo "Dependency install attempt $attempt failed"
+            [ "$attempt" = 3 ] || sleep $((attempt * 30))
+          done
+          outage='Server returned HTTP (5[0-9][0-9]|429)|Number of redirects hit maximum|Could not resolve|Timeout was reached|Failed to connect|Connection (refused|reset|timed out)|SSL|TLS'
+          if ! grep -Eq "$outage" "$log"; then
+            echo '::error::The build dependencies did not install, and Flathub reported no network failure.'
+            exit 1
+          fi
+          if [ "$TOLERATE_OUTAGE" != true ]; then
+            echo '::error::Flathub is failing, and the Flatpak build is required here.'
+            exit 1
+          fi
+          echo '::warning::Flathub is failing, so the Flatpak build was skipped. Re-run this job once Flathub recovers; main and releases still require it.'
+          echo 'flathub=down' >> "$GITHUB_OUTPUT"
+
       # The screenshots mirrored, with full URLs and committed to their own
       # ref, as Flathub's build makes them: the repo lint needs that. The
       # build and the repo stay outside the checkout. The addict module checks
       # its staged Rust crates and compiles offline. The bundle is uploaded
       # as a workflow artifact.
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        if: steps.deps.outputs.flathub != 'down'
         with:
           manifest-path: packaging/flatpak/io.github.doqhu.Addict.yml
           bundle: io.github.doqhu.Addict.flatpak
@@ -275,6 +311,7 @@ jobs:
           repo-dir: ../flatpak-repo
 
       - name: Check the installed Flatpak contents and Rust notices
+        if: steps.deps.outputs.flathub != 'down'
         shell: bash
         run: |
           bridge=$(find ../flatpak-build/files \( -iname '*addict-ffi*' -o -iname '*addict_ffi*' -o -iname '*addictbridge*' -o -iname '*uniffi*' -o -iname '*.xcframework' \) -print -quit)
@@ -297,12 +334,15 @@ jobs:
           python3 scripts/linux-workspace.py notices "${notices[0]}"
 
       - name: Lint the manifest
+        if: steps.deps.outputs.flathub != 'down'
         run: flatpak-builder-lint manifest packaging/flatpak/io.github.doqhu.Addict.yml
 
       - name: Lint the build
+        if: steps.deps.outputs.flathub != 'down'
         run: flatpak-builder-lint builddir ../flatpak-build
 
       - name: Lint the repository
+        if: steps.deps.outputs.flathub != 'down'
         run: flatpak-builder-lint repo ../flatpak-repo
 
   appimage:
