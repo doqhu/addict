@@ -165,8 +165,9 @@ A defaults key may already be absent on a fresh account.
    permission dialog and the panel changes to **Turn on the switch next to
    Addict** while access is off. **Open System Settings** should open
    Accessibility. Turn the switch on and return to TextEdit. The explainer
-   should clear on return. Press Read again. This build reaches the selection
-   effect and reports it unavailable.
+   should clear on return. Select `bank` in TextEdit and press Read again.
+   The panel should show the fixture article. Press Esc and check that
+   TextEdit receives typing without a click.
 4. Press **Allow Screen Recording…** once. With access still off, press
    **Open System Settings** and check the deep link. Enable Addict, decline or
    defer any system restart, then switch back to TextEdit. Check whether the
@@ -195,12 +196,8 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
 2. **Panel focus.** With the caret in TextEdit, open the Read explainer and
    check whether TextEdit remains the front app while the panel takes keyboard
    input. Press Esc and type at the caret. Repeat for Capture and for **Show**.
-3. **Pasteboard prompt.** Use a disposable Debug build with Accessibility
-   granted. In the `.readSelection` effect handler, temporarily call
-   `NSPasteboard.general.string(forType: .string)` and discard the result.
-   Copy a test word in TextEdit and trigger global Read. Record any prompt and
-   the result after allowing or denying it. Compare with ⌘V in the focused
-   lookup field. Record whether the pasteboard developer preview was enabled.
+3. **Pasteboard prompt.** Follow the selection-read checks below. Compare
+   the confirmed-empty Read with ⌘V in the focused lookup field.
    [Apple's pasteboard privacy documentation](https://developer.apple.com/documentation/Updates/AppKit#macOS-pasteboard-privacy)
 4. **Screen Recording re-prompt.** Use a disposable Debug build with Screen
    Recording granted. Temporarily call
@@ -211,6 +208,33 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    and previous observation. A single session only establishes behavior
    during that session.
    [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))
+
+## Check selection reads on both Macs
+
+Use the Release app, the fixture profile above and granted Accessibility on
+the Intel and Apple silicon Macs. Before each check, record
+`NSPasteboard.general.changeCount` outside Addict and confirm it is unchanged
+after Read. Use clipboard text that differs from the selected word in steps
+1–3. Run this command in a terminal in the test session.
+
+```sh
+swift -e 'import AppKit; print(NSPasteboard.general.changeCount)'
+```
+
+1. Select `bank` in TextEdit, Chrome and Xcode. Press Read in each app and
+   check for the fixture article. Press Esc and check that input returns to
+   the original app without a click.
+2. Select `bank` on a Safari page and press Read. Check for the fixture
+   article and an unchanged pasteboard change count.
+3. Leave `bank` selected in Slack, switch away, then switch back and press
+   Read immediately. Check that the first press shows the fixture article.
+4. Copy `bank` in TextEdit, then click to leave only a caret. Press Read and
+   check that the panel shows the fixture article from the clipboard.
+
+On macOS 27, record whether a pasteboard prompt appears for the confirmed
+empty selection and what happens after allowing or denying it. Check that
+selection reads show no pasteboard prompt. Record the OS build and pasteboard
+developer preview setting in [macOS 27 verdicts](macos-27-verdicts.md).
 
 ## Check Settings and Keychain on both Macs
 

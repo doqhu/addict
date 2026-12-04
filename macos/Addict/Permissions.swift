@@ -26,7 +26,9 @@ protocol PermissionProbe {
 }
 
 struct SystemPermissionProbe: PermissionProbe {
-    func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
+    nonisolated init() {}
+
+    nonisolated func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
     func screenRecordingPreflight() -> Bool { CGPreflightScreenCaptureAccess() }
 
     func requestAccessibility() {

@@ -224,6 +224,7 @@ final class EffectHandlers: NSObject {
     private let openURL: (URL) -> Void
     private let relaunch: Relaunch
     private let playback: PlaybackAdapter
+    private let selectionReader: SelectionReader
     private let permissions: PermissionService
     private let quit: () -> Void
     private lazy var shortcuts = Shortcuts { [weak self] state in
@@ -243,6 +244,7 @@ final class EffectHandlers: NSObject {
          chooseFile: @escaping @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void = EffectHandlers.openDictionary,
          openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
          permissions: PermissionService = PermissionService(),
+         selectionReader: SelectionReader? = nil,
          quit: @escaping () -> Void = { NSApp.terminate(nil) },
          relaunch: @escaping Relaunch = { url, configuration, completion in
              NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: completion)
@@ -257,6 +259,7 @@ final class EffectHandlers: NSObject {
         self.permissions = permissions
         self.quit = quit
         playback = PlaybackAdapter(dispatch: dispatch)
+        self.selectionReader = selectionReader ?? SelectionReader(dispatch: dispatch)
         super.init()
     }
 
@@ -302,7 +305,7 @@ final class EffectHandlers: NSObject {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case let .readSelection(id, _):
-            dispatch(.selectionRead(id: id, result: .failed(failure: .unavailable)))
+            selectionReader.read(id: id)
         case let .captureArea(id, _, _):
             dispatch(.areaCaptured(id: id, result: .failed(failure: .unavailable), captureMs: nil))
         case let .recognize(id, _, _, _):
@@ -340,6 +343,7 @@ final class EffectHandlers: NSObject {
             quit()
         case let .cancel(id):
             playback.cancel(id: id)
+            selectionReader.cancel(id: id)
         case .recordCapture, .recordLookup, .recordOnline:
             break
         }
@@ -381,6 +385,11 @@ final class EffectHandlers: NSObject {
         workspace.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(permissionContextChanged),
                               name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(frontAppActivated(_:)),
+                              name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        if let app = NSWorkspace.shared.frontmostApplication {
+            selectionReader.appActivated(pid: app.processIdentifier, bundleID: app.bundleIdentifier)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(permissionContextChanged),
             name: NSApplication.didBecomeActiveNotification, object: NSApp)
         return initial
@@ -398,6 +407,17 @@ final class EffectHandlers: NSObject {
         DispatchQueue.main.async { [weak self] in
             guard let self, let panel = permissionPanel else { return }
             _ = recheckPermissions(panel: panel)
+        }
+    }
+
+    @objc private nonisolated func frontAppActivated(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+            return
+        }
+        let pid = app.processIdentifier
+        let bundleID = app.bundleIdentifier
+        DispatchQueue.main.async { [weak self] in
+            self?.selectionReader.appActivated(pid: pid, bundleID: bundleID)
         }
     }
 
