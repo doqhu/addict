@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/doqhu/addict/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### Features
+
+* **macos:** add the native Mac app ([#39](https://github.com/doqhu/addict/issues/39)) ([1feacc4](https://github.com/doqhu/addict/commit/1feacc40e9181dd36ec44759a05fdf5e6e798e6f))
+
+
+### Bug Fixes
+
+* **macos:** singular first-run shortcut copy, save the panel's language choice, keep windows above the panel ([#42](https://github.com/doqhu/addict/issues/42)) ([33899c9](https://github.com/doqhu/addict/commit/33899c93c43baec8769104b158a0e0a122348ed7))
+* **release:** unblock the signed Mac candidate and the AppImage inputs ([#41](https://github.com/doqhu/addict/issues/41)) ([7530667](https://github.com/doqhu/addict/commit/75306678a54b382b601b0840b3ee44cbe5e40976))
+
 ## [0.6.0](https://github.com/doqhu/addict/compare/v0.5.0...v0.6.0) (2026-11-27)
 
 
