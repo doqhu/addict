@@ -16,7 +16,9 @@ impl From<addict_core::failure::selection::SelectionFailure> for SelectionFailur
             addict_core::failure::selection::SelectionFailure::WrongApp => Self::WrongApp,
             addict_core::failure::selection::SelectionFailure::Unavailable => Self::Unavailable,
             addict_core::failure::selection::SelectionFailure::Cancelled => Self::Cancelled,
-            addict_core::failure::selection::SelectionFailure::CopyUnverified => Self::CopyUnverified,
+            addict_core::failure::selection::SelectionFailure::CopyUnverified => {
+                Self::CopyUnverified
+            }
         }
     }
 }
