@@ -24,25 +24,24 @@ nonisolated protocol AXSelectionProbe {
 
 // Each read owns its probe on the serial AX queue. Both steps use the same focus.
 nonisolated final class SystemAXSelectionProbe: AXSelectionProbe {
-    private static let messagingTimeout: Float = 0.3
     private static let log = Logger(subsystem: "app.addict", category: "Selection")
-    private let deadline: ContinuousClock.Instant
+    private let ax: SelectionAXAccess
     private var focused: AXUIElement?
 
     init(deadline: ContinuousClock.Instant) {
-        self.deadline = deadline
+        ax = SelectionAXAccess(deadline: deadline)
     }
 
     func focusedSelection() -> AXSelection {
-        focused = focusedElement()
-        guard let focused, setTimeout(on: focused) else { return .unsupported }
+        focused = ax.systemElement(kAXFocusedUIElementAttribute)
+        guard let focused, ax.setTimeout(on: focused) else { return .unsupported }
         var value: CFTypeRef?
         switch AXUIElementCopyAttributeValue(focused, kAXSelectedTextAttribute as CFString, &value) {
         case .success:
             return AXSelection(value)
         case .noValue:
             // Some editors omit selected text at the caret but expose its range.
-            guard let range = attribute(kAXSelectedTextRangeAttribute, of: focused),
+            guard let range = ax.attribute(kAXSelectedTextRangeAttribute, of: focused),
                   CFGetTypeID(range) == AXValueGetTypeID() else { return .unsupported }
             var selection = CFRange()
             guard AXValueGetValue(range as! AXValue, .cfRange, &selection),
@@ -56,24 +55,24 @@ nonisolated final class SystemAXSelectionProbe: AXSelectionProbe {
     func webAreaSelection() -> AXSelection {
         var element = focused
         for _ in 0..<30 {
-            guard let current = element, ContinuousClock.now < deadline else { break }
-            if attribute(kAXRoleAttribute, of: current) as? String == "AXWebArea" {
-                guard let range = attribute("AXSelectedTextMarkerRange", of: current),
-                      setTimeout(on: current) else { return .unsupported }
+            guard let current = element, ContinuousClock.now < ax.deadline else { break }
+            if ax.attribute(kAXRoleAttribute, of: current) as? String == "AXWebArea" {
+                guard let range = ax.attribute("AXSelectedTextMarkerRange", of: current),
+                      ax.setTimeout(on: current) else { return .unsupported }
                 var value: CFTypeRef?
                 let result = AXUIElementCopyParameterizedAttributeValue(
                     current, "AXStringForTextMarkerRange" as CFString, range, &value
                 )
                 return result == .success ? AXSelection(value) : .unsupported
             }
-            element = axElement(attribute(kAXParentAttribute, of: current))
+            element = ax.element(ax.attribute(kAXParentAttribute, of: current))
         }
         return .unsupported
     }
 
     static func enableManualAccessibility(pid: pid_t) {
         let application = AXUIElementCreateApplication(pid)
-        let timeout = AXUIElementSetMessagingTimeout(application, messagingTimeout)
+        let timeout = AXUIElementSetMessagingTimeout(application, SelectionAXAccess.messagingTimeout)
         let result = timeout == .success
             ? AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             : timeout
@@ -81,41 +80,35 @@ nonisolated final class SystemAXSelectionProbe: AXSelectionProbe {
             log.debug("AXManualAccessibility failed for pid \(pid): \(result.rawValue)")
         }
     }
+}
 
-    private func focusedElement() -> AXUIElement? {
+nonisolated struct SelectionAXAccess {
+    static let messagingTimeout: Float = 0.3
+    let deadline: ContinuousClock.Instant
+
+    func systemElement(_ name: String) -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         // A timeout set on the system-wide element affects the entire process.
         defer { _ = AXUIElementSetMessagingTimeout(system, 0) }
-        return axElement(attribute(kAXFocusedUIElementAttribute, of: system))
+        return element(attribute(name, of: system))
     }
 
-    private func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+    func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
         guard setTimeout(on: element) else { return nil }
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 
-    private func setTimeout(on element: AXUIElement) -> Bool {
+    func setTimeout(on element: AXUIElement) -> Bool {
         let remaining = ContinuousClock.now.duration(to: deadline).components
         let seconds = Float(remaining.seconds) + Float(remaining.attoseconds) / 1e18
         guard seconds > 0 else { return false }
         return AXUIElementSetMessagingTimeout(element, min(Self.messagingTimeout, seconds)) == .success
     }
 
-    private func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+    func element(_ value: CFTypeRef?) -> AXUIElement? {
         guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)
-    }
-}
-
-@MainActor
-protocol ClipboardReader {
-    func readString() -> String?
-}
-
-struct SystemClipboardReader: ClipboardReader {
-    func readString() -> String? {
-        NSPasteboard.general.string(forType: .string)
     }
 }
 
@@ -123,36 +116,44 @@ struct SystemClipboardReader: ClipboardReader {
 final class SelectionReader {
     private let queue = DispatchQueue(label: "io.github.doqhu.Addict.Selection", qos: .userInitiated)
     private let makeProbe: @Sendable (ContinuousClock.Instant) -> any AXSelectionProbe
+    private let makeCopier: @Sendable (ContinuousClock.Instant) -> any SelectionCopier
+    private let makePasteboard: @Sendable () -> NSPasteboard
     private let accessibilityTrusted: @Sendable () -> Bool
     private let enableManualAccessibility: @Sendable (pid_t) -> Void
-    private let clipboard: any ClipboardReader
     private let dispatch: (LookupEvent) -> Void
-    private var outstanding: Set<UInt64> = []
+    private let outstanding = OSAllocatedUnfairLock(initialState: Set<UInt64>())
 
     init(makeProbe: @escaping @Sendable (ContinuousClock.Instant) -> any AXSelectionProbe = {
              SystemAXSelectionProbe(deadline: $0)
          },
          accessibilityTrusted: @escaping @Sendable () -> Bool,
          enableManualAccessibility: @escaping @Sendable (pid_t) -> Void = SystemAXSelectionProbe.enableManualAccessibility,
-         clipboard: any ClipboardReader = SystemClipboardReader(),
+         makeCopier: @escaping @Sendable (ContinuousClock.Instant) -> any SelectionCopier = {
+             SystemSelectionCopier(deadline: $0)
+         },
+         makePasteboard: @escaping @Sendable () -> NSPasteboard = { .general },
          dispatch: @escaping (LookupEvent) -> Void) {
         self.makeProbe = makeProbe
+        self.makeCopier = makeCopier
+        self.makePasteboard = makePasteboard
         self.accessibilityTrusted = accessibilityTrusted
         self.enableManualAccessibility = enableManualAccessibility
-        self.clipboard = clipboard
         self.dispatch = dispatch
     }
 
     nonisolated deinit {}
 
     func read(id: UInt64) {
-        guard outstanding.insert(id).inserted else { return }
-        queue.async { [makeProbe, accessibilityTrusted] in
+        guard outstanding.withLock({ $0.insert(id).inserted }) else { return }
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(900))
+        queue.async { [makeProbe, makeCopier, makePasteboard, accessibilityTrusted, outstanding] in
+            let isPending = { outstanding.withLock { $0.contains(id) } }
+            guard isPending() else { return }
             guard accessibilityTrusted() else {
                 DispatchQueue.main.async { self.finish(id, with: .failed(failure: .noPermission)) }
                 return
             }
-            let probe = makeProbe(ContinuousClock.now.advanced(by: .milliseconds(800)))
+            let probe = makeProbe(deadline)
             let selection: AXSelection = switch probe.focusedSelection() {
             case .unsupported: probe.webAreaSelection()
             case .empty:
@@ -163,16 +164,53 @@ final class SelectionReader {
                 }
             case let .text(text): .text(text)
             }
-            DispatchQueue.main.async { [self] in
-                guard outstanding.contains(id) else { return }
-                let result: SelectionResult = switch selection {
-                case let .text(text): .success(text: SelectionText(selection: text, clipboard: nil))
-                case .empty: .success(text: SelectionText(selection: nil, clipboard: clipboard.readString()))
-                case .unsupported: .failed(failure: .unavailable)
-                }
-                finish(id, with: result)
+            guard isPending() else { return }
+            let result: SelectionResult = switch selection {
+            case let .text(text):
+                .success(text: SelectionText(selection: text, clipboard: nil))
+            case .empty:
+                .success(text: SelectionText(selection: nil, clipboard: makePasteboard().string(forType: .string)))
+            case .unsupported:
+                Self.copySelection(using: makeCopier(deadline), on: makePasteboard(),
+                                   deadline: deadline, isPending: isPending)
             }
+            DispatchQueue.main.async { self.finish(id, with: result) }
         }
+    }
+
+    private nonisolated static func copySelection(
+        using copier: any SelectionCopier, on pasteboard: NSPasteboard,
+        deadline: ContinuousClock.Instant, isPending: () -> Bool
+    ) -> SelectionResult {
+        guard let saved = SavedPasteboard(pasteboard, deadline: deadline) else {
+            return .failed(failure: .copyUnverified)
+        }
+        guard let pid = copier.frontPID() else { return .failed(failure: .unavailable) }
+        guard isPending() else { return .failed(failure: .cancelled) }
+        guard saved.changeCount == pasteboard.changeCount else { return .failed(failure: .copyUnverified) }
+        defer { saved.restoreIfChanged(on: pasteboard) }
+
+        // Leave time after menu verification for the keystroke, and after the
+        // keystroke for one final AX focus check and pasteboard restoration.
+        let menuDeadline = deadline.advanced(by: menuCopyDeadlineOffset)
+        let keyDeadline = deadline.advanced(by: .milliseconds(-50))
+        if ContinuousClock.now < menuDeadline {
+            let menuGeneration = pasteboard.changeCount
+            let text = copier.pressMenuCopy(pid: pid)
+                ? saved.freshText(on: pasteboard, since: menuGeneration, deadline: menuDeadline)
+                : nil
+            guard copier.frontPID() == pid else { return .failed(failure: .wrongApp) }
+            if let text { return .success(text: SelectionText(selection: text, clipboard: nil)) }
+        }
+
+        guard isPending() else { return .failed(failure: .cancelled) }
+        guard ContinuousClock.now < keyDeadline else { return .failed(failure: .copyUnverified) }
+        let keyGeneration = pasteboard.changeCount
+        copier.postCommandC()
+        let text = saved.freshText(on: pasteboard, since: keyGeneration, deadline: keyDeadline)
+        guard copier.frontPID() == pid else { return .failed(failure: .wrongApp) }
+        guard let text else { return .failed(failure: .copyUnverified) }
+        return .success(text: SelectionText(selection: text, clipboard: nil))
     }
 
     func cancel(id: UInt64) {
@@ -187,7 +225,7 @@ final class SelectionReader {
     }
 
     private func finish(_ id: UInt64, with result: SelectionResult) {
-        guard outstanding.remove(id) != nil else { return }
+        guard outstanding.withLock({ $0.remove(id) != nil }) else { return }
         dispatch(.selectionRead(id: id, result: result))
     }
 }
