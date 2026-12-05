@@ -107,14 +107,69 @@ nonisolated private struct FakeAXSelectionProbe: AXSelectionProbe {
     }
 }
 
-@MainActor
-private final class NamedClipboardReader: ClipboardReader {
-    let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
-    private(set) var reads = 0
+nonisolated private final class NamedSelectionPasteboard: Sendable {
+    private let name = UUID().uuidString
+    private let acquisitions = OSAllocatedUnfairLock(initialState: 0)
+    var pasteboard: NSPasteboard { NSPasteboard(name: NSPasteboard.Name(name)) }
+    var reads: Int { acquisitions.withLock { $0 } }
 
-    func readString() -> String? {
-        reads += 1
-        return pasteboard.string(forType: .string)
+    func acquire() -> NSPasteboard {
+        XCTAssertFalse(Thread.isMainThread)
+        acquisitions.withLock { $0 += 1 }
+        return pasteboard
+    }
+}
+
+private final class UnreadablePasteboardData: NSObject, NSPasteboardItemDataProvider {
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
+                    provideDataForType type: NSPasteboard.PasteboardType) {}
+}
+
+nonisolated private final class FakeSelectionCopier: SelectionCopier, Sendable {
+    enum Call: Equatable, Sendable {
+        case menu(pid_t)
+        case commandC
+    }
+
+    private let clipboard: NamedSelectionPasteboard
+    private let pid: OSAllocatedUnfairLock<pid_t?>
+    private let menuCopy: (@Sendable (NSPasteboard) -> Void)?
+    private let commandC: @Sendable (NSPasteboard) -> Void
+    private let switchAfter: Call?
+    private let copyCalls = OSAllocatedUnfairLock(initialState: [Call]())
+    var calls: [Call] { copyCalls.withLock { $0 } }
+
+    init(clipboard: NamedSelectionPasteboard, pid: pid_t? = 123,
+         menuCopy: (@Sendable (NSPasteboard) -> Void)? = nil,
+         commandC: @escaping @Sendable (NSPasteboard) -> Void = { _ in },
+         switchAfter: Call? = nil) {
+        self.clipboard = clipboard
+        self.pid = OSAllocatedUnfairLock(initialState: pid)
+        self.menuCopy = menuCopy
+        self.commandC = commandC
+        self.switchAfter = switchAfter
+    }
+
+    func frontPID() -> pid_t? {
+        XCTAssertFalse(Thread.isMainThread)
+        return pid.withLock { $0 }
+    }
+
+    func pressMenuCopy(pid: pid_t) -> Bool {
+        XCTAssertFalse(Thread.isMainThread)
+        let call = Call.menu(pid)
+        copyCalls.withLock { $0.append(call) }
+        guard let menuCopy else { return false }
+        menuCopy(clipboard.pasteboard)
+        if switchAfter == call { self.pid.withLock { $0 = 456 } }
+        return true
+    }
+
+    func postCommandC() {
+        XCTAssertFalse(Thread.isMainThread)
+        copyCalls.withLock { $0.append(.commandC) }
+        commandC(clipboard.pasteboard)
+        if switchAfter == .commandC { pid.withLock { $0 = 456 } }
     }
 }
 
@@ -1690,7 +1745,7 @@ final class LookupBridgeTests: XCTestCase {
 
     @MainActor
     func testSelectionReaderUsesClipboardOnlyForConfirmedEmptiness() async throws {
-        let clipboard = NamedClipboardReader()
+        let clipboard = NamedSelectionPasteboard()
         defer { clipboard.pasteboard.releaseGlobally() }
         clipboard.pasteboard.clearContents()
         XCTAssertTrue(clipboard.pasteboard.setString("bank", forType: .string))
@@ -1701,7 +1756,6 @@ final class LookupBridgeTests: XCTestCase {
             (.empty, .text("shore"), .success(text: SelectionText(selection: "shore", clipboard: nil)), 0),
             (.empty, .unsupported, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
             (.unsupported, .empty, .success(text: SelectionText(selection: nil, clipboard: "bank")), 1),
-            (.unsupported, .unsupported, .failed(failure: .unavailable), 0),
         ]
         for (index, test) in cases.enumerated() {
             let (focused, webArea, expected, reads) = test
@@ -1719,7 +1773,10 @@ final class LookupBridgeTests: XCTestCase {
             }, accessibilityTrusted: {
                 XCTAssertFalse(Thread.isMainThread)
                 return true
-            }, clipboard: clipboard) { event in
+            }, makeCopier: { _ in
+                XCTFail("Copy fallback was unexpected")
+                return FakeSelectionCopier(clipboard: clipboard)
+            }, makePasteboard: clipboard.acquire) { event in
                 guard case let .selectionRead(request, result) = event else {
                     return XCTFail("Expected SelectionRead")
                 }
@@ -1736,15 +1793,192 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testSelectionReaderVerifiesEachCopyAndRestoresEveryPasteboardItem() async throws {
+        let clipboard = NamedSelectionPasteboard()
+        let pasteboard = clipboard.pasteboard
+        defer { pasteboard.releaseGlobally() }
+        let png = try XCTUnwrap(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        ))
+        let html = Data("<b>bank</b>".utf8)
+        let copyWord: @Sendable (NSPasteboard) -> Void = { board in
+            board.clearContents()
+            XCTAssertTrue(board.setString("shore", forType: .string))
+        }
+        let copyStale: @Sendable (NSPasteboard) -> Void = { board in
+            board.clearContents()
+            XCTAssertTrue(board.setString("bank", forType: .string))
+        }
+        let copyEmpty: @Sendable (NSPasteboard) -> Void = { board in
+            board.clearContents()
+            XCTAssertTrue(board.setString("", forType: .string))
+        }
+        let copyImage: @Sendable (NSPasteboard) -> Void = { board in
+            board.clearContents()
+            XCTAssertTrue(board.setData(png, forType: .png))
+        }
+        let success = SelectionResult.success(text: SelectionText(selection: "shore", clipboard: nil))
+        let unverified = SelectionResult.failed(failure: .copyUnverified)
+        let wrongApp = SelectionResult.failed(failure: .wrongApp)
+        let menu = FakeSelectionCopier.Call.menu(123)
+        let both: [FakeSelectionCopier.Call] = [menu, .commandC]
+        let unreadableCase = "menu with an unreadable saved type"
+        let unreadableType = NSPasteboard.PasteboardType("io.github.doqhu.Addict.tests.unreadable")
+        let cases: [(String, FakeSelectionCopier, SelectionResult, [FakeSelectionCopier.Call], Bool)] = [
+            ("menu", .init(clipboard: clipboard, menuCopy: copyWord), success, [menu], true),
+            (unreadableCase, .init(clipboard: clipboard, menuCopy: copyWord), success, [menu], true),
+            ("no enabled menu item", .init(clipboard: clipboard, commandC: copyWord), success, both, true),
+            ("unchanged menu", .init(clipboard: clipboard, menuCopy: { _ in }, commandC: copyWord),
+             success, both, true),
+            ("wrong app after menu", .init(clipboard: clipboard, menuCopy: copyWord, switchAfter: menu),
+             wrongApp, [menu], true),
+            ("wrong app after keystroke", .init(clipboard: clipboard, commandC: copyWord, switchAfter: .commandC),
+             wrongApp, both, true),
+            ("unchanged twice", .init(clipboard: clipboard, menuCopy: { _ in }), unverified, both, false),
+            ("stale twice", .init(clipboard: clipboard, menuCopy: copyStale, commandC: copyStale),
+             unverified, both, true),
+            ("empty string", .init(clipboard: clipboard, commandC: copyEmpty), unverified, both, true),
+            ("no text", .init(clipboard: clipboard, menuCopy: copyImage), unverified, both, true),
+            ("no focused application", .init(clipboard: clipboard, pid: nil), .failed(failure: .unavailable),
+             [], false),
+        ]
+        for (index, test) in cases.enumerated() {
+            let (label, copier, expected, calls, restored) = test
+            let image = NSPasteboardItem()
+            XCTAssertTrue(image.setData(png, forType: .png))
+            let text = NSPasteboardItem()
+            XCTAssertTrue(text.setString("bank", forType: .string))
+            XCTAssertTrue(text.setData(html, forType: .html))
+            if label == unreadableCase {
+                XCTAssertTrue(text.setDataProvider(UnreadablePasteboardData(), forTypes: [unreadableType]))
+            }
+            pasteboard.clearContents()
+            XCTAssertTrue(pasteboard.writeObjects([image, text]))
+            if label == unreadableCase {
+                let savedText = pasteboard.pasteboardItems?.last
+                XCTAssertEqual(savedText?.types.contains(unreadableType), true)
+                XCTAssertNil(savedText?.data(forType: unreadableType))
+            }
+            let generation = pasteboard.changeCount
+
+            var results: [SelectionResult] = []
+            let id = UInt64(index)
+            let reader = SelectionReader(makeProbe: { _ in
+                FakeAXSelectionProbe(focused: { .unsupported }, webArea: { .unsupported })
+            }, accessibilityTrusted: { true }, makeCopier: { _ in copier },
+               makePasteboard: clipboard.acquire) { event in
+                guard case let .selectionRead(request, result) = event else {
+                    return XCTFail("Expected SelectionRead")
+                }
+                XCTAssertEqual(request, id, label)
+                results.append(result)
+            }
+            reader.read(id: id)
+            try await waitFor { !results.isEmpty }
+            XCTAssertEqual(results, [expected], label)
+            XCTAssertEqual(copier.calls, calls, label)
+            XCTAssertEqual(pasteboard.changeCount == generation, !restored, label)
+            guard let items = pasteboard.pasteboardItems, items.count == 2 else {
+                XCTFail("\(label): expected two restored items")
+                continue
+            }
+            let imageTypes: Set<NSPasteboard.PasteboardType> = restored ? [.png, SavedPasteboard.transientType] : [.png]
+            XCTAssertEqual(Set(items[0].types), imageTypes, label)
+            XCTAssertEqual(items[0].data(forType: .png), png, label)
+            XCTAssertEqual(items[0].data(forType: SavedPasteboard.transientType), restored ? Data() : nil, label)
+            XCTAssertEqual(Set(items[1].types), [.string, .html], label)
+            XCTAssertEqual(items[1].string(forType: .string), "bank", label)
+            XCTAssertEqual(items[1].data(forType: .html), html, label)
+        }
+    }
+
+    @MainActor
+    func testSelectionReaderPollsForCopyAndRestoresAnEmptyPasteboardWithAMarker() async throws {
+        let clipboard = NamedSelectionPasteboard()
+        let pasteboard = clipboard.pasteboard
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+        let copier = FakeSelectionCopier(clipboard: clipboard, commandC: { _ in
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(30)) {
+                let board = clipboard.pasteboard
+                board.clearContents()
+                XCTAssertTrue(board.setString("shore", forType: .string))
+            }
+        })
+        var result: SelectionResult?
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: { .unsupported }, webArea: { .unsupported })
+        }, accessibilityTrusted: { true }, makeCopier: { _ in copier },
+           makePasteboard: clipboard.acquire) { event in
+            guard case let .selectionRead(id, outcome) = event else { return XCTFail("Expected SelectionRead") }
+            XCTAssertEqual(id, 1)
+            result = outcome
+        }
+
+        reader.read(id: 1)
+        try await waitFor { result != nil }
+        XCTAssertEqual(result, .success(text: SelectionText(selection: "shore", clipboard: nil)))
+        let items = try XCTUnwrap(pasteboard.pasteboardItems)
+        XCTAssertEqual(items.map(\.types), [[SavedPasteboard.transientType]])
+        XCTAssertEqual(items.first?.data(forType: SavedPasteboard.transientType), Data())
+    }
+
+    @MainActor
+    func testSelectionCancellationDuringCopyRestoresOnceAndDropsTheLateResult() async throws {
+        let clipboard = NamedSelectionPasteboard()
+        let pasteboard = clipboard.pasteboard
+        pasteboard.clearContents()
+        XCTAssertTrue(pasteboard.setString("bank", forType: .string))
+        defer { pasteboard.releaseGlobally() }
+        let copying = expectation(description: "Menu copy changed the pasteboard")
+        let drained = expectation(description: "Selection queue drained")
+        let resumeCopy = DispatchSemaphore(value: 0)
+        let copier = FakeSelectionCopier(clipboard: clipboard, menuCopy: { board in
+            board.clearContents()
+            XCTAssertTrue(board.setString("shore", forType: .string))
+            copying.fulfill()
+            if resumeCopy.wait(timeout: .now() + 2) != .success {
+                XCTFail("Timed out waiting for cancellation")
+            }
+        })
+        var results: [SelectionResult] = []
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: { .unsupported }, webArea: { .unsupported })
+        }, accessibilityTrusted: { true }, enableManualAccessibility: { _ in
+            DispatchQueue.main.async { drained.fulfill() }
+        }, makeCopier: { _ in copier }, makePasteboard: clipboard.acquire) { event in
+            guard case let .selectionRead(id, result) = event else { return XCTFail("Expected SelectionRead") }
+            XCTAssertEqual(id, 1)
+            results.append(result)
+        }
+
+        reader.read(id: 1)
+        await fulfillment(of: [copying], timeout: 2)
+        let copiedGeneration = pasteboard.changeCount
+        reader.cancel(id: 1)
+        reader.cancel(id: 1)
+        XCTAssertEqual(results, [.failed(failure: .cancelled)])
+        XCTAssertEqual(pasteboard.string(forType: .string), "shore")
+        resumeCopy.signal()
+        reader.appActivated(pid: 123, bundleID: nil)
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(results, [.failed(failure: .cancelled)])
+        XCTAssertEqual(copier.calls, [.menu(123)])
+        XCTAssertEqual(pasteboard.changeCount, copiedGeneration + 1)
+        XCTAssertEqual(pasteboard.string(forType: .string), "bank")
+        XCTAssertEqual(pasteboard.pasteboardItems?.first?.data(forType: SavedPasteboard.transientType), Data())
+    }
+
+    @MainActor
     func testUntrustedSelectionReadSkipsAXAndClipboard() async throws {
-        let clipboard = NamedClipboardReader()
+        let clipboard = NamedSelectionPasteboard()
         defer { clipboard.pasteboard.releaseGlobally() }
         let changeCount = clipboard.pasteboard.changeCount
         var results: [SelectionResult] = []
         let reader = SelectionReader(makeProbe: { _ in
             XCTFail("An untrusted read must skip the AX probe")
             return FakeAXSelectionProbe(focused: { .unsupported })
-        }, accessibilityTrusted: { false }, clipboard: clipboard) { event in
+        }, accessibilityTrusted: { false }, makePasteboard: clipboard.acquire) { event in
             guard case let .selectionRead(id, result) = event else {
                 return XCTFail("Expected SelectionRead")
             }
@@ -1775,7 +2009,7 @@ final class LookupBridgeTests: XCTestCase {
 
     @MainActor
     func testSelectionCancellationThroughEffectHandlersCompletesOnce() async throws {
-        let clipboard = NamedClipboardReader()
+        let clipboard = NamedSelectionPasteboard()
         defer { clipboard.pasteboard.releaseGlobally() }
         clipboard.pasteboard.clearContents()
         XCTAssertTrue(clipboard.pasteboard.setString("bank", forType: .string))
@@ -1797,7 +2031,7 @@ final class LookupBridgeTests: XCTestCase {
             XCTAssertFalse(Thread.isMainThread)
             XCTAssertEqual(pid, 123)
             DispatchQueue.main.async { drained.fulfill() }
-        }, clipboard: clipboard) { event in
+        }, makePasteboard: clipboard.acquire) { event in
             guard case let .selectionRead(id, result) = event else {
                 return XCTFail("Expected SelectionRead")
             }
@@ -1825,7 +2059,7 @@ final class LookupBridgeTests: XCTestCase {
     func testReadEffectCompletesBeforeTheControllerShowsAndKeysThePanel() async throws {
         let profile = try fixtureProfile()
         defer { try? FileManager.default.removeItem(at: profile) }
-        let clipboard = NamedClipboardReader()
+        let clipboard = NamedSelectionPasteboard()
         defer { clipboard.pasteboard.releaseGlobally() }
         var controller: LookupController?
         var steps: [String] = []
@@ -1834,7 +2068,7 @@ final class LookupBridgeTests: XCTestCase {
         let panel = LookupPanelController { _ in }
         let reader = SelectionReader(makeProbe: { _ in
             FakeAXSelectionProbe(focused: { .text("bank") })
-        }, accessibilityTrusted: { true }, clipboard: clipboard) { event in
+        }, accessibilityTrusted: { true }, makePasteboard: clipboard.acquire) { event in
             guard case let .selectionRead(id, result) = event else {
                 return XCTFail("Expected SelectionRead")
             }

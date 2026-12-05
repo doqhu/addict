@@ -260,7 +260,9 @@ final class EffectHandlers: NSObject {
         self.quit = quit
         playback = PlaybackAdapter(dispatch: dispatch)
         self.selectionReader = selectionReader ?? SelectionReader(
-            accessibilityTrusted: { permissions.accessibilityTrusted() }, dispatch: dispatch
+            accessibilityTrusted: { permissions.accessibilityTrusted() },
+            makeCopier: { SystemSelectionCopier(deadline: $0) },
+            dispatch: dispatch
         )
         super.init()
     }

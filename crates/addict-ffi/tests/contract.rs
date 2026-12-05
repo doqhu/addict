@@ -11,6 +11,7 @@ use addict_ffi as bridge;
 fn result_families_keep_shell_failures_and_controller_endings_distinct() {
     for result in [
         Err(Ended::Shell(selection::SelectionFailure::Unavailable)),
+        Err(Ended::Shell(selection::SelectionFailure::CopyUnverified)),
         Err(Ended::DeadlinePassed),
         Err(Ended::Unfinished),
         Ok(controller::SelectionText {
