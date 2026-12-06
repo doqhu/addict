@@ -155,8 +155,8 @@ use std::{
 
 use addict_controller::{
     self as controller, ArticleId, Bindings as ControllerBindings, Controller, Dispatcher, Effect,
-    InstallHint, InstallHints, OfferId, OfferPhase, Permission, Permissions, Platform, RequestId,
-    ShortcutNames, ShortcutState, StartFacts, ViewState,
+    InstallHint, InstallHints, OfferId, OfferPhase, Permission, Permissions, Platform, ReadMode,
+    RequestId, ShortcutNames, ShortcutState, StartFacts, ViewState,
     deadlines::{
         BIND_ANSWER_LIMIT, BIND_START_LIMIT, KEY_SAVE_LIMIT, SHELL_QUIT_LIMIT, STARTUP_LIMIT,
         STARTUP_READ_LIMIT,
@@ -487,11 +487,12 @@ struct Copying {
     read: Option<ClipboardRead>,
 }
 
-/// One read of the primary selection and the clipboard.
+/// One read of the sources specified by mode.
 struct ClipboardRead {
     /// The controller's request; its result event carries it back.
     id: RequestId,
-    /// Cancels both reads; `None` while the window is not yet active and
+    mode: ReadMode,
+    /// Cancels the GTK reads; `None` while the window is not yet active and
     /// nothing is read.
     cancellable: Option<gio::Cancellable>,
 }
@@ -756,7 +757,10 @@ impl Session {
     /// ends what the window shows now. Whether a read ran.
     fn give_up_read(&mut self) -> bool {
         let read = self.copying.read.is_some();
-        if self.view_state.reading_source == Some(Source::Clipboard) {
+        if matches!(
+            self.view_state.reading_source,
+            Some(Source::Clipboard | Source::Copied)
+        ) {
             self.set_reading_source(None);
         }
         read
@@ -800,13 +804,14 @@ impl Session {
     /// the window waits with the source clipboard, and the GTK reads start
     /// once the window is active, at once when it is. A press that a newer
     /// one has replaced is given up.
-    fn read_selection(&mut self, id: RequestId, read_sequence: u64) {
+    fn read_selection(&mut self, id: RequestId, read_sequence: u64, mode: ReadMode) {
         if read_sequence != self.read_sequence {
             self.send_selection(id, Err(Ended::Shell(SelectionFailure::Cancelled)));
             return;
         }
         self.copying.read = Some(ClipboardRead {
             id,
+            mode,
             cancellable: None,
         });
         self.render_window();
@@ -823,10 +828,7 @@ impl Session {
         }
     }
 
-    /// Reads both the primary selection of the window's display and the
-    /// clipboard for the read that runs and still waits, raw, and sends them
-    /// in one result. A source with no text or a failed read gives `None`;
-    /// the error goes to stderr. Both reads share its cancellable.
+    /// Reads the raw texts for the pending request and sends them in one result.
     fn read_clipboard(&mut self) {
         let Some(read) = self.copying.read.as_mut() else {
             return;
@@ -839,12 +841,9 @@ impl Session {
         let id = read.id;
         let sender = self.sender.clone();
         let display = WidgetExt::display(&self.window);
-        let selection_clipboard = display.primary_clipboard();
         let clipboard = display.clipboard();
-        read_text(
-            &selection_clipboard,
-            Held::Selection,
-            &cancellable.clone(),
+        let read_clipboard = {
+            let cancellable = cancellable.clone();
             move |selection| {
                 read_text(
                     &clipboard,
@@ -860,8 +859,17 @@ impl Session {
                         ));
                     },
                 );
-            },
-        );
+            }
+        };
+        match read.mode {
+            ReadMode::Selection => read_text(
+                &display.primary_clipboard(),
+                Held::Selection,
+                &cancellable,
+                read_clipboard,
+            ),
+            ReadMode::ClipboardOnly => read_clipboard(None),
+        }
     }
 
     /// The raw texts of the read with `id` came back; one given up since is
@@ -1335,8 +1343,12 @@ impl Session {
                 self.recognize_capture(id, image, language, read_sequence);
             }
             Effect::Cancel(id) => self.cancel_effect(id),
-            Effect::ReadSelection { id, read_sequence } => {
-                self.read_selection(id, read_sequence);
+            Effect::ReadSelection {
+                id,
+                read_sequence,
+                mode,
+            } => {
+                self.read_selection(id, read_sequence, mode);
             }
             Effect::ShowPanel { read_sequence } => self.show_panel(read_sequence),
             Effect::HidePanel => self.window.close(),
@@ -3526,6 +3538,51 @@ mod tests {
         session.clear_for_read();
         pump_until(session, events, |session| session.copying.read.is_some());
         session.copying.read.as_ref().expect("a read").id
+    }
+
+    #[test]
+    #[ignore = "needs a display; run alone"]
+    fn a_clipboard_only_effect_skips_the_primary_selection() {
+        use super::*;
+        use futures_util::{StreamExt, future::select, pin_mut};
+
+        gtk::init().expect("a display");
+        let (mut session, mut events, _work) =
+            test_session("io.github.doqhu.Addict.ClipboardOnlyTest", Dirs::default());
+        let display = WidgetExt::display(&session.window);
+        display.primary_clipboard().set_text("shore");
+        display.clipboard().set_text("bank");
+
+        for (sequence, mode, selection) in [
+            (1, ReadMode::ClipboardOnly, None),
+            (2, ReadMode::Selection, Some("shore")),
+        ] {
+            let id = RequestId::from(sequence);
+            session.read_sequence = sequence;
+            session.run_effect(Effect::ReadSelection {
+                id,
+                read_sequence: sequence,
+                mode,
+            });
+            session.read_clipboard();
+            let receive = async {
+                loop {
+                    if let Some(Event::SelectionRead(result_id, text)) = events.next().await {
+                        assert_eq!(result_id, id);
+                        break text;
+                    }
+                }
+            };
+            pin_mut!(receive);
+            let timeout = glib::timeout_future(Duration::from_secs(5));
+            let result = glib::MainContext::default().block_on(select(receive, timeout));
+            let futures_util::future::Either::Left((text, _)) = result else {
+                panic!("clipboard read timed out");
+            };
+            assert_eq!(text.selection.as_deref(), selection);
+            assert_eq!(text.clipboard.as_deref(), Some("bank"));
+            session.selection_read(id, text);
+        }
     }
 
     /// The raw texts of a read whose selection is `line`.

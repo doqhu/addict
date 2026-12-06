@@ -11,10 +11,10 @@ use std::{
 };
 
 use addict_ffi::{
-    CaptureFailure, CaptureResult, ForeignImage, Language, LookupController, LookupEvent,
-    LookupRenderer, LookupSnapshot, OcrFailure, PanelEffect, Permission, PlatformCapabilities,
-    ProfilePaths, RecognizeResult, SelectionFailure, SelectionResult, SelectionText, StartupFacts,
-    Timing,
+    CaptureFailure, CaptureResult, ForeignImage, InputSource, Language, LookupController,
+    LookupEvent, LookupRenderer, LookupSnapshot, OcrFailure, PanelEffect, Permission,
+    PlatformCapabilities, ProfilePaths, ReadMode, RecognizeResult, SelectionFailure,
+    SelectionResult, SelectionText, StartupFacts, Timing, WindowState,
 };
 
 type Batch = (thread::ThreadId, LookupSnapshot, Vec<PanelEffect>);
@@ -195,7 +195,14 @@ fn controller_ignores_a_superseded_read_and_accepts_capture_and_recognition_resu
     dispatch(LookupEvent::ReadPressed { sequence: second });
     let first_id = loop {
         let (snapshot, effects) = next();
-        if let [PanelEffect::ReadSelection { id, read_sequence }] = effects.as_slice() {
+        if let [
+            PanelEffect::ReadSelection {
+                id,
+                read_sequence,
+                mode: ReadMode::Selection,
+            },
+        ] = effects.as_slice()
+        {
             assert_eq!((*read_sequence, snapshot.read_sequence), (first, first));
             break *id;
         }
@@ -204,7 +211,11 @@ fn controller_ignores_a_superseded_read_and_accepts_capture_and_recognition_resu
         let (snapshot, effects) = next();
         if let [
             PanelEffect::Cancel { id: cancelled },
-            PanelEffect::ReadSelection { id, read_sequence },
+            PanelEffect::ReadSelection {
+                id,
+                read_sequence,
+                mode: ReadMode::Selection,
+            },
         ] = effects.as_slice()
         {
             assert_eq!(*cancelled, first_id);
@@ -338,6 +349,71 @@ fn controller_ignores_a_superseded_read_and_accepts_capture_and_recognition_resu
             assert_ne!(error, capture_error);
             assert_ne!(error, selection_error);
             assert!(snapshot.field_text.is_empty());
+            break;
+        }
+    }
+}
+
+#[test]
+fn clipboard_only_lookup_returns_a_copied_source_article() {
+    let temp = tempfile::tempdir().unwrap();
+    let (owner, receive) = start(&temp.path().join("profile"), false);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let next = || {
+        receive
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .unwrap()
+    };
+    assert!(owner.dispatch(LookupEvent::LookUpCopiedText { sequence: 42 }));
+    let id = loop {
+        let (_, snapshot, effects) = next();
+        if let [
+            PanelEffect::ReadSelection {
+                id,
+                read_sequence: 42,
+                mode: ReadMode::ClipboardOnly,
+            },
+        ] = effects.as_slice()
+        {
+            assert_eq!(
+                snapshot.permissions.accessibility,
+                Permission::NotDetermined
+            );
+            assert_eq!(
+                snapshot.window_state,
+                WindowState::Waiting {
+                    source: InputSource::Copied
+                }
+            );
+            break *id;
+        }
+    };
+    assert!(owner.dispatch(LookupEvent::SelectionRead {
+        id,
+        result: SelectionResult::Success {
+            text: SelectionText {
+                selection: Some("shore".into()),
+                clipboard: Some("bank".into())
+            },
+        },
+    }));
+    let mut shown = false;
+    loop {
+        let (_, snapshot, effects) = next();
+        shown |= effects.iter().any(|effect| {
+            matches!(
+                effect,
+                PanelEffect::ShowPanel {
+                    read_sequence: Some(42)
+                }
+            )
+        });
+        if let Some(headword) = snapshot.article.and_then(|article| article.headword) {
+            assert!(shown);
+            assert_eq!(headword, "bank");
+            assert_eq!(snapshot.field_text, "bank");
+            assert_eq!(snapshot.source, "clipboard");
+            assert_eq!(snapshot.input_source, InputSource::Copied);
             break;
         }
     }

@@ -31,6 +31,7 @@ pub enum InputSource {
     Manual,
     Ocr,
     Clipboard,
+    Copied,
 }
 impl From<addict_core::input::Source> for InputSource {
     fn from(value: addict_core::input::Source) -> Self {
@@ -38,6 +39,7 @@ impl From<addict_core::input::Source> for InputSource {
             addict_core::input::Source::Manual => Self::Manual,
             addict_core::input::Source::Ocr => Self::Ocr,
             addict_core::input::Source::Clipboard => Self::Clipboard,
+            addict_core::input::Source::Copied => Self::Copied,
         }
     }
 }
@@ -47,6 +49,7 @@ impl From<InputSource> for addict_core::input::Source {
             InputSource::Manual => Self::Manual,
             InputSource::Ocr => Self::Ocr,
             InputSource::Clipboard => Self::Clipboard,
+            InputSource::Copied => Self::Copied,
         }
     }
 }

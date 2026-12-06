@@ -9,7 +9,10 @@ use addict_engine::{
     view::{Held, NOTHING_SELECTED_TEXT, too_long_text},
 };
 
-use super::{contract::linux_platform, *};
+use super::{
+    contract::{linux_platform, mac_platform},
+    *,
+};
 use crate::selection::{Selection, is_offered_command, missed_line};
 
 fn install_tesseract(language: Language) -> String {
@@ -38,15 +41,46 @@ fn press_read(
     sequence: u64,
     read_before_show: bool,
 ) -> (RequestId, Vec<Effect>) {
-    shell.dispatch(Event::ReadPressed { sequence });
+    press(shell, sequence, ReadMode::Selection, read_before_show)
+}
+
+fn press(
+    shell: &mut FakeShell,
+    sequence: u64,
+    mode: ReadMode,
+    read_before_show: bool,
+) -> (RequestId, Vec<Effect>) {
+    let source = match mode {
+        ReadMode::Selection => {
+            shell.dispatch(Event::ReadPressed { sequence });
+            Source::Clipboard
+        }
+        ReadMode::ClipboardOnly => {
+            shell.dispatch(Event::LookUpCopiedText { sequence });
+            Source::Copied
+        }
+    };
     let (view, effects) = shell.next();
     assert_eq!(view.read_sequence, sequence);
-    assert_eq!(view.reading_source, Some(Source::Clipboard));
+    assert_eq!(view.reading_source, Some(source));
     assert_eq!(view.field.text, "");
     assert_eq!(view.source_failure, None);
-    let Some(Effect::ReadSelection { id, read_sequence }) = effects.last() else {
+    let Some(Effect::ReadSelection {
+        id,
+        read_sequence,
+        mode: actual_mode,
+    }) = effects.last()
+    else {
         panic!("a read: {effects:?}");
     };
+    assert_eq!(*actual_mode, mode);
+    assert_eq!(
+        effects
+            .iter()
+            .filter(|effect| matches!(effect, Effect::ReadSelection { .. }))
+            .count(),
+        1
+    );
     assert_eq!(*read_sequence, sequence);
     let shown = effects
         .iter()
@@ -64,6 +98,89 @@ fn press_read(
         assert_eq!(shown, 1, "{effects:?}");
     }
     (*id, effects)
+}
+
+#[test]
+fn looking_up_copied_text_supersedes_a_read_and_ignores_selection_on_both_platforms() {
+    for platform in [linux_platform(), mac_platform()] {
+        let read_before_show = platform.read_before_show;
+        let (mut shell, _) = FakeShell::contract_ready(platform);
+        let (old, _) = press_read(&mut shell, 1, read_before_show);
+        let (id, effects) = press(&mut shell, 2, ReadMode::ClipboardOnly, read_before_show);
+        assert_ne!(id, old);
+        assert_eq!(effects.first(), Some(&Effect::Cancel(old)));
+        shell.quiet(late(old));
+        read(&shell, id, Some("shore"), Some("bank"));
+        let (view, effects) = shell.next();
+        let show = Effect::ShowPanel {
+            read_sequence: Some(2),
+        };
+        assert_eq!(effects.contains(&show), read_before_show);
+        assert_eq!(view.field.text, "bank");
+        assert_eq!(view.input.as_ref().unwrap().word(), "bank");
+        assert_eq!(view.input.as_ref().unwrap().source(), Source::Copied);
+        assert_eq!(view.source, Source::Copied);
+        assert_eq!(view.reading_source, None);
+        assert!(view.shown.lookup().is_some());
+        if view.looking_up {
+            let _ = shell.settled();
+        }
+
+        let (old, _) = press(&mut shell, 3, ReadMode::ClipboardOnly, read_before_show);
+        let (id, effects) = press_read(&mut shell, 4, read_before_show);
+        assert_ne!(id, old);
+        assert_eq!(effects.first(), Some(&Effect::Cancel(old)));
+        shell.quiet(Event::SelectionRead {
+            id: old,
+            result: Err(Ended::Shell(SelectionFailure::Cancelled)),
+        });
+        read(&shell, id, Some("shore"), Some("bank"));
+        let (view, _) = shell.settled();
+        assert_eq!(view.field.text, "shore");
+        assert_eq!(view.source, Source::Clipboard);
+    }
+}
+
+#[test]
+fn clipboard_only_rejects_empty_overlong_and_offered_text_on_both_platforms() {
+    let long = "a".repeat(CLIPBOARD_MAX_CHARS + 1);
+    let too_long = too_long_text(
+        Held::Clipboard,
+        CLIPBOARD_MAX_CHARS + 1,
+        CLIPBOARD_MAX_CHARS,
+    );
+    for platform in [linux_platform(), mac_platform()] {
+        let read_before_show = platform.read_before_show;
+        let command = platform
+            .install_hints
+            .get(Language::Ca)
+            .data
+            .clone()
+            .unwrap();
+        let (mut shell, _) = FakeShell::contract_ready(platform);
+        for (sequence, clipboard, message) in [
+            (1, None, NOTHING_SELECTED_TEXT),
+            (2, Some(" \n "), NOTHING_SELECTED_TEXT),
+            (3, Some(command.as_str()), NOTHING_SELECTED_TEXT),
+            (4, Some(long.as_str()), too_long.as_str()),
+        ] {
+            let (id, _) = press(
+                &mut shell,
+                sequence,
+                ReadMode::ClipboardOnly,
+                read_before_show,
+            );
+            read(&shell, id, Some("bank"), clipboard);
+            let (view, effects) = shell.next();
+            assert!(view.field.text.is_empty());
+            assert!(view.input.is_none());
+            assert_eq!(view.source_failure.as_deref(), Some(message));
+            let show = Effect::ShowPanel {
+                read_sequence: Some(sequence),
+            };
+            assert_eq!(effects.contains(&show), read_before_show);
+        }
+    }
 }
 
 fn read(shell: &FakeShell, id: RequestId, selection: Option<&str>, clipboard: Option<&str>) {
@@ -273,12 +390,15 @@ fn an_edit_back_forward_or_capture_gives_the_read_up() {
 /// at the deadline with the read cancelled and nothing selected.
 #[test]
 fn a_read_that_waits_for_the_window_is_ended_without_a_cancellable() {
-    for read_before_show in [false, true] {
+    for (mode, read_before_show) in [ReadMode::Selection, ReadMode::ClipboardOnly]
+        .into_iter()
+        .flat_map(|mode| [false, true].map(|read_before_show| (mode, read_before_show)))
+    {
         let mut shell = FakeShell::with_selection(
             Selection::with_limit(Duration::from_millis(15)),
             read_before_show,
         );
-        let (id, _) = press_read(&mut shell, 1, read_before_show);
+        let (id, _) = press(&mut shell, 1, mode, read_before_show);
         let (view, effects) = shell.next();
         assert_eq!(view.source_failure.as_deref(), Some(NOTHING_SELECTED_TEXT));
         assert_eq!(view.reading_source, None);
@@ -306,7 +426,8 @@ fn a_platform_that_reads_first_shows_the_window_after_the_result() {
         effects.last(),
         Some(&Effect::ReadSelection {
             id,
-            read_sequence: 1
+            read_sequence: 1,
+            mode: ReadMode::Selection,
         })
     );
     read(&shell, id, Some("The bank was closed."), None);

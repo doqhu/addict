@@ -143,14 +143,23 @@ final class SelectionReader {
 
     nonisolated deinit {}
 
-    func read(id: UInt64) {
+    func read(id: UInt64, mode: ReadMode = .selection, onNoPermission: @escaping @MainActor () -> Void = {}) {
         guard outstanding.withLock({ $0.insert(id).inserted }) else { return }
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(900))
         queue.async { [makeProbe, makeCopier, makePasteboard, accessibilityTrusted, outstanding] in
             let isPending = { outstanding.withLock { $0.contains(id) } }
             guard isPending() else { return }
+            if mode == .clipboardOnly {
+                let text = makePasteboard().string(forType: .string)
+                DispatchQueue.main.async {
+                    self.finish(id, with: .success(text: SelectionText(selection: nil, clipboard: text)))
+                }
+                return
+            }
             guard accessibilityTrusted() else {
-                DispatchQueue.main.async { self.finish(id, with: .failed(failure: .noPermission)) }
+                DispatchQueue.main.async {
+                    self.finish(id, with: .failed(failure: .noPermission), beforeDispatch: onNoPermission)
+                }
                 return
             }
             let probe = makeProbe(deadline)
@@ -224,8 +233,9 @@ final class SelectionReader {
         }
     }
 
-    private func finish(_ id: UInt64, with result: SelectionResult) {
+    private func finish(_ id: UInt64, with result: SelectionResult, beforeDispatch: @MainActor () -> Void = {}) {
         guard outstanding.withLock({ $0.remove(id) != nil }) else { return }
+        beforeDispatch()
         dispatch(.selectionRead(id: id, result: result))
     }
 }

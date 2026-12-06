@@ -67,6 +67,9 @@ pub enum LookupEvent {
     ReadPressed {
         sequence: u64,
     },
+    LookUpCopiedText {
+        sequence: u64,
+    },
     SelectionRead {
         id: u64,
         result: SelectionResult,
@@ -235,6 +238,7 @@ impl From<LookupEvent> for controller::Event {
                 timing: timing.into(),
             },
             LookupEvent::ReadPressed { sequence } => Self::ReadPressed { sequence },
+            LookupEvent::LookUpCopiedText { sequence } => Self::LookUpCopiedText { sequence },
             LookupEvent::SelectionRead { id, result } => Self::SelectionRead {
                 id: id.into(),
                 result: result.into(),
@@ -385,6 +389,7 @@ const _: fn(controller::Event) = |event| {
             timing: _,
         }
         | ReadPressed { sequence: _ }
+        | LookUpCopiedText { sequence: _ }
         | SelectionRead { id: _, result: _ }
         | WordChosen { text: _, index: _ }
         | SenseChosen {

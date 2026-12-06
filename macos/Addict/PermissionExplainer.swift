@@ -41,9 +41,9 @@ enum Explainer: Equatable {
         }
     }
 
-    func copyHint(readShortcut: String?) -> String? {
-        guard self == .readAsk, let readShortcut else { return nil }
-        return "Until then, copy text with ⌘C before pressing \(readShortcut), and Addict reads the copy."
+    var copyHint: String? {
+        guard action == .read else { return nil }
+        return "Until then, copy the text with ⌘C and look it up from the clipboard."
     }
 }
 
@@ -51,6 +51,7 @@ struct PermissionExplainer: View {
     let state: Explainer
     let readShortcut: String?
     let perform: () -> Void
+    let lookUpCopiedText: () -> Void
 
     var body: some View {
         if state == .captureRestart {
@@ -90,11 +91,6 @@ struct PermissionExplainer: View {
                             .allowsHitTesting(false)
                     }
 
-                    if let hint = state.copyHint(readShortcut: readShortcut) {
-                        Text(hint)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color(nsColor: LookupPalette.muted))
-                    }
                 }
             }
         }
@@ -112,6 +108,14 @@ struct PermissionExplainer: View {
                 .buttonStyle(LookupActionStyle(prominent: true))
                 .accessibilityLabel(state.button)
                 .keyboardShortcut(.defaultAction)
+            if let hint = state.copyHint {
+                Text(hint)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(nsColor: LookupPalette.muted))
+                Button("Look up copied text", action: lookUpCopiedText)
+                    .buttonStyle(LookupActionStyle())
+                    .accessibilityLabel("Look up copied text")
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -202,13 +202,13 @@ impl Manual {
     }
 
     /// The primary selection or the clipboard gave `text` at a press: the
-    /// field holds it as one line, a new text with the source clipboard, and
+    /// field holds it as one line, a new text with its read source, and
     /// the reading is over. A text of one word has that word chosen at once;
     /// in more words nothing is chosen until a click. A blank text leaves no
     /// word, and the source is manual. Never [`Edit::Same`].
-    pub fn copied(&mut self, text: &str) -> Edit {
+    pub fn copied(&mut self, text: &str, source: Source) -> Edit {
         self.reading = None;
-        self.source = Source::Clipboard;
+        self.source = source;
         self.replace(sentence::pasted(text).unwrap_or_default())
     }
 
@@ -260,7 +260,7 @@ impl Manual {
     pub fn sentence_of(&self, index: usize) -> Option<(usize, Range<usize>)> {
         let word = self.words.get(index)?;
         match self.source {
-            Source::Manual | Source::Clipboard => {
+            Source::Manual | Source::Clipboard | Source::Copied => {
                 (self.words.len() > 1).then_some((0, 0..self.sentence.len()))
             }
             Source::Ocr => {
@@ -2222,7 +2222,7 @@ pub(crate) mod tests {
         let mut manual = with_sentence(SENTENCE);
         manual.set_reading(Some(Source::Clipboard));
         let text = manual.text_number();
-        let Edit::Lone(run) = manual.copied(" bank\n") else {
+        let Edit::Lone(run) = manual.copied(" bank\n", Source::Clipboard) else {
             panic!("not a lone word");
         };
         assert_ne!(manual.text_number(), text);
@@ -2247,7 +2247,10 @@ pub(crate) mod tests {
                 source: Source::Clipboard
             }
         );
-        assert_eq!(manual.copied("I sat on the\nbank."), Edit::Cleared);
+        assert_eq!(
+            manual.copied("I sat on the\nbank.", Source::Clipboard),
+            Edit::Cleared
+        );
         assert_eq!(manual.sentence(), SENTENCE);
         assert_eq!(manual.source(), Source::Clipboard);
         assert_eq!(manual.input(), None);
@@ -2270,7 +2273,7 @@ pub(crate) mod tests {
     #[test]
     fn a_blank_copied_text_is_no_input_and_manual() {
         let mut manual = with_sentence(SENTENCE);
-        assert_eq!(manual.copied("  \n"), Edit::Cleared);
+        assert_eq!(manual.copied("  \n", Source::Clipboard), Edit::Cleared);
         assert_eq!(manual.sentence(), "");
         assert_eq!(manual.input(), None);
         assert_eq!(manual.source(), Source::Manual);
@@ -2280,7 +2283,7 @@ pub(crate) mod tests {
     #[test]
     fn an_edit_of_a_copied_text_keeps_its_source() {
         let mut manual = Manual::default();
-        manual.copied("The bank is beside the river.");
+        manual.copied("The bank is beside the river.", Source::Clipboard);
         assert_eq!(
             manual.edit("The bank is beside the road.".to_owned()),
             Edit::Cleared

@@ -225,13 +225,21 @@ pub struct Field {
     pub revision: u64,
 }
 
-/// What a read of the primary selection and the clipboard returned: the raw
-/// text of each, or `None` when there is none or it could not be read. The
-/// controller applies the line rule and the length limit to both.
+/// Raw text returned by a read. Each source is `None` when it was skipped,
+/// empty or could not be read. The controller applies the line rule and limit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SelectionText {
     pub selection: Option<String>,
     pub clipboard: Option<String>,
+}
+
+/// Which sources the shell should read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadMode {
+    /// Use the platform's normal selection read.
+    Selection,
+    /// Read only the current clipboard, without writing to it.
+    ClipboardOnly,
 }
 
 /// Facts sent to the controller by the shell or made by the user in Settings.
@@ -269,8 +277,9 @@ pub enum Event {
     /// is true when a new text was put in rather than typed: a paste, a
     /// read selection or clipboard, a capture. `source` names where a
     /// replaced text came from when it was read rather than pasted:
-    /// [`Source::Ocr`] for a capture, [`Source::Clipboard`] for the
-    /// selection or the clipboard; `None` otherwise.
+    /// [`Source::Ocr`] for a capture, [`Source::Clipboard`] for a regular
+    /// Read, [`Source::Copied`] for text looked up from the clipboard alone,
+    /// or `None` otherwise.
     FieldEdited {
         text: String,
         replaced: bool,
@@ -301,8 +310,11 @@ pub enum Event {
     ReadPressed {
         sequence: u64,
     },
-    /// The read of the selection and the clipboard with this id ended, or
-    /// was cancelled: the raw texts, or why there is none.
+    /// The user asked to look up copied text directly from the clipboard.
+    LookUpCopiedText {
+        sequence: u64,
+    },
+    /// The read with this id ended: the raw texts or a failure.
     SelectionRead {
         id: RequestId,
         result: Result<SelectionText, Ended<SelectionFailure>>,
@@ -450,9 +462,12 @@ pub enum Effect {
     },
     /// Stop an effect if possible, and send its normal result event.
     Cancel(RequestId),
-    /// Read the primary selection and the clipboard; one
-    /// [`Event::SelectionRead`] follows.
-    ReadSelection { id: RequestId, read_sequence: u64 },
+    /// Read the sources specified by mode. One [`Event::SelectionRead`] follows.
+    ReadSelection {
+        id: RequestId,
+        read_sequence: u64,
+        mode: ReadMode,
+    },
     /// Present the current panel, or present it for a specific read when
     /// that read has not already shown it.
     ShowPanel { read_sequence: Option<u64> },
@@ -1124,7 +1139,12 @@ impl Model {
             Event::TextRecognized { id, result, timing } => {
                 self.text_recognized(id, result, timing, effects)
             }
-            Event::ReadPressed { sequence } => self.read_pressed(sequence, effects),
+            Event::ReadPressed { sequence } => {
+                self.read_pressed(sequence, ReadMode::Selection, effects)
+            }
+            Event::LookUpCopiedText { sequence } => {
+                self.read_pressed(sequence, ReadMode::ClipboardOnly, effects)
+            }
             Event::SelectionRead { id, result } => self.selection_read(id, result, effects),
             Event::FieldCleared => self.field_cleared(effects),
             Event::FieldSubmitted => self.submitted(effects),
@@ -1256,7 +1276,9 @@ impl Model {
         self.clear_read_source(effects);
         let edit = match source {
             Some(Source::Ocr) => self.manual.recognized(text),
-            Some(Source::Clipboard) => self.manual.copied(&text),
+            Some(source @ (Source::Clipboard | Source::Copied)) => {
+                self.manual.copied(&text, source)
+            }
             Some(Source::Manual) | None => self.manual.edit(text),
         };
         self.field.text = self.manual.sentence().to_owned();
@@ -1266,7 +1288,10 @@ impl Model {
             self.history.record(self.manual.sentence());
         }
         self.text_replaced(edit);
-        if replaced && source == Some(Source::Clipboard) && self.online.at_once {
+        if replaced
+            && matches!(source, Some(Source::Clipboard | Source::Copied))
+            && self.online.at_once
+        {
             self.ask_whole(effects);
         }
         // An edit ends the reading of a source even when the text is the

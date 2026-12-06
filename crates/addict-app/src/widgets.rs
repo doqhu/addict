@@ -2799,7 +2799,12 @@ mod tests {
             crate::resident::linux_start_facts(),
             move |_: ViewState, batch: Vec<Effect>| {
                 for effect in batch {
-                    if let Effect::ReadSelection { id, .. } = effect {
+                    if let Effect::ReadSelection {
+                        id,
+                        mode: addict_controller::ReadMode::Selection,
+                        ..
+                    } = effect
+                    {
                         let _ = send.send(id);
                     }
                 }
