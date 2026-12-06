@@ -197,7 +197,8 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    check whether TextEdit remains the front app while the panel takes keyboard
    input. Press Esc and type at the caret. Repeat for Capture and for **Show**.
 3. **Pasteboard prompt.** Follow the selection-read checks below. Compare
-   the confirmed-empty Read with ⌘V in the focused lookup field.
+   confirmed-empty Read and the Telegram copy fallback with ⌘V in the focused
+   lookup field.
    [Apple's pasteboard privacy documentation](https://developer.apple.com/documentation/Updates/AppKit#macOS-pasteboard-privacy)
 4. **Screen Recording re-prompt.** Use a disposable Debug build with Screen
    Recording granted. Temporarily call
@@ -212,10 +213,10 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
 ## Check selection reads on both Macs
 
 Use the Release app, the fixture profile above and granted Accessibility on
-the Intel and Apple silicon Macs. Before each check, record
-`NSPasteboard.general.changeCount` outside Addict and confirm it is unchanged
-after Read. Use clipboard text that differs from the selected word in steps
-1–3. Run this command in a terminal in the test session.
+the Intel and Apple silicon Macs. For the AX checks in steps 1–5, record
+`NSPasteboard.general.changeCount` before and after Read from a terminal in
+the test session. It should stay the same. Use clipboard text that differs
+from the selected word for checks with a selection.
 
 ```sh
 swift -e 'import AppKit; print(NSPasteboard.general.changeCount)'
@@ -231,11 +232,42 @@ swift -e 'import AppKit; print(NSPasteboard.general.changeCount)'
    that the first press shows the fixture article.
 4. Copy `bank` in TextEdit, then click to leave only a caret. Press Read and
    check that the panel shows the fixture article from the clipboard.
+5. Select `bank` in a Notes checklist item. Press Read and check that the
+   panel shows plain text without the `- [ ] ` prefix.
+6. Put a distinctive text or image on the clipboard, then select `bank` in
+   Telegram and press Read. Check that the fixture article appears and the
+   original clipboard content still pastes correctly. Repeat with both an
+   image and a text item on the pasteboard and compare their types before and
+   after Read. The restore adds `org.nspasteboard.TransientType` to the first
+   item.
+7. In an app where ⌘C works but Accessibility provides neither a selection
+   nor an enabled Copy menu item, select `bank` and press Read. Check that the
+   article appears and the previous clipboard content survives. Record the
+   app and OS build. The hosted tests exercise this path with a fake copier
+   when no such app is available.
+8. Select `bank` in Telegram, press Read and immediately switch to another
+   app during Copy. Repeat until the switch overlaps the read. Check for
+   “Nothing is selected or copied…” and verify that neither app's text nor
+   the previous clipboard text appears in the lookup field. Check that the
+   original clipboard content can still be pasted.
+9. Put `bank` on the clipboard. In Pages, leave only a caret and press Read.
+   Check for “Nothing is selected or copied…” and verify that `bank` still
+   pastes afterward.
+10. Repeat the Telegram and failure checks with a clipboard manager running.
+    Verify that the clipboard still contains the original data and check
+    whether the manager's history captured the temporary Copy or its restore.
+    Record the manager and version with the observations.
 
-On macOS 27, record whether a pasteboard prompt appears for the confirmed
-empty selection and what happens after allowing or denying it. Check that
-selection reads show no pasteboard prompt. Record the OS build and pasteboard
-developer preview setting in [macOS 27 verdicts](macos-27-verdicts.md).
+Test a real selection in Word, VS Code, JetBrains, Firefox and Pages on both
+Macs. Record the working step for each app and any observed quirk in the
+initiative's `acceptance-apps.md`.
+
+On macOS 27, record whether the pasteboard prompt appears on the confirmed
+empty path or during the Telegram fallback. Record what happens after
+allowing or denying it, including whether the clipboard is restored. Use a
+direct AX selection in TextEdit as a comparison. Record the date, exact OS
+build and pasteboard developer preview setting in
+[macOS 27 verdicts](macos-27-verdicts.md).
 
 ## Check Settings and Keychain on both Macs
 

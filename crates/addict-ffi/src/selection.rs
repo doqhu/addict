@@ -7,6 +7,7 @@ pub enum SelectionFailure {
     WrongApp,
     Unavailable,
     Cancelled,
+    CopyUnverified,
 }
 impl From<addict_core::failure::selection::SelectionFailure> for SelectionFailure {
     fn from(value: addict_core::failure::selection::SelectionFailure) -> Self {
@@ -15,6 +16,9 @@ impl From<addict_core::failure::selection::SelectionFailure> for SelectionFailur
             addict_core::failure::selection::SelectionFailure::WrongApp => Self::WrongApp,
             addict_core::failure::selection::SelectionFailure::Unavailable => Self::Unavailable,
             addict_core::failure::selection::SelectionFailure::Cancelled => Self::Cancelled,
+            addict_core::failure::selection::SelectionFailure::CopyUnverified => {
+                Self::CopyUnverified
+            }
         }
     }
 }
@@ -25,6 +29,7 @@ impl From<SelectionFailure> for addict_core::failure::selection::SelectionFailur
             SelectionFailure::WrongApp => Self::WrongApp,
             SelectionFailure::Unavailable => Self::Unavailable,
             SelectionFailure::Cancelled => Self::Cancelled,
+            SelectionFailure::CopyUnverified => Self::CopyUnverified,
         }
     }
 }

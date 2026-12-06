@@ -5951,6 +5951,7 @@ mod tests {
         for failure in [
             Ended::Shell(SelectionFailure::NoPermission),
             Ended::Shell(SelectionFailure::WrongApp),
+            Ended::Shell(SelectionFailure::CopyUnverified),
             Ended::Shell(SelectionFailure::Unavailable),
             Ended::Shell(SelectionFailure::Cancelled),
             Ended::DeadlinePassed,

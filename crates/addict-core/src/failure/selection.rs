@@ -12,4 +12,6 @@ pub enum SelectionFailure {
     Unavailable,
     /// The user dismissed the read or the shell honored a cancellation.
     Cancelled,
+    /// Copy did not produce fresh, nonempty text that could be verified.
+    CopyUnverified,
 }
