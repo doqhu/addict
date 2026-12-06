@@ -40,7 +40,7 @@ pub(super) fn linux_platform() -> Platform {
     }
 }
 
-fn mac_platform() -> Platform {
+pub(super) fn mac_platform() -> Platform {
     Platform {
         name: "macOS".into(),
         first_run: FirstRunWording {
@@ -97,7 +97,7 @@ impl FakeShell {
         }
     }
 
-    fn contract_ready(platform: Platform) -> (Self, ViewState) {
+    pub(super) fn contract_ready(platform: Platform) -> (Self, ViewState) {
         let mut shell = Self::with_contract(Dirs::default(), platform, linux_facts());
         let view =
             shell.wait_for(|view| view.downloads.indexes.is_some() && view.settings.languages_read);

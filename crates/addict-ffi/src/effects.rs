@@ -3,6 +3,22 @@ use std::{os::unix::ffi::OsStrExt, sync::Arc};
 use addict_core::failure::{Ended, recognize::OcrFailure};
 
 use crate::{ForeignImage, Language, Timing, capture, controller};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ReadMode {
+    Selection,
+    ClipboardOnly,
+}
+
+impl From<controller::ReadMode> for ReadMode {
+    fn from(value: controller::ReadMode) -> Self {
+        match value {
+            controller::ReadMode::Selection => Self::Selection,
+            controller::ReadMode::ClipboardOnly => Self::ClipboardOnly,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CaptureEvidence {
     Recognized,
@@ -120,6 +136,7 @@ pub enum PanelEffect {
     ReadSelection {
         id: u64,
         read_sequence: u64,
+        mode: ReadMode,
     },
     ShowPanel {
         read_sequence: Option<u64>,
@@ -202,9 +219,14 @@ impl TryFrom<controller::Effect> for PanelEffect {
                 }
             }
             controller::Effect::Cancel(id) => Self::Cancel { id: id.into() },
-            controller::Effect::ReadSelection { id, read_sequence } => Self::ReadSelection {
+            controller::Effect::ReadSelection {
+                id,
+                read_sequence,
+                mode,
+            } => Self::ReadSelection {
                 id: id.into(),
                 read_sequence,
+                mode: mode.into(),
             },
             controller::Effect::ShowPanel { read_sequence } => Self::ShowPanel { read_sequence },
             controller::Effect::Play { id, path } => Self::Play {

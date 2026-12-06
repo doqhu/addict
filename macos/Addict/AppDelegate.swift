@@ -236,6 +236,7 @@ final class EffectHandlers: NSObject {
     private weak var permissionPanel: LookupPanelController?
     private var lastPermissionStatus: PermissionSample.Status?
     private var readSequence: UInt64 = 0
+    private var deniedRead: (id: UInt64, sequence: UInt64)?
     private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
     private(set) var restarting = false
 
@@ -292,7 +293,13 @@ final class EffectHandlers: NSObject {
 
     func perform(_ effect: PanelEffect, panel: LookupPanelController) {
         switch effect {
-        case .showPanel:
+        case let .showPanel(sequence):
+            // Present a denial only when the controller shows this read's result.
+            if let deniedRead, sequence == deniedRead.sequence {
+                self.deniedRead = nil
+                let sample = recheckPermissions(panel: panel)
+                updateExplainer(sample.explainer(for: .read), panel: panel)
+            }
             panel.show()
         case let .presentCapture(_, retry):
             panel.show(focusCapture: retry)
@@ -308,8 +315,10 @@ final class EffectHandlers: NSObject {
         case let .writeClipboard(text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-        case let .readSelection(id, _):
-            selectionReader.read(id: id)
+        case let .readSelection(id, sequence, mode):
+            selectionReader.read(id: id, mode: mode) { [weak self] in
+                self?.deniedRead = (id, sequence)
+            }
         case let .captureArea(id, _, _):
             dispatch(.areaCaptured(id: id, result: .failed(failure: .unavailable), captureMs: nil))
         case let .recognize(id, _, _, _):
@@ -346,6 +355,7 @@ final class EffectHandlers: NSObject {
         case .quit:
             quit()
         case let .cancel(id):
+            if deniedRead?.id == id { deniedRead = nil }
             playback.cancel(id: id)
             selectionReader.cancel(id: id)
         case .recordCapture, .recordLookup, .recordOnline:
@@ -471,6 +481,12 @@ final class EffectHandlers: NSObject {
             case .captureRestart:
                 restart()
             }
+        } lookUpCopiedText: { [weak self, weak panel] in
+            guard let self, let panel, let explainer, explainer.action == .read,
+                  panel.explainer == explainer else { return }
+            panel.setExplainer(nil)
+            readSequence += 1
+            dispatch(.lookUpCopiedText(sequence: readSequence))
         }
     }
 

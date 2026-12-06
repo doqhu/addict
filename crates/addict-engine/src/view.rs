@@ -96,6 +96,7 @@ fn source_label(source: Source) -> &'static str {
         Source::Manual => "manual input",
         Source::Ocr => "screen capture (OCR)",
         Source::Clipboard => "selection or clipboard",
+        Source::Copied => "clipboard",
     }
 }
 
@@ -5847,6 +5848,14 @@ mod tests {
                 .collect();
             assert!(labels.iter().all(|label| *label == labels[0]), "{source:?}");
         }
+        assert_eq!(
+            texts(WindowState::Empty, Source::Clipboard).source,
+            "selection or clipboard"
+        );
+        assert_eq!(
+            texts(WindowState::Empty, Source::Copied).source,
+            "clipboard"
+        );
     }
 
     #[test]

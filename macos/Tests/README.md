@@ -210,6 +210,37 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    during that session.
    [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))
 
+## Check Read without Accessibility on both Macs
+
+Use the signed, notarized CI build and a disposable desktop account on the
+Intel and Apple silicon Macs. Install dictionaries that include the article for
+`bank`. Quit Addict before resetting Accessibility and the saved request flag.
+
+```sh
+tccutil reset Accessibility io.github.doqhu.Addict
+defaults delete io.github.doqhu.Addict AccessibilityRequested
+```
+
+1. Launch Addict, copy `bank` in TextEdit, select a different word and press
+   Read. Check that the **Let Addict read what you select** explainer appears
+   without a macOS dialog, copied text or a new article. Check for the hint
+   “Until then, copy the text with ⌘C and look it up from the clipboard.”
+2. Record the clipboard's change count using the command in the next section.
+   Click **Look up copied text**. Check that the explainer clears, the field
+   shows `bank`, and its article shows a source of `clipboard`. Check that the
+   clipboard change count stays the same and that no clipboard banner appears.
+3. Press Read again and choose **Allow Accessibility…**. Leave the switch off.
+   Verify that **Turn on the switch next to Addict** offers the same hint and
+   **Look up copied text**. With focus outside the lookup field, Return should
+   activate the permission button in each state. Repeat the copied-text lookup
+   in the switch state.
+4. Grant Accessibility, return to TextEdit and verify Read on a selection.
+   Revoke Accessibility, return to TextEdit and press Read. Check that the
+   switch-state explainer returns with its hint and copied-text button.
+5. Grant Accessibility again and complete the full selection-read acceptance
+   list in the initiative's `acceptance-apps.md` using the signed build on each
+   Mac. Record the OS build and outcomes in the story plan's Implementation Notes.
+
 ## Check selection reads on both Macs
 
 Use the Release app, the fixture profile above and granted Accessibility on

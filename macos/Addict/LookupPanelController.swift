@@ -362,13 +362,17 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     var explainer: Explainer? { result.rootView.explainer }
 
-    func setExplainer(_ explainer: Explainer?, readShortcut: String? = nil, perform: @escaping () -> Void = {}) {
+    func setExplainer(
+        _ explainer: Explainer?, readShortcut: String? = nil,
+        perform: @escaping () -> Void = {}, lookUpCopiedText: @escaping () -> Void = {}
+    ) {
         var view = result.rootView
         guard view.explainer != explainer || view.readShortcut != readShortcut else { return }
         let previous = view.explainer
         view.explainer = explainer
         view.readShortcut = readShortcut
         view.performPermissionAction = perform
+        view.lookUpCopiedText = lookUpCopiedText
         result.rootView = view
         if explainer == .captureRestart, previous != .captureRestart, panel.isVisible, renderState?.fatal == nil {
             announce(Explainer.captureRestart.heading)

@@ -1,12 +1,10 @@
 //! Controller transitions for the read of the primary selection and the
 //! clipboard.
 //!
-//! A Read press clears the field and issues [`Effect::ReadSelection`]; the
-//! shell reads both sources raw and returns one [`SelectionText`]. This
-//! module owns the 0.5.0 rule: each source gives the field its line only when
-//! that line is not a command the window offered to copy, neither is blank
-//! and neither is over [`CLIPBOARD_MAX_CHARS`] as one line; the selection's
-//! line wins, else the clipboard's.
+//! Each request clears the field and issues [`Effect::ReadSelection`]. The
+//! shell returns one result with the raw texts available in that mode.
+//! The controller filters blank, overlong and offered install-command lines.
+//! A normal read prefers the selection; a clipboard-only read uses only the clipboard.
 
 use std::{future, time::Duration};
 
@@ -22,7 +20,8 @@ use addict_engine::{
 };
 
 use crate::{
-    Effect, InstallHints, Message, Model, RequestId, SelectionText, deadlines::CLIPBOARD_LIMIT,
+    Effect, InstallHints, Message, Model, ReadMode, RequestId, SelectionText,
+    deadlines::CLIPBOARD_LIMIT,
 };
 
 /// The read at a press of Read: none runs at first.
@@ -36,7 +35,17 @@ pub(crate) struct Selection {
 
 struct Active {
     id: RequestId,
+    mode: ReadMode,
     _deadline: Job,
+}
+
+impl ReadMode {
+    fn source(self) -> Source {
+        match self {
+            Self::Selection => Source::Clipboard,
+            Self::ClipboardOnly => Source::Copied,
+        }
+    }
 }
 
 impl Default for Selection {
@@ -76,27 +85,32 @@ impl Model {
         )
     }
 
-    /// Read was pressed: the field is cleared, a read before is given up,
-    /// and the selection and the clipboard are read as the new request. The
-    /// window is shown before the read or after it, per the platform.
-    pub(crate) fn read_pressed(&mut self, sequence: u64, effects: &mut Vec<Effect>) -> bool {
+    /// Replaces any active read and presents the window in platform order.
+    pub(crate) fn read_pressed(
+        &mut self,
+        sequence: u64,
+        mode: ReadMode,
+        effects: &mut Vec<Effect>,
+    ) -> bool {
         self.read_sequence = sequence;
         self.field_cleared(effects);
-        self.manual.set_reading(Some(Source::Clipboard));
+        self.manual.set_reading(Some(mode.source()));
         let id = self.next_request();
         self.selection.active = Some(Active {
             id,
+            mode,
             _deadline: self.selection_timer(id),
         });
-        let read_sequence = self.read_sequence;
-        if self.platform.read_before_show {
-            effects.push(Effect::ReadSelection { id, read_sequence });
-        } else {
+        if !self.platform.read_before_show {
             effects.push(Effect::ShowPanel {
-                read_sequence: Some(read_sequence),
+                read_sequence: Some(sequence),
             });
-            effects.push(Effect::ReadSelection { id, read_sequence });
         }
+        effects.push(Effect::ReadSelection {
+            id,
+            read_sequence: sequence,
+            mode,
+        });
         true
     }
 
@@ -107,7 +121,7 @@ impl Model {
             return false;
         };
         effects.push(Effect::Cancel(active.id));
-        if self.manual.reading() == Some(Source::Clipboard) {
+        if self.manual.reading() == Some(active.mode.source()) {
             self.manual.set_reading(None);
         }
         true
@@ -120,10 +134,7 @@ impl Model {
         self.cancel_read(effects) || line
     }
 
-    /// The raw texts came back. The current read takes the selection's line,
-    /// else the clipboard's, as a new text with the source clipboard and no
-    /// word chosen unless it is one word; with neither, the source line says
-    /// why. A result for a read that was given up is ignored.
+    /// Applies the current read's source rule and ignores stale results.
     pub(crate) fn selection_read(
         &mut self,
         id: RequestId,
@@ -140,7 +151,7 @@ impl Model {
         // Dropping the job ends the deadline.
         self.manual.set_reading(None);
         let line = match result {
-            Ok(text) => rule(&text, &self.platform.install_hints),
+            Ok(text) => rule(&text, &self.platform.install_hints, active.mode),
             Err(failure) => {
                 eprintln!("addict: no text from the selection or the clipboard: {failure:?}");
                 Err(selection_failure_text(&failure))
@@ -148,7 +159,7 @@ impl Model {
         };
         match line {
             Ok(line) => {
-                let edit = self.manual.copied(&line);
+                let edit = self.manual.copied(&line, active.mode.source());
                 self.set_field(self.manual.sentence().to_owned());
                 if edit != Edit::Same {
                     self.history.record(self.manual.sentence());
@@ -198,8 +209,11 @@ impl Model {
 
 /// The field's text from the raw texts: the selection's line, else the
 /// clipboard's, else why neither gave one.
-fn rule(text: &SelectionText, hints: &InstallHints) -> Result<String, String> {
-    let selection = line(Held::Selection, text.selection.as_deref(), hints);
+fn rule(text: &SelectionText, hints: &InstallHints, mode: ReadMode) -> Result<String, String> {
+    let selection = match mode {
+        ReadMode::Selection => line(Held::Selection, text.selection.as_deref(), hints),
+        ReadMode::ClipboardOnly => Line::NoLine(None),
+    };
     let clipboard = line(Held::Clipboard, text.clipboard.as_deref(), hints);
     match (selection, clipboard) {
         (Line::Text(line), _) => Ok(line),

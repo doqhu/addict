@@ -77,6 +77,7 @@ struct LookupResultView: View {
     var explainer: Explainer? = nil
     var readShortcut: String? = nil
     var performPermissionAction: () -> Void = {}
+    var lookUpCopiedText: () -> Void = {}
 
     var body: some View {
         Group {
@@ -96,7 +97,7 @@ struct LookupResultView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let explainer {
                         PermissionExplainer(state: explainer, readShortcut: readShortcut,
-                                            perform: performPermissionAction)
+                                            perform: performPermissionAction, lookUpCopiedText: lookUpCopiedText)
                     } else if let banner = state?.banner {
                         warning(banner)
                     }

@@ -23,7 +23,8 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `PickerStarted` | `id` of the area picker that has begun after the panel is hidden. |
 | `AreaCaptured` | `id`, `result` containing an opaque image or failure, and optional `capture_ms`. |
 | `TextRecognized` | `id`, `result` containing recognized text or failure, and `timing`. |
-| `ReadPressed` | `sequence` for the Read interaction. Clears the field and requests a read. |
+| `ReadPressed` | `sequence` for the Read interaction. Clears the field and requests a read in `Selection` mode. |
+| `LookUpCopiedText` | `sequence` for an explicit clipboard lookup. Clears the field and requests a read in `ClipboardOnly` mode. |
 | `SelectionRead` | `id`, `result` containing raw `SelectionText` or failure. |
 | `FieldCleared` | Clears the field in preparation for a read. Linux sends `ReadPressed` for the combined action and never sends `FieldCleared` separately. |
 | `FieldSubmitted` | Submits the field, for example on Enter or paste. |
@@ -60,7 +61,9 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `AskAgain` | Repeats the current word's offline lookup and online requests. Linux never sends it directly. |
 | `DefinitionAction` | `article`, `choice` whose selected definition the user requested. |
 
-The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and `CapturePressed` for Capture. Buttons and global shortcuts use the same events. Linux may attach a Wayland activation token to a capture shortcut. `SelectionText.selection` and `SelectionText.clipboard` each hold the raw text when available. The controller applies the selection-first rule, limits, and filtering of copied install commands.
+The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and `CapturePressed` for Capture. Buttons and global shortcuts use the same events. Linux may attach a Wayland activation token to a capture shortcut. On macOS, Read with missing Accessibility opens the Read explainer. Its “Look up copied text” button sends `LookUpCopiedText`.
+
+The two read intents share the one-second deadline, supersede the active request, and follow `Platform.read_before_show` for presentation. `SelectionText.selection` and `SelectionText.clipboard` hold raw text when available. The controller prefers the selection in `Selection` mode and considers only `clipboard` in `ClipboardOnly` mode. Both modes apply the empty-text rule, length limits and filtering of offered install commands. A failed read yields a failure line and no clipboard fallback.
 
 ## Effects
 
@@ -72,7 +75,7 @@ The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and 
 | `CaptureArea` | `id`, `read_sequence`, optional `activation_token` | Result-bearing. Send `PickerStarted` when the picker starts and one `AreaCaptured` when the request ends. |
 | `Recognize` | `id`, `image`, `language`, `read_sequence` | Result-bearing. Send one `TextRecognized`. |
 | `Cancel` | `RequestId` | Fire-and-forget. The original effect still sends its normal result. |
-| `ReadSelection` | `id`, `read_sequence` | Result-bearing. Send one `SelectionRead`. |
+| `ReadSelection` | `id`, `read_sequence`, `mode` | Result-bearing. Send one `SelectionRead` for either mode, including on cancellation. In `ClipboardOnly` mode, read the current clipboard, leave `selection` absent, and make no clipboard writes. In `Selection` mode, follow the platform's selection read. |
 | `ShowPanel` | Optional `read_sequence` of the Read that requested presentation | Fire-and-forget. |
 | `Play` | `id`, local `path` | Result-bearing. Send one `Played`. |
 | `Quit` | — | Fire-and-forget. Exit the process. |
@@ -86,6 +89,8 @@ The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and 
 | `ReadLoginItem` | — | Result-bearing. Report `LoginItemRead` for the current read. Linux drops a read superseded by a newer Settings opening. |
 | `BindShortcuts` | — | Fire-and-forget. The shortcut worker reports binding success or failure as `ShortcutChanged`. |
 | `ConfigureShortcuts` | — | Fire-and-forget. Opens the shell's configuration UI. The shell reports configuration and binding changes as `ShortcutChanged`. |
+
+On macOS, `Selection` mode runs the Accessibility and verified Copy chain. It supplies clipboard text for lookup only when the selection is confirmed empty. `ClipboardOnly` mode bypasses the Accessibility check, AX probes and the copier. The Mac shell rechecks permission on a `NoPermission` result and shows the Read explainer when Accessibility is missing.
 
 ## ViewState
 
@@ -101,7 +106,7 @@ The architecture's `ShortcutPressed(action)` maps to `ReadPressed` for Read and 
 | `key_location` | `KeyLocation::File(PathBuf)` if a key file path is available, or `KeyLocation::Hint(String)` for the platform's guidance. Render this in no-key messages. |
 | `shown`, `choice_revision` | Shown result and its choice. The revision also advances on a repeat click. `article_id()` identifies the current article for callbacks. |
 | `online` | Word and sentence rows, with `label`, `line`, `state`, `word`, `kind` and `no_key`. |
-| `window_state`, `source` | Main window status and the source of the current text. |
+| `window_state`, `source` | Main window status and the source of the current text. The labels are “manual input”, “screen capture (OCR)”, “selection or clipboard” for a regular Read, and “clipboard” for an explicit copied-text lookup. |
 | `sentence`, `words`, `chosen` | Text, word byte ranges and chosen word index. |
 | `can_back`, `can_forward`, `back_tooltip`, `forward_tooltip` | History button availability and tooltip text. |
 | `text_number` | Identity of the current text for callbacks. |
@@ -149,3 +154,5 @@ The Swift bridge exports the same phases and first-run text, with typed Read and
 ## Linux shell boundary
 
 `addict-app` keeps the GPU probe, About, the tray icon and worker, GTK widgets, the evidence writer, activation tokens, and the Hyprland snippet copy in Settings. The shell owns transient presentation such as focus and the Copy button's “Copied” label. It opens the Commons link, writes clipboard text and closes the panel when running controller effects. The close-request handler reports `PanelClosed`. With no controller, the shell handles Copy, link activation and Escape locally.
+
+In `Selection` mode Linux reads both the primary selection and clipboard. In `ClipboardOnly` mode it reads only the clipboard.

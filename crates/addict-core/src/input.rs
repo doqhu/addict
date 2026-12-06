@@ -16,11 +16,18 @@ pub enum Source {
     /// Read at a press from the primary selection, or from the clipboard
     /// when the selection gave no line.
     Clipboard,
+    /// Read directly from the clipboard at the user's request.
+    Copied,
 }
 
 impl Source {
     /// Every source, each exactly once.
-    pub const ALL: [Source; 3] = [Source::Manual, Source::Ocr, Source::Clipboard];
+    pub const ALL: [Source; 4] = [
+        Source::Manual,
+        Source::Ocr,
+        Source::Clipboard,
+        Source::Copied,
+    ];
 }
 
 /// A word, an optional sentence and their source.
@@ -131,6 +138,7 @@ mod tests {
             Source::Manual => 0,
             Source::Ocr => 1,
             Source::Clipboard => 2,
+            Source::Copied => 3,
         }
     }
 

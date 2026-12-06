@@ -18,6 +18,10 @@ fn result_families_keep_shell_failures_and_controller_endings_distinct() {
             selection: Some(String::new()),
             clipboard: None,
         }),
+        Ok(controller::SelectionText {
+            selection: None,
+            clipboard: Some("bank".into()),
+        }),
     ] {
         assert_eq!(
             Result::from(bridge::SelectionResult::from(result.clone())),
@@ -99,6 +103,46 @@ fn result_families_keep_shell_failures_and_controller_endings_distinct() {
         };
         assert_eq!(u64::from(actual_id), id);
         assert_eq!(actual, result);
+    }
+}
+
+#[test]
+fn copied_text_keeps_its_intent_mode_and_source_across_the_bridge() {
+    use addict_core::input::{Source, WindowState};
+
+    let sequence = u64::MAX - 1;
+    assert!(matches!(
+        controller::Event::from(bridge::LookupEvent::LookUpCopiedText { sequence }),
+        controller::Event::LookUpCopiedText { sequence: actual } if actual == sequence
+    ));
+    let effect = controller::Effect::ReadSelection {
+        id: u64::MAX.into(),
+        read_sequence: sequence,
+        mode: controller::ReadMode::ClipboardOnly,
+    };
+    assert!(matches!(
+        bridge::PanelEffect::try_from(effect).unwrap(),
+        bridge::PanelEffect::ReadSelection {
+            id: u64::MAX,
+            read_sequence,
+            mode: bridge::ReadMode::ClipboardOnly,
+        } if read_sequence == sequence
+    ));
+    let source = bridge::InputSource::from(Source::Copied);
+    assert_eq!(source, bridge::InputSource::Copied);
+    assert_eq!(Source::from(source), Source::Copied);
+    for state in [
+        WindowState::Waiting {
+            source: Source::Copied,
+        },
+        WindowState::Dictionary {
+            source: Source::Copied,
+        },
+        WindowState::Contextual {
+            source: Source::Copied,
+        },
+    ] {
+        assert_eq!(WindowState::from(bridge::WindowState::from(state)), state);
     }
 }
 
