@@ -138,6 +138,15 @@ private final class FixturePasteEditor: NSTextView, NSWindowDelegate {
         // Use AppKit's text insertion without accessing the user's clipboard.
         _ = readSelection(from: pasteboard)
     }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // AppKit enables Paste from the general pasteboard, which is empty on a
+        // fresh hosted runner; a disabled item swallows ⌘V without sending paste:.
+        if menuItem.action == #selector(paste(_:)) {
+            return pasteboard.availableType(from: readablePasteboardTypes) != nil
+        }
+        return super.validateMenuItem(menuItem)
+    }
 }
 
 nonisolated private final class FakeSelectionCopier: SelectionCopier, Sendable {
