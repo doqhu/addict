@@ -1609,7 +1609,32 @@ mod tests {
         }
 
         fn with_banco() -> Self {
+            Self::with_banco_audio(None)
+        }
+
+        fn with_banco_audio(audio: Option<addict_core::dictionary::Audio>) -> Self {
+            use addict_core::dictionary::{EntryIdentity, LexicalEntry, Pronunciation};
+            use addict_dictionary::format::EntryRecord;
+
             let data = Self::with_bank();
+            let entries = audio
+                .into_iter()
+                .map(|audio| EntryRecord {
+                    entry: LexicalEntry {
+                        identity: EntryIdentity {
+                            source: "kaikki-es".into(),
+                            headword: "banco".into(),
+                            id: "banco-n".into(),
+                        },
+                        pronunciations: vec![Pronunciation {
+                            audio: vec![audio],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    senses: vec![0],
+                })
+                .collect();
             data.write(
                 IndexSource::KaikkiEs,
                 Contents {
@@ -1621,6 +1646,7 @@ mod tests {
                     headwords: vec![Headword {
                         word: "banco".to_owned(),
                         senses: vec![0],
+                        entries,
                         ..Default::default()
                     }],
                     ..Default::default()

@@ -125,6 +125,30 @@ private final class UnreadablePasteboardData: NSObject, NSPasteboardItemDataProv
                     provideDataForType type: NSPasteboard.PasteboardType) {}
 }
 
+@MainActor
+private final class FixturePasteEditor: NSTextView, NSWindowDelegate {
+    let pasteboard = NSPasteboard.withUniqueName()
+
+    func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
+        isFieldEditor = true
+        return self
+    }
+
+    override func paste(_ sender: Any?) {
+        // Use AppKit's text insertion without accessing the user's clipboard.
+        _ = readSelection(from: pasteboard)
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // AppKit enables Paste from the general pasteboard, which is empty on a
+        // fresh hosted runner; a disabled item swallows ⌘V without sending paste:.
+        if menuItem.action == #selector(paste(_:)) {
+            return pasteboard.availableType(from: readablePasteboardTypes) != nil
+        }
+        return super.validateMenuItem(menuItem)
+    }
+}
+
 nonisolated private final class FakeSelectionCopier: SelectionCopier, Sendable {
     enum Call: Equatable, Sendable {
         case menu(pid_t)
@@ -182,6 +206,71 @@ nonisolated private final class FixtureImage: ForeignImage {
 }
 
 final class LookupBridgeTests: XCTestCase {
+    @MainActor
+    func testMainMenuProvidesStandardEditKeyEquivalents() throws {
+        let previousMenu = NSApp.mainMenu
+        defer { NSApp.mainMenu = previousMenu }
+        NSApp.mainMenu = nil
+        let delegate = AppDelegate(dispatch: { _ in true })
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+
+        let menu = try XCTUnwrap(NSApp.mainMenu)
+        XCTAssertEqual(menu.items.map(\.title), ["Addict", "Edit"])
+        let appMenu = try XCTUnwrap(menu.item(withTitle: "Addict")?.submenu)
+        let quit = try XCTUnwrap(appMenu.item(withTitle: "Quit Addict"))
+        XCTAssertTrue(quit.target === delegate)
+        XCTAssertEqual(quit.keyEquivalent, "q")
+        XCTAssertEqual(quit.keyEquivalentModifierMask, [.command])
+
+        let edit = try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu)
+        // AppKit appends system commands such as Dictation and Emoji & Symbols.
+        let items = Array(edit.items.filter { !$0.isSeparatorItem }.prefix(6))
+        XCTAssertEqual(items.map(\.title), ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"])
+        XCTAssertEqual(items.map { $0.action.map(NSStringFromSelector) },
+                       ["undo:", "redo:", "cut:", "copy:", "paste:", "selectAll:"])
+        XCTAssertEqual(items.map(\.keyEquivalent), ["z", "z", "x", "c", "v", "a"])
+        XCTAssertEqual(items.map(\.keyEquivalentModifierMask),
+                       [.command, [.command, .shift], .command, .command, .command, .command])
+        XCTAssertTrue(items.allSatisfy { $0.target == nil })
+    }
+
+    @MainActor
+    func testCommandVPastesIntoTheLookupField() throws {
+        let previousMenu = NSApp.mainMenu
+        defer { NSApp.mainMenu = previousMenu }
+        NSApp.mainMenu = nil
+        let delegate = AppDelegate(dispatch: { _ in true })
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+
+        let panel = LookupPanelController { _ in }
+        let editor = FixturePasteEditor()
+        panel.window.delegate = editor
+        panel.show()
+        defer {
+            panel.window.orderOut(nil)
+            editor.pasteboard.releaseGlobally()
+        }
+        panel.field.selectText(nil)
+        XCTAssertTrue(panel.field.currentEditor() === editor)
+        XCTAssertTrue(editor.pasteboard.setString("banco", forType: .string))
+
+        let menu = try XCTUnwrap(NSApp.mainMenu)
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: panel.window.windowNumber, context: nil, characters: "v",
+            charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9
+        ))
+        if panel.window.isKeyWindow {
+            NSApp.sendEvent(event)
+        } else {
+            // Hosted runs can edit the field without owning the system key window.
+            let paste = try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu?.item(withTitle: "Paste"))
+            paste.target = panel.window.firstResponder
+            XCTAssertTrue(menu.performKeyEquivalent(with: event))
+        }
+        XCTAssertEqual(editor.string, "banco")
+    }
+
     @MainActor
     func testStatusMenuAndSystemReopen() throws {
         var reopens = 0
@@ -1598,6 +1687,14 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
         try pressSwiftUIControl(in: panel, label: more)
         try await waitFor { self.swiftUIElement(in: panel.window, label: transcription) != nil }
+        let headword = try XCTUnwrap(article.headword)
+        let heading = try XCTUnwrap(swiftUIElement(in: panel.window, label: headword))
+        let expanded = try XCTUnwrap(swiftUIElement(in: panel.window, label: transcription))
+        let headingFrame = try XCTUnwrap(heading.accessibilityFrame?())
+        let expandedFrame = try XCTUnwrap(expanded.accessibilityFrame?())
+        XCTAssertGreaterThan(headingFrame.width, 0)
+        XCTAssertGreaterThan(expandedFrame.width, 0)
+        XCTAssertEqual(expandedFrame.minX, headingFrame.minX, accuracy: 1)
         try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.showLess)
         try await waitFor { self.swiftUIElement(in: panel.window, label: more) != nil }
         XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))

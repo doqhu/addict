@@ -1,9 +1,11 @@
 use std::{fs, net::TcpListener, path::PathBuf};
 
-use addict_core::failure::playback::PlaybackFailure;
+use addict_core::{
+    dictionary::Audio, failure::playback::PlaybackFailure, translation::Source as Language,
+};
 use addict_engine::{
     recording::Credit,
-    view::{PLAYBACK_FAILED, RECORDING_NEEDS_NETWORK},
+    view::{Lookup, PLAYBACK_FAILED, RECORDING_NEEDS_NETWORK},
 };
 
 use super::downloads::{TestDir, startup, wait_until};
@@ -107,6 +109,57 @@ fn fetches_remote_audio_atomically_and_replays_it_without_a_request() {
     drop(server);
     let (offline, _) = press(&mut shell, article, &url);
     assert_eq!(ready(&mut shell, offline.id), path);
+}
+
+#[test]
+fn grouped_pronunciation_plays_until_a_new_result_is_shown() {
+    let temp = TestDir::new();
+    let server =
+        Stub::start([("/banco.ogg".into(), Route::File(b"audio".to_vec()))].into()).unwrap();
+    let url = format!("{}/banco.ogg", server.base_url());
+    let data = TestData::with_banco_audio(Some(Audio {
+        url: url.clone(),
+        format: Some("ogg".into()),
+    }));
+    let mut dirs = temp.dirs();
+    dirs.data = Some(data.0.clone());
+    dirs.cache = Some(temp.0.join("cache"));
+    let mut shell = startup(dirs);
+    shell.dispatch(Event::ReadingChosen(Language::Es));
+    shell.next();
+    shell.edit("banco");
+    let (before, _) = shell.settled();
+    let Some(Lookup::Grouped { language, grouped }) = before.shown.lookup() else {
+        panic!("expected a grouped article for banco");
+    };
+    assert_eq!(*language, Language::Es);
+    let recording = &grouped.entries[0].pronunciations[0].audio[0];
+    assert_eq!(recording.url, url);
+
+    let (pending, effects) = press(&mut shell, before.article_id(), &recording.url);
+    assert_eq!(pending.state, PlaybackState::Fetching);
+    assert!(effects.is_empty());
+    let path = ready(&mut shell, pending.id);
+    assert_eq!(fs::read(path).unwrap(), b"audio");
+    assert_eq!(server.seen(), ["GET /banco.ogg HTTP/1.1"]);
+
+    let same = marker(&mut shell);
+    assert_eq!(same.shown.lookup(), before.shown.lookup());
+    assert_eq!(same.article_id(), before.article_id());
+    assert_eq!(
+        same.playback,
+        Some(PlaybackView {
+            state: PlaybackState::Playing,
+            ..pending.clone()
+        })
+    );
+
+    shell.edit("river");
+    let (new, effects) = shell.next();
+    assert_ne!(new.shown.lookup(), same.shown.lookup());
+    assert!(new.playback.is_none());
+    assert_eq!(effects, [Effect::Cancel(pending.id)]);
+    shell.settled();
 }
 
 #[test]

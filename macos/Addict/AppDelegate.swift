@@ -8,7 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var controller: LookupController?
     private var statusItem: NSStatusItem?
-    private var quitKeyMonitor: Any?
     private let keyStore = KeychainStore()
     private let loginItem = MainAppLoginItem()
     private lazy var panel = handlers.makePanel()
@@ -46,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The menu is hidden in this agent app, but AppKit uses its key equivalents.
+        NSApp.mainMenu = makeMainMenu()
         // The hosted test owns its own controller and temporary profile.
         let environment = ProcessInfo.processInfo.environment
         guard environment["ADDICT_HOSTED_TEST"] != "1" else { return }
@@ -92,13 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.button?.title = "Addict"
         }
         item.button?.setAccessibilityLabel("Addict")
-        let menu = makeStatusMenu()
-        item.menu = menu
+        item.menu = makeStatusMenu()
         statusItem = item
-        // An LSUIElement app has no main menu to handle Command-Q in its windows.
-        quitKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak menu] event in
-            menu?.performKeyEquivalent(with: event) == true ? nil : event
-        }
     }
 
     func apply(_ snapshot: LookupSnapshot, effects: [PanelEffect]) {
@@ -132,6 +128,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.isEnabled = action != nil
             menu.addItem(item)
         }
+        return menu
+    }
+
+    private func makeMainMenu() -> NSMenu {
+        let menu = NSMenu()
+        let app = NSMenu(title: "Addict")
+        app.addItem(withTitle: "About Addict", action: #selector(showAbout), keyEquivalent: "").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: "Quit Addict", action: #selector(quit), keyEquivalent: "q").target = self
+        menu.addItem(withTitle: "Addict", action: nil, keyEquivalent: "").submenu = app
+
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
         return menu
     }
 
@@ -195,7 +212,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         quitTimer?.invalidate()
-        if let quitKeyMonitor { NSEvent.removeMonitor(quitKeyMonitor) }
         DistributedNotificationCenter.default().removeObserver(self)
         about.tearDown()
         handlers.settings.tearDown()

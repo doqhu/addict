@@ -916,12 +916,20 @@ fn pronunciation_row(
     };
     if let Some(url) = pronunciation.audio {
         let commons = CommonsFile::from_recording_url(url).map(|file| {
+            // A quiet chip, not the theme's blue link: the label and the
+            // icon the window gives web pages.
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            content.append(&gtk::Label::new(Some(COMMONS_FILE_LABEL)));
+            content.append(&gtk::Image::from_icon_name("web-browser-symbolic"));
             let link = gtk::LinkButton::builder()
                 .uri(file.page_url().as_str())
-                .label(COMMONS_FILE_LABEL)
+                .child(&content)
+                .valign(gtk::Align::Center)
+                .css_classes(["commons"])
                 .focusable(true)
                 .visible(false)
                 .build();
+            link.update_property(&[gtk::accessible::Property::Label(COMMONS_FILE_LABEL)]);
             let controller = playback.controller.clone();
             link.connect_activate_link(move |link| {
                 if controller.dispatch(Event::OpenPressed {

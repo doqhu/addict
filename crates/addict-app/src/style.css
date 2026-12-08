@@ -317,6 +317,35 @@ window.addict button.play image {
   -gtk-icon-size: 14px;
 }
 
+/* The link to a played recording's file and licence: a credit, so quieter
+ * than the play button: a small chip in the dim text colour, the accent
+ * only on hover, and never the theme's underlined link blue. */
+window.addict button.commons {
+  min-height: 22px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--chip);
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+window.addict button.commons label {
+  color: inherit;
+  text-decoration: none;
+}
+
+window.addict button.commons:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+window.addict button.commons image {
+  -gtk-icon-size: 11px;
+}
+
 /* The analyses of a verb form, a line per lemma: the lemma a serif link in
  * the accent, the persons a tag, the mood dimmer than the tense, and the
  * dash and dots between them fainter still. */
