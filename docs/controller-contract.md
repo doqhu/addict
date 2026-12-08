@@ -13,7 +13,7 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `CopyPressed` | Copies the current source line's install hint if there is one. |
 | `OpenPressed` | `url` from a link the user activated. Opens HTTP or HTTPS URLs. |
 | `DismissPressed` | The user dismissed the panel, for example with Escape. Emits `HidePanel`. |
-| `PlayPressed` | `article`, `url` for a recording in the shown article. |
+| `PlayPressed` | `article`, `url` for a recording in the shown `Lookup::Article` or `Lookup::Grouped` result. |
 | `Played` | `id`, `result` of playing the recording. |
 | `Reopened` | A foreground launch or the tray asks to present the existing panel. |
 | `PanelClosed` | The shell hid the panel in response to dismissal or a window close, or before showing a normal window the floating panel would cover (Settings, About, first run). |
@@ -115,7 +115,7 @@ On macOS, `Selection` mode runs the Accessibility and verified Copy chain. It su
 | `looking_up`, `answered` | Whether an offline lookup is running, and the optional language of the last result. |
 | `settings` | Current `SettingsView` as described below. |
 | `downloads` | `DownloadsView` with `indexes`, `offer`, `settings_busy`, `settings_line`, `import` and `present`. |
-| `playback` | Optional `PlaybackView` with `id`, `url` and `state` (`Fetching`, `Playing`, `Ended { credit }`, `Failed` with display text). |
+| `playback` | Optional `PlaybackView` with `id`, `url` and `state` (`Fetching`, `Playing`, `Ended { credit }`, `Failed` with display text). Replacing or clearing the shown result retires its playback. |
 | `fatal` | Optional `FatalView` with `heading`, `text` and `restart` for the fatal screen. |
 
 `SettingsView` includes `my_language`, `reading`, `english`, `english_shown`, `at_once`, `languages_read` and `my_chosen` for language choices. Key and cache controls receive `key`, `key_line`, `key_entry_clears`, `cache` and `cache_line`. Login controls receive `login_on`, `login_confirmed`, `login_sensitive`, `login_line` and `runner_missing`. Shortcut controls receive `binding`, `bindings`, `rebinding` and `status_line`.

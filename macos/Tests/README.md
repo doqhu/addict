@@ -58,7 +58,12 @@ XDG_CACHE_HOME="$fixture_root/xdg/cache" \
 - Type `bank` on both systems. Compare the headword, the offline answer
   `берег`, the translation pill `банк`, both definitions, and the
   pronunciations. Expand the other pronunciation and play the first one.
-  The offline fixture recording is a short tone.
+  The offline fixture recording is a short tone. Check that the expanded
+  pronunciations and synonym pills start at the left edge of the article.
+- In the field, check ⌘A, ⌘C, ⌘X, ⌘V and ⌘Z, then ⌘⇧Z.
+- With real Catalan or Spanish dictionaries installed, look up a word with a
+  recording in that language, for example `tinc`. Expand the pronunciations and
+  play one. It should fetch and play on both systems.
 - Choose “the ground alongside a river”. Follow the `shore` synonym. Use
   Back and Forward, then repeat with ⌘[ and ⌘], a two-finger horizontal swipe,
   and mouse side buttons. Verify the history ends disable the respective
@@ -103,8 +108,9 @@ On each Mac, use the Release app and fixture profile above.
 4. Change **Settings → General → My language** and immediately choose
    **Quit Addict**. Check that the process exits within two seconds and that
    the new language is selected after relaunch with the same profile. Repeat
-   a normal quit with ⌘Q while the About or Settings window is active, and
-   with `osascript -e 'quit app "Addict"'`.
+   a normal quit with ⌘Q while the About or Settings window is active, with
+   ⌘Q while the lookup panel has the keyboard over another app, and with
+   `osascript -e 'quit app "Addict"'`.
 
 ## Check the fatal restart
 
@@ -318,7 +324,8 @@ login item and Keychain even when launched with a fixture profile.
 3. Rebind one shortcut and confirm the new key works from another app. In
    Dictionaries, cancel an import, then import a downloaded dictionary from
    a path with spaces. Check the import state and the download status line.
-4. Paste the DeepL key, press Return, and check the secure field empties.
+4. Paste the DeepL key with ⌘V, not the context menu, press Return, and
+   check the secure field empties.
    Relaunch and confirm the key state is Free or Pro for the test key.
    Confirm the production item exists without printing its contents.
 

@@ -35,6 +35,10 @@ pub(crate) struct Playback {
     job: Option<Job>,
 }
 
+fn supports_recordings(lookup: Option<&Lookup>) -> bool {
+    matches!(lookup, Some(Lookup::Article(_) | Lookup::Grouped { .. }))
+}
+
 impl Model {
     pub(crate) fn play_pressed(
         &mut self,
@@ -42,8 +46,7 @@ impl Model {
         url: String,
         effects: &mut Vec<Effect>,
     ) -> bool {
-        if article != self.article_id() || !matches!(self.shown.lookup(), Some(Lookup::Article(_)))
-        {
+        if article != self.article_id() || !supports_recordings(self.shown.lookup()) {
             return false;
         }
         self.cancel_playback(effects);
@@ -90,7 +93,7 @@ impl Model {
     pub(crate) fn cancel_stale_playback(&mut self, effects: &mut Vec<Effect>) {
         if self.playback.as_ref().is_some_and(|current| {
             current.shown_generation != self.shown.generation()
-                || !matches!(self.shown.lookup(), Some(Lookup::Article(_)))
+                || !supports_recordings(self.shown.lookup())
         }) {
             self.cancel_playback(effects);
         }

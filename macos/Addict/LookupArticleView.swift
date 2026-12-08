@@ -291,7 +291,9 @@ private struct LookupMoreDisclosure<Content: View>: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded, content: content) {
+        DisclosureGroup(isExpanded: $expanded) {
+            content().frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
             Text(expanded ? less : more)
                 .font(.system(size: 11))
                 .padding(.horizontal, 8)
