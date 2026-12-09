@@ -7,6 +7,7 @@ import KeyboardShortcuts
 import os
 import Security
 import ServiceManagement
+import SwiftUI
 import XCTest
 
 private final class FakeKeyStore: KeyStore {
@@ -1738,6 +1739,35 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testPronunciationChipKeepsItsWholeLabelBesideShortRows() async throws {
+        let fixture = try await fixtureSnapshot(typing: "bank")
+        let article = try XCTUnwrap(fixture.article)
+        let headword = try XCTUnwrap(article.headword)
+        // The rows beside which the chip truncated to "9 mo…" and "8…" on mac-intel.
+        let cases: [(PronunciationText, String)] = [
+            (PronunciationText(headword: "mar", transcription: "/ˈmar/", labels: [], audio: nil, commonsUrl: nil),
+             "9 more"),
+            (PronunciationText(headword: headword, transcription: "mɛn", labels: ["US"], audio: nil, commonsUrl: nil),
+             "8 more"),
+        ]
+        let panel = LookupPanelController { _ in }
+        defer { panel.window.orderOut(nil) }
+        for (row, more) in cases {
+            let contents = article.contents.with(pronunciations: Array(repeating: row, count: 9),
+                                                 pronunciationMore: .some(more))
+            panel.apply(fixture.withPanelState(article: article.with(contents: contents)))
+            panel.show()
+            initializeHostedAccessibility(in: panel)
+            try await waitFor { self.swiftUIElement(in: panel.window, label: more) != nil }
+            panel.window.contentView?.layoutSubtreeIfNeeded()
+            let toggle = try XCTUnwrap(swiftUIElement(in: panel.window, label: more)?.accessibilityFrame?())
+            let label = NSHostingView(rootView: Text(more).font(.system(size: 11))).fittingSize.width
+            // Label, chevron and padding: a chip narrower than its label's text truncates it.
+            XCTAssertGreaterThanOrEqual(toggle.width, label + 16, "The \(more) chip is \(toggle.width) wide")
+        }
+    }
+
+    @MainActor
     func testBothSynonymListsPreviewAndKeepExpandedPillsAccessible() async throws {
         let fixture = try await fixtureSnapshot(typing: "bank")
         let article = try XCTUnwrap(fixture.article)
@@ -2732,11 +2762,13 @@ private extension Article {
 private extension ArticleContents {
     func with(
         senses: [SenseText]? = nil, wordSynonyms: SynonymTexts?? = nil,
-        glosses: GlossTexts?? = nil, gloss: ChosenGloss?? = nil
+        glosses: GlossTexts?? = nil, gloss: ChosenGloss?? = nil,
+        pronunciations: [PronunciationText]? = nil, pronunciationMore: String?? = nil
     ) -> Self {
         Self(line: line, analysis: analysis, elsewhere: elsewhere, sensesLabel: sensesLabel, hint: hint,
              senses: senses ?? self.senses, translations: translations,
              wordSynonyms: wordSynonyms ?? self.wordSynonyms, glosses: glosses ?? self.glosses,
-             gloss: gloss ?? self.gloss, pronunciations: pronunciations, pronunciationMore: pronunciationMore)
+             gloss: gloss ?? self.gloss, pronunciations: pronunciations ?? self.pronunciations,
+             pronunciationMore: pronunciationMore ?? self.pronunciationMore)
     }
 }

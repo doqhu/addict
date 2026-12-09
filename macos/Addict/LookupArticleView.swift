@@ -310,6 +310,9 @@ private struct LookupMoreToggle: View {
             .font(.system(size: 11))
         }
         .buttonStyle(LookupActionStyle(shape: .pill))
+        // Beside a pronunciation row, itself a flexible LookupFlow, the HStack would squeeze the
+        // chip and truncate its label ("8…"). The chip keeps its own width; the row wraps instead.
+        .fixedSize()
         .accessibilityLabel(text)
         // GTK's toggle reports Expanded; a selected toggle is the nearest SwiftUI state.
         .accessibilityAddTraits(expanded ? [.isToggle, .isSelected] : .isToggle)
