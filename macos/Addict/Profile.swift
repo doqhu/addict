@@ -25,6 +25,24 @@ enum Profile {
                      data: root.appending(path: "data").path,
                      cache: root.appending(path: "cache").path)
     }
+
+    static var capabilities: PlatformCapabilities {
+        let hint = InstallHint(engine: nil, data: nil)
+        return PlatformCapabilities(
+            name: "macOS", keyLocationHint: "There is no key file.",
+            keyStoreHint: "Saved in the Keychain.",
+            shortcutsHint: "Click a shortcut and press new keys. They work in every app.",
+            hasCapture: true, readBeforeShow: true, ocrLanguages: [.en, .es, .ru],
+            installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]",
+            firstRun: FirstRunWording(
+                shortcutsBody: "They work in every app. Keep these or click one and press new keys.",
+                readFallback: "the Selection or clipboard shortcut",
+                captureFallback: "the Screen region shortcut",
+                permissionNote: "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.",
+                home: "Addict lives in the menu bar."
+            )
+        )
+    }
 }
 
 @MainActor
@@ -32,24 +50,9 @@ func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status 
                  bindings: Bindings? = nil, keyStore: any KeyStore,
                  loginItem: any LoginItem = MainAppLoginItem(),
                  release: String = dictionaryReleaseBaseUrl(), renderer: LookupRenderer) throws -> LookupController {
-    let hint = InstallHint(engine: nil, data: nil)
-    return try LookupController.start(
+    try LookupController.start(
         profile: profile,
-        capabilities: PlatformCapabilities(
-            name: "macOS", keyLocationHint: "There is no key file.",
-            keyStoreHint: "Saved in the Keychain.",
-            shortcutsHint: "Click a shortcut and press new keys. They work in every app.",
-            hasCapture: false, readBeforeShow: true, ocrLanguages: [],
-            installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]",
-            firstRun: FirstRunWording(
-                // One shortcut while hasCapture is false; make it plural with Capture.
-                shortcutsBody: "It works in every app. Keep it or click it and press new keys.",
-                readFallback: "the Selection or clipboard shortcut",
-                captureFallback: "the Screen region shortcut",
-                permissionNote: "The first time, macOS asks to allow Addict: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.",
-                home: "Addict lives in the menu bar."
-            )
-        ),
+        capabilities: Profile.capabilities,
         facts: StartupFacts(
             accessibility: permissions.accessibility,
             screenRecording: permissions.screenRecording,

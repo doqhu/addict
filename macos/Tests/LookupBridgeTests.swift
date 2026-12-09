@@ -10,7 +10,7 @@ import ServiceManagement
 import SwiftUI
 import XCTest
 
-private final class FakeKeyStore: KeyStore {
+final class FakeKeyStore: KeyStore {
     var key: String?
     var readFailure: KeyReadFailure = .missing
     var result: KeyStoreResult = .success
@@ -61,7 +61,7 @@ private final class FakeDictionaryChooser {
 }
 
 @MainActor
-private final class FakePermissionProbe: PermissionProbe {
+final class FakePermissionProbe: PermissionProbe {
     private let accessibilityState = OSAllocatedUnfairLock(initialState: (trusted: false, samples: 0))
     var accessibility: Bool {
         get { accessibilityState.withLock { $0.trusted } }
@@ -599,14 +599,16 @@ final class LookupBridgeTests: XCTestCase {
                 selectionResults.append(result)
                 terminal.append(id)
             case let .areaCaptured(id, result, captureMs):
-                guard case .failed(failure: .unavailable) = result else {
-                    return XCTFail("Expected capture-specific unavailability")
+                guard case .failed(failure: .noPermission) = result else {
+                    return XCTFail("Expected capture permission denial")
                 }
                 XCTAssertNil(captureMs)
                 terminal.append(id)
             case let .textRecognized(id, result, timing):
-                XCTAssertEqual(result, .failed(failure: .unavailable))
-                XCTAssertEqual(timing, Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil))
+                XCTAssertEqual(result, .failed(failure: .noImage))
+                XCTAssertNil(timing.captureMs)
+                XCTAssertNotNil(timing.recognitionMs)
+                XCTAssertNil(timing.childPeakRssBytes)
                 terminal.append(id)
             default:
                 break
@@ -624,7 +626,9 @@ final class LookupBridgeTests: XCTestCase {
                 return .unsupported
             }, webArea: { .unsupported })
         }, accessibilityTrusted: { true }, dispatch: dispatch)
-        let handlers = EffectHandlers(selectionReader: reader, dispatch: dispatch)
+        let handlers = EffectHandlers(
+            permissions: PermissionService(probe: FakePermissionProbe()), selectionReader: reader, dispatch: dispatch
+        )
 
         let renderer = MainQueueRenderer { snapshot, effects, callbackOnMain in
             guard controller != nil else { return }
@@ -660,7 +664,7 @@ final class LookupBridgeTests: XCTestCase {
                         terminal.append(id)
                         continue
                     }
-                    XCTAssertEqual(activationToken, "fixture-unavailable")
+                    XCTAssertEqual(activationToken, "fixture-denied")
                 case let .recognize(id, image, language, sequence):
                     recognition.append(id)
                     XCTAssertEqual(language, .en)
@@ -699,7 +703,7 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(terminal, reads)
         XCTAssertEqual(selectionResults, [.failed(failure: .cancelled), .failed(failure: .unavailable)])
 
-        XCTAssertEqual(controller?.dispatch(event: .capturePressed(activationToken: "fixture-unavailable")), true)
+        XCTAssertEqual(controller?.dispatch(event: .capturePressed(activationToken: "fixture-denied")), true)
         try await waitFor { pickers.count == 1 && sourceErrors.count == 2 }
         XCTAssertEqual(controller?.dispatch(event: .capturePressed(activationToken: "fixture-image")), true)
         try await waitFor { recognition.count == 1 && sourceErrors.count == 3 && capturedImage == nil }
@@ -902,6 +906,16 @@ final class LookupBridgeTests: XCTestCase {
             action: .read, title: snapshot.settingsLabels.readShortcut,
             description: "Reads fixture text", binding: "⌃⌥A"
         )
+        let captureShortcut = FirstRunShortcut(
+            action: .capture, title: snapshot.settingsLabels.captureShortcut,
+            description: "Reads text from an area you draw", binding: "⌃⌥⇧A"
+        )
+        let capabilities = Profile.capabilities
+        XCTAssertTrue(capabilities.hasCapture)
+        XCTAssertEqual(capabilities.ocrLanguages, [.en, .es, .ru])
+        let wording = capabilities.firstRun
+        let permissionNote = try XCTUnwrap(wording.permissionNote)
+        XCTAssertEqual(permissionNote, "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")
         let total = "For My language: Russian · about 2 MB in all."
         let ready = "Addict lives in the menu bar."
         let recoveryEyebrow = "Fixture recovery eyebrow"
@@ -918,8 +932,8 @@ final class LookupBridgeTests: XCTestCase {
                 Offer(id: recovery ? id + 1 : id, recovery: recovery, myLanguage: .ru,
                       listed: listed ?? [index], phase: $0, queue: queue, progress: progress,
                       firstRun: recovery ? nil : FirstRun(
-                        stepLine: step, totalLine: total, shortcutsBody: "Fixture shortcut guidance",
-                        shortcuts: [shortcut], howItWorks: ["Fixture instructions"], readyLine: ready
+                        stepLine: step, totalLine: total, shortcutsBody: wording.shortcutsBody,
+                        shortcuts: [shortcut, captureShortcut], howItWorks: [permissionNote], readyLine: ready
                       ), eyebrow: recovery ? recoveryEyebrow : labels.eyebrow)
             }
             firstRun.apply(snapshot.withPanelState(downloads: Downloads(
@@ -965,11 +979,11 @@ final class LookupBridgeTests: XCTestCase {
         apply(.listing(step: .shortcuts), step: "Step 2 of 3")
         try await expectText(shortcut.title, in: window)
         try await expectText(shortcut.binding, in: window)
-        // One row: the heading and note are singular.
-        try await expectText(labels.shortcutHeading, in: window)
-        try await expectText(labels.shortcutNote, in: window)
-        XCTAssertNil(swiftUIElement(in: window, label: labels.shortcutsHeading))
-        XCTAssertEqual(Self.recorderCount(in: try XCTUnwrap(window.contentView)), 1)
+        try await expectText(captureShortcut.title, in: window)
+        try await expectText(captureShortcut.binding, in: window)
+        try await expectText(labels.shortcutsHeading, in: window)
+        try await expectText("They work in every app. Keep these or click one and press new keys.", in: window)
+        XCTAssertEqual(Self.recorderCount(in: try XCTUnwrap(window.contentView)), 2)
         try pressSwiftUIControl(in: window, label: labels.back)
         guard case .offerBackPressed(id) = events.last else { return XCTFail("Expected Back") }
         try pressSwiftUIControl(in: window, label: labels.continueButton)
@@ -995,6 +1009,7 @@ final class LookupBridgeTests: XCTestCase {
         }
         try await expectText(running.statusText, in: window)
         try await expectText(labels.howItWorks, in: window)
+        try await expectText(permissionNote, in: window)
         XCTAssertNil(swiftUIElement(in: window, label: labels.retry))
         try pressSwiftUIControl(in: window, label: labels.cancel, value: index.name)
         guard case .offerCancelPressed(id, .some("oewn")) = events.last else {
@@ -1532,7 +1547,7 @@ final class LookupBridgeTests: XCTestCase {
         let bank = try XCTUnwrap(snapshot)
         XCTAssertEqual(bank.answer?.pills, ["банк"])
         XCTAssertEqual(bank.readingOptions.map(\.label), ["EN", "ES", "CA"])
-        XCTAssertFalse(bank.captureSensitive)
+        XCTAssertTrue(bank.captureSensitive)
         XCTAssertFalse(bank.canBack)
         XCTAssertFalse(bank.canForward)
         try sendKey("[", to: panel)

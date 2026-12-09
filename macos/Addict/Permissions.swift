@@ -95,9 +95,13 @@ final class PermissionService {
         probe.accessibilityTrusted()
     }
 
+    func screenRecordingPreflight() -> Bool {
+        probe.screenRecordingPreflight()
+    }
+
     func sample() -> PermissionSample {
         let accessibility = status(for: .read, granted: accessibilityTrusted())
-        let screenRecording = status(for: .capture, granted: probe.screenRecordingPreflight())
+        let screenRecording = status(for: .capture, granted: screenRecordingPreflight())
         return PermissionSample(
             status: .init(accessibility: accessibility, screenRecording: screenRecording),
             screenRestartNeeded: screenRecording == .denied && probe.canSeeOtherWindowNames()
