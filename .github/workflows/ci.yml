@@ -99,13 +99,18 @@ jobs:
           key: macos-controller-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: macos-controller-${{ runner.arch }}-
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: macos/Vendor/Tesseract/Generated
+          key: macos-tesseract-${{ hashFiles('macos/Vendor/Tesseract/build.sh') }}
+
       - name: Test the controller and bridge
         run: cargo test --locked -p addict-controller -p addict-ffi
 
       - name: Lint the controller and bridge
         run: cargo clippy --locked -p addict-controller -p addict-ffi --all-targets -- -D warnings
 
-      - name: Build the universal Rust XCFramework
+      - name: Build the universal Rust and Tesseract XCFrameworks
         run: scripts/build-xcframework.sh
 
       - name: Build the universal Addict app
@@ -117,6 +122,7 @@ jobs:
         run: |
           for binary in \
             macos/Bridge/Generated/AddictFFI.xcframework/macos-arm64_x86_64/libaddict_ffi.a \
+            macos/Vendor/Tesseract/Generated/Tesseract.xcframework/macos-arm64_x86_64/libtesseract-combined.a \
             "$RUNNER_TEMP/addict-xcode/Build/Products/Release/Addict.app/Contents/MacOS/Addict"; do
             archs=$(lipo -archs "$binary")
             if [[ "$archs" != "arm64 x86_64" && "$archs" != "x86_64 arm64" ]]; then

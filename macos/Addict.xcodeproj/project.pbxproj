@@ -15,6 +15,10 @@
 		A10000000000000000000007 /* 64.png in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* 64.png */; };
 		A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */; };
 		A10000000000000000000008 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* KeyboardShortcuts */; };
+		A1000000000000000000000A /* Tesseract.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* Tesseract.xcframework */; };
+		A1000000000000000000000B /* tessdata in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* tessdata (Latin.traineddata) */; };
+		A1000000000000000000000C /* Tesseract-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* Tesseract-LICENSE.txt */; };
+		A1000000000000000000000D /* Leptonica-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* Leptonica-LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +66,10 @@
 		A20000000000000000000006 /* FixtureProfile */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Bridge/Generated/FixtureProfile"; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000007 /* 64.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "../crates/addict-app/icons/64.png"; sourceTree = SOURCE_ROOT; };
 		A20000000000000000000008 /* KeyboardShortcuts-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/KeyboardShortcuts/KeyboardShortcuts-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000009 /* Tesseract.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Vendor/Tesseract/Generated/Tesseract.xcframework"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000A /* tessdata (Latin.traineddata) */ = {isa = PBXFileReference; explicitFileType = folder; path = "Vendor/Tesseract/Generated/tessdata"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000B /* Tesseract-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/Tesseract/Generated/Tesseract-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000C /* Leptonica-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/Tesseract/Generated/Leptonica-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -87,7 +95,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, A1000000000000000000000A /* Tesseract.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AddictFFI.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* AddictBridge.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -110,6 +118,10 @@
 				A20000000000000000000001 /* AddictBridge.swift */,
 				A20000000000000000000002 /* AddictFFI.xcframework */,
 				A20000000000000000000006 /* FixtureProfile */,
+				A20000000000000000000009 /* Tesseract.xcframework */,
+				A2000000000000000000000A /* tessdata (Latin.traineddata) */,
+				A2000000000000000000000B /* Tesseract-LICENSE.txt */,
+				A2000000000000000000000C /* Leptonica-LICENSE.txt */,
 			);
 			name = Generated;
 			sourceTree = "<group>";
@@ -187,7 +199,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
-		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, A1000000000000000000000B /* tessdata in Resources */, A1000000000000000000000C /* Tesseract-LICENSE.txt in Resources */, A1000000000000000000000D /* Leptonica-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		AB0000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000006 /* FixtureProfile in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -263,6 +275,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -276,6 +289,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;

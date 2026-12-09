@@ -10,6 +10,24 @@ protocol TextRecognizing {
     func cancel(id: UInt64)
 }
 
+final class RoutingRecognizer: TextRecognizing {
+    private let vision = TextRecognizer()
+    private let tesseract = TesseractRecognizer()
+
+    nonisolated deinit {}
+
+    func recognize(id: UInt64, image: CapturedImage, language: Language,
+                   completion: @escaping @MainActor (RecognizeResult) -> Void) {
+        let recognizer: any TextRecognizing = language == .ca ? tesseract : vision
+        recognizer.recognize(id: id, image: image, language: language, completion: completion)
+    }
+
+    func cancel(id: UInt64) {
+        tesseract.cancel(id: id)
+        vision.cancel(id: id)
+    }
+}
+
 final class TextRecognizer: TextRecognizing {
     private let queue = DispatchQueue(label: "io.github.doqhu.Addict.Recognition", qos: .userInitiated)
     private struct Work {

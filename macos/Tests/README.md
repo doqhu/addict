@@ -1,8 +1,11 @@
 # macOS contract and Intel check
 
 Install Xcode 26.3 and the `aarch64-apple-darwin` and `x86_64-apple-darwin`
-Rust targets. From the repository root, generate the bridge, build the universal
-app, then run the hosted test on the Mac's native architecture.
+Rust targets. Put `cmake` on `PATH` to build the bundled OCR engine. On the
+Intel test Mac, use `pip3 install --user cmake` and add
+`$(python3 -m site --user-base)/bin` to `PATH`, including in SSH sessions.
+From the repository root, generate the bridge and OCR XCFrameworks, build the
+universal app, then run the hosted tests on the Mac's native architecture.
 
 ```sh
 scripts/build-xcframework.sh
@@ -11,10 +14,11 @@ xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release
 xcodebuild -project macos/Addict.xcodeproj -scheme Addict \
   -destination 'platform=macOS' -parallel-testing-enabled NO test
 lipo -archs macos/Bridge/Generated/AddictFFI.xcframework/macos-arm64_x86_64/libaddict_ffi.a
+lipo -archs macos/Vendor/Tesseract/Generated/Tesseract.xcframework/macos-arm64_x86_64/libtesseract-combined.a
 lipo -archs target/macos-app/Build/Products/Release/Addict.app/Contents/MacOS/Addict
 ```
 
-Both `lipo` commands should list `arm64` and `x86_64`.
+All three `lipo` commands should list `arm64` and `x86_64`.
 
 The hosted tests copy the generated fixture into a fresh temporary profile.
 For desktop acceptance on Intel and Apple silicon, quit any running copy of
@@ -36,6 +40,21 @@ ADDICT_FIXTURE_PROFILE="$fixture_root/profile" \
 
 Choose **Quit Addict** when you finish with the app. The fixture directory is
 disposable. Record the Mac model, macOS version and result separately from CI.
+
+## Check Catalan OCR on both Macs
+
+1. Open `_bmad-output/initiative-macos-native/experiment-mac-spike-1/probe/ocr-page.html`
+   in Safari. Choose Catalan in Addict, press ⌃⌥⇧A, and draw a rectangle around
+   the three Catalan paragraphs. Check that the field shows `col·locar`,
+   `aquarel·les`, `il·lusió`, `àvia` and `veïns` with those exact spellings.
+2. Open **About Addict → Credits** and check the OCR section for Tesseract,
+   Leptonica and tessdata with their licenses.
+3. Check that the bundle's `Contents/Resources/tessdata` contains only
+   `Latin.traineddata` from tessdata_fast 4.1.0. Run `shasum -a 256` on the
+   file and compare the digest with
+   `6dbdaf8ecc6c40f025c2648bf3b3f3fbffe073e1fd2df2047fde2e2b2f020d53`.
+4. On Intel, repeat the Catalan capture with the signed CI build and check
+   Console for library-validation errors from Addict.
 
 ## Compare the fixture on Linux and macOS
 

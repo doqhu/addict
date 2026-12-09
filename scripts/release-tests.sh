@@ -743,8 +743,12 @@ cat > "$mac_fixture/bin/apple-tool" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 tool=${0##*/}
-echo "$tool ${1:-} ${2:-}" >> "$MAC_CALLS"
 app=${@: -1}
+if [[ $tool == shasum && $app == */tessdata/Latin.traineddata ]]; then
+    echo "tessdata-shasum" >> "$MAC_CALLS"
+else
+    echo "$tool ${1:-} ${2:-}" >> "$MAC_CALLS"
+fi
 case $tool in
     xcodebuild)
         [[ " $* " == *" -configuration Release "* && " $* " == *" -arch arm64 -arch x86_64 "* ]]
@@ -754,7 +758,17 @@ case $tool in
         while [[ $1 != -derivedDataPath ]]; do shift; done
         app=$2/Build/Products/Release/Addict.app
         mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/Resources/Nested.bundle" \
-            "$app/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle"
+            "$app/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle" "$app/Contents/Resources/tessdata"
+        tessdata="$app/Contents/Resources/tessdata"
+        case ${MAC_TESSDATA:-valid} in
+            valid) printf 'fixture Latin data\n' > "$tessdata/Latin.traineddata" ;;
+            missing) ;;
+            extra)
+                printf 'fixture Latin data\n' > "$tessdata/Latin.traineddata"
+                touch "$tessdata/.unexpected"
+                ;;
+            corrupt) printf 'corrupt data\n' > "$tessdata/Latin.traineddata" ;;
+        esac
         printf 'fixture executable\n' > "$app/Contents/MacOS/Addict"
         printf 'fixture library\n' > "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/AddictBridge" ;;
     lipo)
@@ -837,7 +851,11 @@ case $tool in
     shasum)
         [[ $1 == -a && $2 == 256 ]]
         shift 2
-        sha256sum "$@" ;;
+        if [[ $app == */tessdata/Latin.traineddata && $(cat "$app") == 'fixture Latin data' ]]; then
+            printf '6dbdaf8ecc6c40f025c2648bf3b3f3fbffe073e1fd2df2047fde2e2b2f020d53  %s\n' "$app"
+        else
+            sha256sum "$@"
+        fi ;;
     *) echo "Unexpected call to $tool" >&2; exit 99 ;;
 esac
 STUB
@@ -935,10 +953,11 @@ for event in push workflow_dispatch; do
     mac_signed_build
     mac_expect "$event Mac build: notarizes and staples before packaging the zip and checksum" \
         '[[ $code == 0 && $out == *"Notarization status: Accepted"* && -s $mac_runner/mac-app/$mac_zip && -s $mac_runner/mac-app/$mac_zip.sha256 ]] &&
-         mac_calls_match "^(build-xcframework$|xcodebuild|ditto|xcrun|spctl|shasum)" \
+         mac_calls_match "^(build-xcframework$|xcodebuild|ditto|xcrun|spctl|shasum|tessdata-shasum)" \
             "build-xcframework" "xcodebuild -project macos/Addict.xcodeproj" \
+            "tessdata-shasum" \
             "ditto -c -k" "xcrun notarytool submit" "xcrun stapler staple" \
-            "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256" &&
+            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256" &&
          [[ $(grep "^codesign-sign" "$mac_calls" | sort | tr "\n" " ") == "codesign-sign Addict.app codesign-sign AddictBridge.framework codesign-sign KeyboardShortcuts_KeyboardShortcuts.bundle codesign-sign Nested.bundle " ]] &&
          [[ $(grep "^codesign-sign" "$mac_calls" | tail -1) == "codesign-sign Addict.app" ]]'
     : > "$mac_calls"
@@ -946,9 +965,9 @@ for event in push workflow_dispatch; do
     mac_expect "$event Mac handoff: checksum, quarantine, staple and Gatekeeper checks pass" \
         '[[ $code == 0 && $out == *"$mac_zip: OK"*"Fixture staple validated"*"source=Notarized Developer ID"* &&
             -f $mac_runner/mac-app-unpacked/Addict.app/quarantined ]] &&
-         mac_calls_match "^(shasum|ditto|xattr|xcrun|spctl)" \
+         mac_calls_match "^(shasum|ditto|xattr|xcrun|spctl|tessdata-shasum)" \
             "shasum -a 256" "ditto -x -k" "xattr -w com.apple.quarantine" \
-            "xcrun stapler validate" "spctl --assess --type"'
+            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type"'
 done
 
 mac_case
@@ -958,6 +977,15 @@ mac_expect "unsigned Mac build: verifies both slices and hardened runtime and pa
      [[ -s $mac_runner/mac-app/$mac_zip ]] &&
      (cd -- "$mac_runner/mac-app" && sha256sum --check --strict "$mac_zip.sha256") >/dev/null &&
      ! mac_called "^(xcrun|spctl|codesign-sign)"'
+
+for data in missing extra corrupt; do
+    mac_case
+    mac_signed_build "MAC_TESSDATA=$data"
+    expected="expected only Latin.traineddata"
+    if [[ $data == corrupt ]]; then expected="Latin.traineddata: SHA-256 mismatch"; fi
+    mac_expect "Mac app with $data OCR data: stops before notarization" \
+        '[[ $code == 1 && $out == *"$expected"* ]] && ! mac_called "^(ditto|xcrun)" && mac_no_artifacts'
+done
 
 mac_case
 mac_signed_build MAC_TEAM=OTHER
