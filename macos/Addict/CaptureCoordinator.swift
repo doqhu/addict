@@ -12,7 +12,7 @@ final class CaptureCoordinator {
     private let dispatch: (LookupEvent) -> Void
 
     // Effects and adapter completions both arrive on the main actor.
-    private var capture: (id: UInt64, picker: (any CapturePicking)?)?
+    private var capture: (id: UInt64, picker: (any CapturePicking)?, onNoPermission: (UInt64) -> Void)?
     private var recognition: (id: UInt64, started: DispatchTime)?
 
     init(screenRecordingPreflight: @escaping @MainActor () -> Bool,
@@ -28,9 +28,9 @@ final class CaptureCoordinator {
 
     nonisolated deinit {}
 
-    func captureArea(id: UInt64) {
+    func captureArea(id: UInt64, onNoPermission: @escaping (UInt64) -> Void = { _ in }) {
         if let capture { cancel(id: capture.id) }
-        capture = (id, nil)
+        capture = (id, nil, onNoPermission)
         guard screenRecordingPreflight() else {
             finishCapture(id: id, result: .failed(failure: .noPermission))
             return
@@ -78,6 +78,7 @@ final class CaptureCoordinator {
         guard let active = capture, active.id == id else { return }
         capture = nil
         active.picker?.close()
+        if case .failed(failure: .noPermission) = result { active.onNoPermission(id) }
         dispatch(.areaCaptured(id: id, result: result, captureMs: captureMs))
     }
 

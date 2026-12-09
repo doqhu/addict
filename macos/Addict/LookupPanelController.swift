@@ -277,7 +277,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
-    func apply(_ snapshot: LookupSnapshot) {
+    func apply(_ snapshot: LookupSnapshot, announceBanner: Bool = true) {
         if snapshot.fieldRevision > fieldRevision {
             fieldRevision = snapshot.fieldRevision
             replacingField = true
@@ -322,7 +322,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
                     panel.makeFirstResponder(isFatal ? result : field)
                 }
             }
-            if panel.isVisible, explainer == nil, let banner = state.banner, previous?.banner != banner {
+            if announceBanner, panel.isVisible, explainer == nil, let banner = state.banner, previous?.banner != banner {
                 announce(banner)
             }
         }

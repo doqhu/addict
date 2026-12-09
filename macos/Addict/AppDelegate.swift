@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func apply(_ snapshot: LookupSnapshot, effects: [PanelEffect]) {
         fatal = snapshot.fatal != nil
-        panel.apply(snapshot)
+        // The matching effect installs the explainer after the snapshot is applied.
+        panel.apply(snapshot, announceBanner: fatal || !handlers.presentsCaptureDenial(in: effects))
         if fatal {
             if quitState == .waiting { finishQuit(NSApp) }
             else { panel.show() }
@@ -254,6 +255,7 @@ final class EffectHandlers: NSObject {
     private var lastPermissionStatus: PermissionSample.Status?
     private var readSequence: UInt64 = 0
     private var deniedRead: (id: UInt64, sequence: UInt64)?
+    private var deniedCapture: (id: UInt64, sequence: UInt64)?
     private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
     private(set) var restarting = false
 
@@ -307,12 +309,26 @@ final class EffectHandlers: NSObject {
             if case .settingsOpened = event {
                 made?.hideIfVisible()
                 settings.show(.deepL)
+            } else if case .capturePressed = event {
+                if let made { shortcutPressed(.capture, panel: made) }
             } else {
                 dispatch(event)
             }
         }
         made = panel
         return panel
+    }
+
+    func presentsCaptureDenial(in effects: [PanelEffect]) -> Bool {
+        guard let deniedCapture else { return false }
+        for effect in effects {
+            switch effect {
+            case .cancel(id: deniedCapture.id): return false
+            case .presentCapture(readSequence: deniedCapture.sequence, retry: _): return true
+            default: continue
+            }
+        }
+        return false
     }
 
     func perform(_ effect: PanelEffect, panel: LookupPanelController) {
@@ -325,7 +341,12 @@ final class EffectHandlers: NSObject {
                 updateExplainer(sample.explainer(for: .read), panel: panel)
             }
             panel.show()
-        case let .presentCapture(_, retry):
+        case let .presentCapture(sequence, retry):
+            if let deniedCapture, sequence == deniedCapture.sequence {
+                self.deniedCapture = nil
+                let sample = recheckPermissions(panel: panel)
+                updateExplainer(sample.explainer(for: .capture) ?? .captureSwitch, panel: panel)
+            }
             panel.show(focusCapture: retry)
         case .hidePanel:
             panel.hide()
@@ -343,8 +364,10 @@ final class EffectHandlers: NSObject {
             selectionReader.read(id: id, mode: mode) { [weak self] in
                 self?.deniedRead = (id, sequence)
             }
-        case let .captureArea(id, _, _):
-            captureCoordinator.captureArea(id: id)
+        case let .captureArea(id, sequence, _):
+            captureCoordinator.captureArea(id: id) { [weak self] id in
+                self?.deniedCapture = (id, sequence)
+            }
         case let .recognize(id, image, language, _):
             captureCoordinator.recognize(id: id, image: image, language: language)
         case let .chooseFile(id):
@@ -379,6 +402,7 @@ final class EffectHandlers: NSObject {
             quit()
         case let .cancel(id):
             if deniedRead?.id == id { deniedRead = nil }
+            if deniedCapture?.id == id { deniedCapture = nil }
             playback.cancel(id: id)
             selectionReader.cancel(id: id)
             captureCoordinator.cancel(id: id)
@@ -479,12 +503,15 @@ final class EffectHandlers: NSObject {
     @discardableResult
     private func recheckPermissions(panel: LookupPanelController) -> PermissionSample {
         let sample = permissions.sample()
-        if lastPermissionStatus != sample.status {
+        let previous = lastPermissionStatus
+        if previous != sample.status {
             lastPermissionStatus = sample.status
             dispatch(.permissionChanged(accessibility: sample.status.accessibility,
                                         screenRecording: sample.status.screenRecording))
         }
-        if let current = panel.explainer {
+        // ScreenCaptureKit can refuse even when preflight continues to report a grant.
+        let captureStillGranted = previous?.screenRecording == .granted && sample.status.screenRecording == .granted
+        if let current = panel.explainer, current != .captureSwitch || !captureStillGranted {
             updateExplainer(sample.explainer(for: current.action), panel: panel)
         }
         return sample

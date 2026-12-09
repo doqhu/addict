@@ -217,6 +217,39 @@ A defaults key may already be absent on a fresh account.
 
 Record both Macs' results under the story plan's Implementation Notes.
 
+### Capture without Screen Recording on both Macs
+
+Use the signed, notarized CI build on the Intel and Apple silicon Macs. Quit
+Addict before resetting Screen Recording and the saved request flag.
+
+```sh
+tccutil reset ScreenCapture io.github.doqhu.Addict
+defaults delete io.github.doqhu.Addict ScreenRecordingRequested
+```
+
+1. Launch Addict. Press ⌃⌥⇧A, dismiss the panel, then choose **Show** from the
+   menu bar and click **Capture** in the panel. Both paths should show **Let
+   Addict read an area of the screen** without a macOS dialog or an overlay.
+2. Click **Allow Screen Recording…** and turn on Addict in System Settings.
+   Defer the system restart if offered. Return to Addict and press Capture
+   again if necessary. When macOS still requires a relaunch, verify that
+   **Screen Recording is on. Restart Addict once so macOS lets it read the
+   screen.** appears. Click **Restart Addict** and check that the replacement
+   starts and the old process exits. When Addict sees the grant, the explainer
+   should clear without opening the picker. Press Capture again and verify it
+   reads text into the panel.
+3. Revoke Screen Recording, return to Addict and try the shortcut and panel
+   button. Both should offer **Open System Settings** for Screen Recording.
+   Check for the explainer in place of the permission failure line and verify
+   that no overlay or black or empty capture result appears.
+4. With Screen Recording granted again, check the Spanish and Russian probe
+   lines below and the [Catalan OCR checks](#check-catalan-ocr-on-both-macs) on
+   both Macs, including `l·l` and `ï`. Check small text in a 1× mode on Intel.
+   On the Apple silicon Mac, also run the [macOS 27 re-prompt check](#macos-27-rechecks).
+
+Record both Macs' results under the story plan's Implementation Notes and the
+macOS 27 observation in [macos-27-verdicts.md](macos-27-verdicts.md).
+
 ### Capture and Vision OCR on both Macs
 
 With Screen Recording granted, open

@@ -626,8 +626,14 @@ final class LookupBridgeTests: XCTestCase {
                 return .unsupported
             }, webArea: { .unsupported })
         }, accessibilityTrusted: { true }, dispatch: dispatch)
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "AccessibilityRequested")
+        defaults.set(true, forKey: "ScreenRecordingRequested")
         let handlers = EffectHandlers(
-            permissions: PermissionService(probe: FakePermissionProbe()), selectionReader: reader, dispatch: dispatch
+            permissions: PermissionService(probe: FakePermissionProbe(), defaults: defaults),
+            selectionReader: reader, dispatch: dispatch
         )
 
         let renderer = MainQueueRenderer { snapshot, effects, callbackOnMain in
@@ -636,7 +642,7 @@ final class LookupBridgeTests: XCTestCase {
             XCTAssertFalse(callbackOnMain)
             XCTAssertEqual(snapshot.revision, revision + 1)
             revision = snapshot.revision
-            XCTAssertEqual(snapshot.permissions, Permissions(accessibility: .denied, screenRecording: .granted))
+            XCTAssertEqual(snapshot.permissions, Permissions(accessibility: .denied, screenRecording: .denied))
             XCTAssertEqual(snapshot.backTooltip, "Back (⌘[)")
             if let failure = snapshot.sourceFailure { sourceErrors.insert(failure) }
             for effect in effects {
@@ -688,7 +694,7 @@ final class LookupBridgeTests: XCTestCase {
                 firstRun: FirstRunWording(shortcutsBody: "", readFallback: "", captureFallback: "", permissionNote: nil, home: "")
             ),
             facts: StartupFacts(
-                accessibility: .denied, screenRecording: .granted, key: .failed(failure: .missing),
+                accessibility: .denied, screenRecording: .denied, key: .failed(failure: .missing),
                 recording: false, release: "fixture-release", loginItem: nil, bindings: nil
             ),
             renderer: renderer
@@ -1504,11 +1510,83 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(permissionEvents().count, beforeHeuristic + 1)
         XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .granted))
         XCTAssertEqual(wakes(), 2)
+        XCTAssertFalse(events.contains { if case .capturePressed = $0 { true } else { false } })
         handlers.shortcutPressed(.capture, panel: panel)
         guard case .capturePressed(activationToken: nil) = events.last else {
             return XCTFail("Expected Capture to reach the controller")
         }
         XCTAssertEqual(probe.screenRequests, 1)
+    }
+
+    @MainActor
+    func testPanelCaptureUsesTheSamePermissionGateAsTheShortcut() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let probe = FakePermissionProbe()
+        var capturePresses = 0
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe, defaults: defaults)) { event in
+            if case .capturePressed = event { capturePresses += 1 }
+        }
+        let panel = handlers.makePanel()
+        defer { panel.hide() }
+        let snapshot = try await fixtureSnapshot()
+        panel.apply(snapshot)
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+
+        try pressControl(in: panel, label: snapshot.panelLabels.capture)
+        XCTAssertEqual(panel.explainer, .captureAsk)
+        XCTAssertEqual(capturePresses, 0)
+        XCTAssertEqual(probe.screenRequests, 0)
+
+        defaults.set(true, forKey: "ScreenRecordingRequested")
+        probe.screen = true
+        try pressControl(in: panel, label: snapshot.panelLabels.capture)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(capturePresses, 1)
+
+        probe.screen = false
+        try pressControl(in: panel, label: snapshot.panelLabels.capture)
+        XCTAssertEqual(panel.explainer, .captureSwitch)
+        XCTAssertEqual(capturePresses, 1, "A revoked grant must not start a picker")
+        XCTAssertEqual(probe.screenRequests, 0)
+    }
+
+    @MainActor
+    func testCaptureRestartButtonRelaunchesAndRebindsOnFailure() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "ScreenRecordingRequested")
+        let probe = FakePermissionProbe()
+        probe.seeOtherWindowNames = true
+        var replacementPIDs: [String?] = []
+        var bindingReports: [ShortcutState] = []
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe, defaults: defaults),
+                                      relaunch: { url, configuration, complete in
+            XCTAssertEqual(url, Bundle.main.bundleURL)
+            XCTAssertTrue(configuration.createsNewApplicationInstance)
+            replacementPIDs.append(configuration.environment["ADDICT_REPLACES_PID"])
+            complete(nil, nil)
+        }) { event in
+            if case let .shortcutChanged(state) = event { bindingReports.append(state) }
+        }
+        let panel = handlers.makePanel()
+        defer {
+            panel.hide()
+            handlers.stopShortcuts()
+        }
+        panel.apply(try await fixtureSnapshot())
+        handlers.shortcutPressed(.capture, panel: panel)
+        XCTAssertEqual(panel.explainer, .captureRestart)
+        initializeHostedAccessibility(in: panel)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Restart Addict") != nil }
+        try pressSwiftUIControl(in: panel, label: "Restart Addict")
+        try await waitFor { bindingReports.count == 1 }
+        XCTAssertEqual(replacementPIDs, [String(getpid())])
+        XCTAssertFalse(handlers.restarting)
+        XCTAssertEqual(probe.screenRequests, 0)
     }
 
     @MainActor
@@ -2344,6 +2422,133 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(probe.accessibilityRequests, 0)
         initializeHostedAccessibility(in: panel)
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Look up copied text") != nil }
+    }
+
+    @MainActor
+    func testCaptureDenialWithARevokedGrantShowsTheSwitchExplainer() async throws {
+        try await checkCaptureDenial(preflightStillGranted: false)
+    }
+
+    @MainActor
+    func testCaptureDenialWithPreflightStillGrantedShowsTheSwitchExplainer() async throws {
+        try await checkCaptureDenial(preflightStillGranted: true)
+    }
+
+    @MainActor
+    private func checkCaptureDenial(preflightStillGranted: Bool) async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "ScreenRecordingRequested")
+        let probe = FakePermissionProbe()
+        probe.screen = true
+        let picker = FakePicker()
+        let capturer = FakeCapturer()
+        var select: (@MainActor (CaptureRegion?) -> Void)?
+        var controller: LookupController?
+        var areaResults: [LookupEvent] = []
+        var requestID: UInt64?
+        var presentedDenial: LookupSnapshot?
+        var woke = false
+        let dispatch: (LookupEvent) -> Void = { event in
+            if case .areaCaptured = event { areaResults.append(event) }
+            if case .woke = event { woke = true }
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        let coordinator = CaptureCoordinator(screenRecordingPreflight: probe.screenRecordingPreflight, showPicker: {
+            select = $0
+            return picker
+        }, capturer: capturer, recognizer: RoutingRecognizer(), dispatch: dispatch)
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe, defaults: defaults),
+                                      captureCoordinator: coordinator, dispatch: dispatch)
+        let panel = handlers.makePanel()
+        let initial = handlers.observePermissions(for: panel)
+        controller = try startLookup(in: Profile.fixture(at: profile), permissions: initial, keyStore: FakeKeyStore(),
+                                     renderer: MainQueueRenderer { snapshot, effects, _ in
+            guard controller != nil else { return }
+            let presentsDenial = handlers.presentsCaptureDenial(in: effects)
+            panel.apply(snapshot, announceBanner: !presentsDenial)
+            for effect in effects {
+                if case let .captureArea(id, _, _) = effect { requestID = id }
+                if case .presentCapture(_, retry: true) = effect {
+                    XCTAssertNil(panel.explainer, "Present the denial with its controller effect")
+                    XCTAssertTrue(presentsDenial, "The panel should skip announcing the hidden failure banner")
+                    presentedDenial = snapshot
+                }
+                handlers.perform(effect, panel: panel)
+            }
+        })
+        defer {
+            panel.hide()
+            controller = nil
+        }
+
+        panel.show()
+        handlers.shortcutPressed(.capture, panel: panel)
+        try await waitFor { select != nil }
+        let region = CaptureRegion(displayID: 1, displayFrame: CGRect(x: 0, y: 0, width: 800, height: 600),
+                                   scale: 2, rect: CGRect(x: 10, y: 10, width: 120, height: 48))
+        select?(region)
+        XCTAssertNotNil(capturer.region)
+        probe.screen = preflightStillGranted
+        let complete = try XCTUnwrap(capturer.complete)
+        complete(.failed(failure: .noPermission))
+        complete(.failed(failure: .noPermission))
+        XCTAssertNil(panel.explainer)
+        try await waitFor { panel.explainer == .captureSwitch && panel.window.isVisible }
+        XCTAssertEqual(areaResults.count, 1)
+        guard case let .areaCaptured(id, .failed(failure: .noPermission), .some)? = areaResults.first else {
+            return XCTFail("Expected one capture permission denial with timing")
+        }
+        XCTAssertEqual(id, requestID)
+        XCTAssertEqual(probe.screenRequests, 0)
+        let snapshot = try XCTUnwrap(presentedDenial)
+        XCTAssertEqual(snapshot.sourceFailure, "Screen capture permission was denied. Press Capture to try again.")
+        let banner = try XCTUnwrap(snapshot.banner)
+        initializeHostedAccessibility(in: panel)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Open System Settings") != nil }
+        XCTAssertNil(swiftUIElement(in: panel.window, label: banner.text))
+
+        if preflightStillGranted {
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+            try await waitFor { woke }
+            XCTAssertEqual(panel.explainer, .captureSwitch)
+            XCTAssertNil(swiftUIElement(in: panel.window, label: banner.text))
+        }
+    }
+
+    @MainActor
+    func testCancellingCaptureDenialBeforePresentationClearsIt() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let probe = FakePermissionProbe()
+        var events: [LookupEvent] = []
+        let handlers = EffectHandlers(permissions: PermissionService(probe: probe, defaults: defaults)) {
+            events.append($0)
+        }
+        let panel = handlers.makePanel()
+        defer { panel.hide() }
+
+        handlers.perform(.captureArea(id: 1, readSequence: 4, activationToken: nil), panel: panel)
+        XCTAssertEqual(events.count, 1)
+        guard case .areaCaptured(id: 1, result: .failed(failure: .noPermission), captureMs: nil)? = events.first else {
+            return XCTFail("Expected preflight denial before the capture is presented")
+        }
+        handlers.perform(.presentCapture(readSequence: 3, retry: true), panel: panel)
+        XCTAssertNil(panel.explainer, "A different sequence must not present the denial")
+
+        let present = PanelEffect.presentCapture(readSequence: 4, retry: true)
+        let cancel = PanelEffect.cancel(id: 1)
+        XCTAssertTrue(handlers.presentsCaptureDenial(in: [present]))
+        XCTAssertFalse(handlers.presentsCaptureDenial(in: [cancel, present]))
+        handlers.perform(cancel, panel: panel)
+        handlers.perform(present, panel: panel)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(events.filter { if case .areaCaptured = $0 { true } else { false } }.count, 1)
+        XCTAssertEqual(probe.screenRequests, 0)
     }
 
     @MainActor
