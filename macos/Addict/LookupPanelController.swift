@@ -407,8 +407,8 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         dispatch(.panelClosed)
     }
 
-    /// Hides the floating panel so a normal window (Settings, About, first run) is not covered by it.
-    /// A fatal panel stays: it holds the only Restart.
+    /// Hides the floating panel so a normal window (Settings, About, first run) or a macOS
+    /// permission dialog is not covered by it. A fatal panel stays: it holds the only Restart.
     func hideIfVisible() {
         guard panel.isVisible, renderState?.fatal == nil else { return }
         hide()

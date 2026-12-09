@@ -16,7 +16,7 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `PlayPressed` | `article`, `url` for a recording in the shown `Lookup::Article` or `Lookup::Grouped` result. |
 | `Played` | `id`, `result` of playing the recording. |
 | `Reopened` | A foreground launch or the tray asks to present the existing panel. |
-| `PanelClosed` | The shell hid the panel in response to dismissal or a window close, or before showing a normal window the floating panel would cover (Settings, About, first run). |
+| `PanelClosed` | The shell hid the panel in response to dismissal or a window close, or before showing a normal window the floating panel would cover (Settings, About, first run) or handing a permission request to macOS (a system dialog or System Settings). |
 | `QuitRequested` | The user asked to quit. The controller finishes pending writes before emitting `Quit`. |
 | `FieldEdited` | `text`, `replaced` for a full replacement, and optional `source` of the replacement. |
 | `CapturePressed` | Optional `activation_token` for the capture request. |

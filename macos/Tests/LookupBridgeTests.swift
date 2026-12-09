@@ -1385,16 +1385,32 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(panel.explainer, .readAsk)
         panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.field))
         XCTAssertNil(panel.explainer)
+        func panelCloses() -> Int {
+            events.reduce(into: 0) { count, event in
+                if case .panelClosed = event { count += 1 }
+            }
+        }
+        // Handing over to macOS hides the panel: it would cover the system dialog and,
+        // as the key window, take typing meant for macOS. The next press shows the next step.
         handlers.shortcutPressed(.read, panel: panel)
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Allow Accessibility…") != nil }
+        var closes = panelCloses()
         try pressSwiftUIControl(in: panel, label: "Allow Accessibility…")
-        try await waitFor { panel.explainer == .readSwitch }
-        XCTAssertEqual(probe.accessibilityRequests, 1)
+        try await waitFor { probe.accessibilityRequests == 1 }
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(panelCloses(), closes + 1)
         XCTAssertEqual(PermissionService(probe: probe, defaults: defaults).sample().status.accessibility, .denied)
+        handlers.shortcutPressed(.read, panel: panel)
+        XCTAssertEqual(panel.explainer, .readSwitch)
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Open System Settings") != nil }
+        closes = panelCloses()
         try pressSwiftUIControl(in: panel, label: "Open System Settings")
         try await waitFor { opened.count == 1 }
         XCTAssertEqual(opened, [PermissionAction.read.settingsURL])
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(panelCloses(), closes + 1)
         XCTAssertEqual(probe.accessibilityRequests, 1)
 
         func permissionEvents() -> [PermissionSample.Status] {
@@ -1409,6 +1425,9 @@ final class LookupBridgeTests: XCTestCase {
         try await waitFor { probe.accessibilitySamples > beforeActivation }
         XCTAssertEqual(permissionEvents(), [.init(accessibility: .denied, screenRecording: .notDetermined)])
 
+        // A switch explainer the user reopened clears itself when access arrives.
+        handlers.shortcutPressed(.read, panel: panel)
+        XCTAssertEqual(panel.explainer, .readSwitch)
         probe.accessibility = true
         workspace.post(name: NSWorkspace.didActivateApplicationNotification, object: NSWorkspace.shared)
         try await waitFor { panel.explainer == nil }
@@ -1426,15 +1445,24 @@ final class LookupBridgeTests: XCTestCase {
 
         handlers.shortcutPressed(.capture, panel: panel)
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Allow Screen Recording…") != nil }
+        closes = panelCloses()
         try pressSwiftUIControl(in: panel, label: "Allow Screen Recording…")
-        try await waitFor { panel.explainer == .captureSwitch }
-        XCTAssertEqual(probe.screenRequests, 1)
+        try await waitFor { probe.screenRequests == 1 }
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(panelCloses(), closes + 1)
         XCTAssertEqual(PermissionService(probe: probe, defaults: defaults).sample().status.screenRecording, .denied)
         XCTAssertEqual(permissionEvents().last, .init(accessibility: .granted, screenRecording: .denied))
+        handlers.shortcutPressed(.capture, panel: panel)
+        XCTAssertEqual(panel.explainer, .captureSwitch)
         try await waitFor { self.swiftUIElement(in: panel.window, label: "Open System Settings") != nil }
+        closes = panelCloses()
         try pressSwiftUIControl(in: panel, label: "Open System Settings")
         try await waitFor { opened.count == 2 }
         XCTAssertEqual(opened.last, PermissionAction.capture.settingsURL)
+        XCTAssertFalse(panel.window.isVisible)
+        XCTAssertNil(panel.explainer)
+        XCTAssertEqual(panelCloses(), closes + 1)
         XCTAssertEqual(probe.screenRequests, 1)
 
         let beforeHeuristic = permissionEvents().count
@@ -1444,6 +1472,9 @@ final class LookupBridgeTests: XCTestCase {
             }
         }
         XCTAssertEqual(wakes(), 0)
+        // A switch explainer the user reopened turns into the restart banner by itself.
+        handlers.shortcutPressed(.capture, panel: panel)
+        XCTAssertEqual(panel.explainer, .captureSwitch)
         probe.seeOtherWindowNames = true
         workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
         try await waitFor { panel.explainer == .captureRestart }
@@ -1685,17 +1716,23 @@ final class LookupBridgeTests: XCTestCase {
 
         let transcription = try XCTUnwrap(article.contents.pronunciations.last?.transcription)
         XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
-        try pressSwiftUIControl(in: panel, label: more)
-        try await waitFor { self.swiftUIElement(in: panel.window, label: transcription) != nil }
         let headword = try XCTUnwrap(article.headword)
         let heading = try XCTUnwrap(swiftUIElement(in: panel.window, label: headword))
+        // As on Linux, the toggle is the last item of the headword line, and the whole chip is the button.
+        let headingLine = try XCTUnwrap(heading.accessibilityFrame?())
+        let toggle = try XCTUnwrap(swiftUIElement(in: panel.window, label: more)?.accessibilityFrame?())
+        XCTAssertLessThan(toggle.minY, headingLine.maxY)
+        XCTAssertGreaterThan(toggle.maxY, headingLine.minY)
+        XCTAssertGreaterThan(toggle.minX, headingLine.maxX)
+        try clickSwiftUIControl(in: panel.window, label: more)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: transcription) != nil }
         let expanded = try XCTUnwrap(swiftUIElement(in: panel.window, label: transcription))
         let headingFrame = try XCTUnwrap(heading.accessibilityFrame?())
         let expandedFrame = try XCTUnwrap(expanded.accessibilityFrame?())
         XCTAssertGreaterThan(headingFrame.width, 0)
         XCTAssertGreaterThan(expandedFrame.width, 0)
         XCTAssertEqual(expandedFrame.minX, headingFrame.minX, accuracy: 1)
-        try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.showLess)
+        try clickSwiftUIControl(in: panel.window, label: snapshot.panelLabels.showLess)
         try await waitFor { self.swiftUIElement(in: panel.window, label: more) != nil }
         XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
     }
@@ -1739,7 +1776,13 @@ final class LookupBridgeTests: XCTestCase {
             let lastPreview = words[count - 1]
             try await waitFor { self.swiftUIElement(in: panel.window, label: lastPreview) != nil }
             XCTAssertNil(swiftUIElement(in: panel.window, label: hidden))
-            try pressSwiftUIControl(in: panel, label: more)
+            // A click goes through hit testing, so the chip's label must take it. A click needs
+            // the control on screen, and the group list can sit below the scrolled article.
+            if words == senseWords {
+                try clickSwiftUIControl(in: panel.window, label: more)
+            } else {
+                try pressSwiftUIControl(in: panel, label: more)
+            }
             try await waitFor { self.swiftUIElement(in: panel.window, label: hidden) != nil }
             try pressSwiftUIControl(in: panel, label: hidden)
             try pressSwiftUIControl(in: panel, label: snapshot.panelLabels.showLess)
@@ -2203,6 +2246,10 @@ final class LookupBridgeTests: XCTestCase {
             try sendKey("\r", modifiers: [], keyCode: 36, to: panel)
             XCTAssertEqual(sequences, Array(1...sequence))
             XCTAssertEqual(probe.accessibilityRequests, 1)
+            // The default button hands over to macOS, which hides the panel.
+            XCTAssertFalse(panel.window.isVisible)
+            XCTAssertNil(panel.explainer)
+            handlers.shortcutPressed(.read, panel: panel)
             XCTAssertEqual(panel.explainer, .readSwitch)
         }
         XCTAssertEqual(settingsURLs, [PermissionAction.read.settingsURL])
@@ -2587,6 +2634,26 @@ final class LookupBridgeTests: XCTestCase {
             return accessibilityValue as? String == value
         }, "Missing control: \(label)")
         XCTAssertEqual(control.accessibilityPerformPress?(), true, label)
+    }
+
+    /// Clicks the centre of a SwiftUI control with the mouse. Unlike an accessibility press,
+    /// this goes through hit testing, so the control's label must be its hit target.
+    @MainActor
+    private func clickSwiftUIControl(in window: NSWindow, label: String) throws {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let control = try XCTUnwrap(accessibilityElement(in: window) {
+            $0.accessibilityLabel?() == label && $0.accessibilityPerformPress != nil
+        }, "Missing control: \(label)")
+        // NSAccessibility frames are in screen coordinates.
+        let frame = try XCTUnwrap(control.accessibilityFrame?())
+        let point = window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
+        for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: pressure
+            ))
+            window.sendEvent(event)
+        }
     }
 
     @MainActor
