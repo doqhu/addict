@@ -102,8 +102,8 @@ if [[ "$unsigned" != 1 ]]; then
     # Xcode signs ad hoc. An identity override would also apply to SwiftPM's
     # automatically signed resource bundles, which Xcode rejects. Re-sign the
     # nested code, deepest first, then the app: frameworks, bundles and
-    # libraries, and inside Sparkle.framework its XPC services (keeping the
-    # Downloader's entitlements), Updater.app and Autoupdate. Directories
+    # libraries, and inside Sparkle.framework its XPC services (keeping their
+    # entitlements), Updater.app and Autoupdate. Directories
     # only for those, so the framework's top-level symlinks are not signed
     # twice.
     sign=(codesign --force --options runtime --timestamp --keychain "$MACOS_KEYCHAIN" --sign "$MACOS_SIGN_IDENTITY")

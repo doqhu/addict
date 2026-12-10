@@ -211,7 +211,7 @@ both values, before any signing.
 Xcode builds the app ad hoc, then `codesign` re-signs the embedded frameworks
 and resource bundles before the app and checks the team ID. Inside
 `Sparkle.framework`, which SwiftPM delivers signed ad hoc, it re-signs the
-two XPC services (the Downloader keeps its entitlements), `Updater.app` and
+XPC services (each keeping its entitlements), `Updater.app` and
 `Autoupdate` before the framework itself. It submits a zip
 to Apple's notary service, staples the ticket to the app and archives it
 again. Then it copies the stapled app and a link to `/Applications` into

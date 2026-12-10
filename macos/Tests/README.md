@@ -118,6 +118,7 @@ On each Mac, use the Release app and fixture profile above.
    license and repository link. In **Credits**, scroll through all sections
    and open a link in a credit. Press Esc and reopen About. On Linux, compare
    the About summary and the names, credits and licenses in each section.
+   The last section, **Software** (Sparkle), is Mac-only and absent on Linux.
 3. Hide the lookup panel. Open the running app from Finder, then hide the panel
    again and run the commands below. After each launch, the resident panel
    should reopen and there should be one status item. The second invocation
@@ -520,11 +521,17 @@ copies in `~/Applications`.
    and the dot and the item are gone. Quit the relaunched app and launch it
    with the test-feed command above, then choose **Check for Updates…** and
    **Check Now**: each reports that N+1 is up to date.
-4. **Kept after the update.** On the relaunched N+1, check that Gatekeeper
-   shows no warning, Read still works on a selection (Accessibility kept) and
-   Capture reads an area (Screen Recording kept). With the signed CI builds
-   of a dry run, also run `spctl --assess --type execute --verbose=4` on the
-   updated app and check for `source=Notarized Developer ID`.
+4. **Kept after the update.** The test-feed builds cannot show this: they are
+   signed ad hoc, so macOS ties Accessibility and Screen Recording to each
+   build and N+1 starts without them, and a local build has no quarantine
+   flag for Gatekeeper to check. Release builds cannot read a test feed. Run
+   this check on the first real update between two signed releases that both
+   embed Sparkle: download release N's DMG in a browser, install it, grant
+   Accessibility and Screen Recording, then choose **Check for Updates…** and
+   install N+1. On the relaunched N+1, check that Gatekeeper shows no warning,
+   Read still works on a selection (Accessibility kept) and Capture reads an
+   area (Screen Recording kept). Run `spctl --assess --type execute --verbose=4`
+   on the updated app and check for `source=Notarized Developer ID`.
 5. **A tampered archive.** Quit Addict and reinstall build N
    (`rm -rf ~/Applications/Addict.app`, then the `ditto` line of step 1).
    Append a byte to the zip
