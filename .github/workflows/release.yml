@@ -1,11 +1,12 @@
 name: Release
 
-# Attaches the Flatpak bundle and its SHA-256 file, the source tarball with
-# the crates vendored and its SHA-256 file, and the AppImage with its
-# checksum, its metadata and its corresponding-source set, to the GitHub
-# draft of a vX.Y.Z tag, then publishes after every upload succeeds. The
-# universal Mac app stays in a workflow artifact. CI and both Mac jobs must
-# pass in the same run. Started by hand, it fills the draft release `dry-run`.
+# Attaches the signed, notarized and stapled Mac DMG and its SHA-256 file,
+# the Flatpak bundle and its SHA-256 file, the source tarball with the crates
+# vendored and its SHA-256 file, and the AppImage with its checksum, its
+# metadata and its corresponding-source set, to the GitHub draft of a vX.Y.Z
+# tag, then publishes after every upload succeeds. The zip of the universal
+# Mac app stays in a workflow artifact. CI and both Mac jobs must pass in the
+# same run. Started by hand, it fills the draft release `dry-run`.
 # See docs/release.md.
 on:
   push:
@@ -181,7 +182,7 @@ jobs:
           name: Addict-${{ needs.guard.outputs.version }}-macos-universal
           path: ${{ runner.temp }}/mac-app/*
           if-no-files-found: error
-          compression-level: 0 # Already zipped.
+          compression-level: 0 # A zip and a compressed DMG.
           retention-days: 7
 
       - name: Remove the signing keychain and credentials
@@ -208,22 +209,29 @@ jobs:
           name: Addict-${{ needs.guard.outputs.version }}-macos-universal
           path: ${{ runner.temp }}/mac-app
 
+      # The zipped app, then the DMG and the app copied out of it, each with
+      # the quarantine attribute a browser download sets.
       - name: Check the quarantined Mac app
         env:
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
           zip="Addict-$VERSION-macos-universal.zip"
+          dmg="Addict-$VERSION.dmg"
           unpacked="$RUNNER_TEMP/mac-app-unpacked"
           (
             cd "$RUNNER_TEMP/mac-app"
             shasum -a 256 -c --strict "$zip.sha256"
+            shasum -a 256 -c --strict "$dmg.sha256"
             ditto -x -k "$zip" "$unpacked"
           )
           app="$unpacked/Addict.app"
           xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");GitHub Actions;" "$app"
           scripts/check-macos-app.sh "$app"
+          xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");GitHub Actions;" "$RUNNER_TEMP/mac-app/$dmg"
+          scripts/check-macos-dmg.sh "$RUNNER_TEMP/mac-app/$dmg"
 
-  # Runs only when the guard, CI, source and both Mac jobs passed. The
+  # Runs only when the guard, CI, source and both Mac jobs passed. The DMG
+  # is the one `mac-app` of this run built and `mac-gatekeeper` checked; the
   # bundle is the artifact the `flatpak` job of this run built and linted;
   # the source tarball is the one the `source` job of this run built and
   # checked; the AppImage assets come from the handoff the `appimage` job of
@@ -240,7 +248,14 @@ jobs:
       BUNDLE: Addict-${{ needs.guard.outputs.version }}-x86_64.flatpak
       IMAGE: Addict-${{ needs.guard.outputs.version }}-x86_64.AppImage
       SOURCE: addict-${{ needs.guard.outputs.version }}-vendored.tar.xz
+      DMG: Addict-${{ needs.guard.outputs.version }}.dmg
     steps:
+      # The Mac app's zip, the DMG and their checksums.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Addict-${{ needs.guard.outputs.version }}-macos-universal
+          path: ${{ runner.temp }}/mac-app
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: io.github.doqhu.Addict-x86_64.flatpak
@@ -282,15 +297,18 @@ jobs:
           df -h "$RUNNER_TEMP"
           scripts/release-appimage-assets.sh "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/appimage"
 
-      # The source tarball is checked against its checksum first; a mismatch
-      # stops the job before any upload. The order is the upload order: the
-      # AppImage and its checksum go last, so a failed run never leaves the
-      # image without its sources.
+      # The source tarball and the DMG are checked against their checksums
+      # first; a mismatch stops the job before any upload. The order is the
+      # upload order: the DMG and its checksum go first, and the AppImage and
+      # its checksum last, so a failed run never leaves the image without its
+      # sources.
       - name: Upload to the release
         run: |
           (cd "$RUNNER_TEMP/source" && sha256sum --check --strict -- "$SOURCE.sha256")
+          (cd "$RUNNER_TEMP/mac-app" && sha256sum --check --strict -- "$DMG.sha256")
           a=$RUNNER_TEMP/appimage
           scripts/release-upload.sh "$RELEASE" \
+            "$RUNNER_TEMP/mac-app/$DMG" "$RUNNER_TEMP/mac-app/$DMG.sha256" \
             "$RUNNER_TEMP/bundle/$BUNDLE" "$RUNNER_TEMP/bundle/$BUNDLE.sha256" \
             "$RUNNER_TEMP/source/$SOURCE" "$RUNNER_TEMP/source/$SOURCE.sha256" \
             "$a/$IMAGE".sources.tar.[0-9][0-9] "$a/$IMAGE.sources.tar.sha256" \

@@ -78,11 +78,17 @@
 			membershipExceptions = (README.md, "macos-27-verdicts.md", );
 			target = A90000000000000000000003 /* AddictTests */;
 		};
+		A50000000000000000000002 /* Info.plist */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, );
+			target = A90000000000000000000001 /* Addict */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A60000000000000000000001 /* Addict */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (A50000000000000000000002 /* Info.plist */, );
 			path = Addict;
 			sourceTree = "<group>";
 		};
@@ -272,8 +278,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_DEBUG_DYLIB = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSUIElement = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Addict/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
@@ -286,8 +292,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_DEBUG_DYLIB = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSUIElement = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Addict/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;

@@ -5,21 +5,26 @@
 # - the workflows, read from the files: the release workflow starts only on
 #   the agreed tag filter, CI's push starts only on branches, so no tag starts
 #   it, upload waits for CI, source and both Mac jobs and is the only writer,
-#   and dry runs share one concurrency group; the Cargo.lock release-please
-#   rule covers all workspace packages;
+#   and dry runs share one concurrency group, and it downloads the Mac
+#   artifact; the Cargo.lock release-please rule covers all workspace
+#   packages, and the macos/Addict/Info.plist rule writes both version
+#   fields, which equal Cargo.toml's version;
 # - the Mac credential step with each secret empty and with and without a
 #   Developer ID Application identity, and the Mac build and
 #   verification scripts with stub Apple tools: accepted tag and dry runs,
 #   ad-hoc signing, Developer ID re-signing of nested code before the app,
-#   another team's signature, rejected notarization, missing slices or
-#   hardened runtime, and unexpected entitlements;
+#   a built version that differs from the release, the DMG signed, notarized
+#   and stapled after the app, the downloaded DMG's checksum, staple,
+#   Gatekeeper assessment and quarantined app, another team's signature,
+#   rejected notarization of the app or the DMG, missing slices or hardened
+#   runtime, and unexpected entitlements;
 # - scripts/release-upload.sh against a stub gh that keeps its releases in a
 #   temporary directory and records its calls;
 # - scripts/release-source.sh on a mixed fixture git repository, with a stub
 #   cargo for lock pruning, vendoring and isolated offline resolution;
 # - scripts/release-appimage-assets.sh on a small fixture handoff, and the
-#   upload job's own two steps, read from release.yml, run on that fixture
-#   and a fixture source tarball against the stub gh.
+#   upload job's own two steps, read from release.yml, run on that fixture,
+#   a fixture source tarball and a fixture DMG against the stub gh.
 # Needs Python 3.11+ with PyYAML, git and xz.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -54,7 +59,7 @@ while IFS= read -r line; do
         *) fail "${line#FAIL: }" ;;
     esac
 done < <(python3 - "$root" <<'PY' || echo "FAIL: the workflow check stopped"
-import json, pathlib, re, sys, tomllib
+import json, pathlib, plistlib, re, sys, tomllib
 import yaml
 
 root = pathlib.Path(sys.argv[1])
@@ -83,6 +88,26 @@ lock_names = set(re.findall(r"@\.name\.value\s*==\s*'([^']+)'", " ".join(lock_pa
 check(workspace_names == lock_names,
       "release-please's Cargo.lock rule covers the workspace packages "
       "(missing %r, extra %r)" % (sorted(workspace_names - lock_names), sorted(lock_names - workspace_names)))
+
+check({"type": "generic", "path": "macos/Addict/Info.plist"} in package["extra-files"],
+      "release-please writes macos/Addict/Info.plist with the generic updater")
+workspace_version = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+info_path = root / "macos/Addict/Info.plist"
+info = plistlib.loads(info_path.read_bytes())
+version_keys = ("CFBundleShortVersionString", "CFBundleVersion")
+check(all(info.get(key) == workspace_version for key in version_keys),
+      "the Mac Info.plist's CFBundleShortVersionString and CFBundleVersion equal Cargo.toml's version %s "
+      "(found %r)" % (workspace_version, [info.get(key) for key in version_keys]))
+info_lines = info_path.read_text().splitlines()
+marker = "<!-- x-release-please-version -->"
+marked_lines = [line for line in info_lines if marker in line]
+def marked(key):
+    tag = "<key>%s</key>" % key
+    index = next((i for i, line in enumerate(info_lines) if line.strip() == tag), None)
+    return index is not None and index + 1 < len(info_lines) and re.fullmatch(
+        r"\s*<string>[0-9]+\.[0-9]+\.[0-9]+</string> " + re.escape(marker), info_lines[index + 1]) is not None
+check(all(marked(key) for key in version_keys) and len(marked_lines) == len(version_keys),
+      "release-please's marker is on both version lines of the Mac Info.plist and nowhere else")
 
 doc = yaml.safe_load((workflows / "release.yml").read_text())
 release = triggers(doc)
@@ -147,6 +172,13 @@ check("if" not in source,
       "the source job has no if:, so a failed guard skips it")
 check("if" not in upload,
       "the upload job has no if:, so a failed or skipped need skips it")
+downloads = [step.get("with") or {} for step in upload.get("steps", [])
+             if str(step.get("uses", "")).startswith("actions/download-artifact@")]
+check({"name": "Addict-${{ needs.guard.outputs.version }}-macos-universal",
+       "path": "${{ runner.temp }}/mac-app"} in downloads,
+      "the upload job downloads the Mac artifact that mac-gatekeeper checked")
+check((upload.get("env") or {}).get("DMG") == "Addict-${{ needs.guard.outputs.version }}.dmg",
+      "the upload job names the DMG Addict-<version>.dmg")
 def writes(perms):
     if isinstance(perms, str):
         return perms == "write-all"
@@ -612,30 +644,41 @@ pathlib.Path(sys.argv[2], 'upload-step.sh').write_text(named['Upload to the rele
 PY2
 mkdir "$tmp/bundle"
 cp -- "$bundle" "$checksum" "$tmp/bundle/"
+# The Mac artifact as mac-app hands it off: the zip, the DMG and their
+# checksums, in the format of shasum -a 256.
+dmg_name=Addict-$version.dmg
+mkdir "$tmp/mac-app"
+(cd "$tmp/mac-app" && echo "fixture zip" > "Addict-$version-macos-universal.zip" && echo "fixture dmg" > "$dmg_name" &&
+    sha256sum -- "Addict-$version-macos-universal.zip" > "Addict-$version-macos-universal.zip.sha256" &&
+    sha256sum -- "$dmg_name" > "$dmg_name.sha256")
 
-# publish RELEASE [MUTATION [TAR_MUTATION [SOURCE_MUTATION]]]: the bundle,
-# the fixture source tarball and a fresh fixture handoff, then the two steps
-# of the upload job as Actions runs them, from the checkout, with
-# RUNNER_TEMP. TAR_MUTATION, a shell command run in the handoff directory,
-# changes the built tar or its checksum; SOURCE_MUTATION, run in the source
-# directory, changes the source tarball or its checksum.
+# publish RELEASE [MUTATION [TAR_MUTATION [SOURCE_MUTATION [MAC_MUTATION]]]]:
+# the Mac artifact, the bundle, the fixture source tarball and a fresh
+# fixture handoff, then the two steps of the upload job as Actions runs them,
+# from the checkout, with RUNNER_TEMP. TAR_MUTATION, a shell command run in
+# the handoff directory, changes the built tar or its checksum;
+# SOURCE_MUTATION, run in the source directory, changes the source tarball or
+# its checksum; MAC_MUTATION, run in the Mac artifact directory, changes the
+# DMG or its checksum.
 # Status in $code, output in $out.
 publish() {
     runner=$(mktemp -d "$tmp/runner.XXXXXX")
+    cp -r -- "$tmp/mac-app" "$runner/mac-app"
     cp -r -- "$tmp/bundle" "$runner/bundle"
     cp -r -- "$tmp/source-out" "$runner/source"
     fixture "$runner/handoff" "${2:-}"
     if [[ -n ${3:-} ]]; then (cd "$runner/handoff" && eval "$3"); fi
     if [[ -n ${4:-} ]]; then (cd "$runner/source" && eval "$4"); fi
+    if [[ -n ${5:-} ]]; then (cd "$runner/mac-app" && eval "$5"); fi
     code=0
     out=$( (cd "$root" && export PATH="$tmp/bin:$PATH" RUNNER_TEMP=$runner RELEASE=$1 \
-        BUNDLE=$(basename -- "$bundle") IMAGE=$image SOURCE=$source_name GITHUB_SHA=0123abc ${PUBLISH_ENV:-} \
+        BUNDLE=$(basename -- "$bundle") IMAGE=$image SOURCE=$source_name DMG=$dmg_name GITHUB_SHA=0123abc ${PUBLISH_ENV:-} \
         && bash --noprofile --norc -eo pipefail "$tmp/assets-step.sh" \
         && bash --noprofile --norc -eo pipefail "$tmp/upload-step.sh") 2>&1) || code=$?
 }
 no_upload() { ! called "^release upload"; }
 
-all_assets="Addict-0.2.0-x86_64.AppImage Addict-0.2.0-x86_64.AppImage.build.txt Addict-0.2.0-x86_64.AppImage.components.sha256 Addict-0.2.0-x86_64.AppImage.inputs.lock.json Addict-0.2.0-x86_64.AppImage.layout.txt Addict-0.2.0-x86_64.AppImage.notices.json Addict-0.2.0-x86_64.AppImage.rpms.txt Addict-0.2.0-x86_64.AppImage.sha256 Addict-0.2.0-x86_64.AppImage.sources.tar.00 Addict-0.2.0-x86_64.AppImage.sources.tar.01 Addict-0.2.0-x86_64.AppImage.sources.tar.02 Addict-0.2.0-x86_64.AppImage.sources.tar.sha256 Addict-0.2.0-x86_64.flatpak Addict-0.2.0-x86_64.flatpak.sha256 $source_name $source_name.sha256 "
+all_assets="Addict-0.2.0-x86_64.AppImage Addict-0.2.0-x86_64.AppImage.build.txt Addict-0.2.0-x86_64.AppImage.components.sha256 Addict-0.2.0-x86_64.AppImage.inputs.lock.json Addict-0.2.0-x86_64.AppImage.layout.txt Addict-0.2.0-x86_64.AppImage.notices.json Addict-0.2.0-x86_64.AppImage.rpms.txt Addict-0.2.0-x86_64.AppImage.sha256 Addict-0.2.0-x86_64.AppImage.sources.tar.00 Addict-0.2.0-x86_64.AppImage.sources.tar.01 Addict-0.2.0-x86_64.AppImage.sources.tar.02 Addict-0.2.0-x86_64.AppImage.sources.tar.sha256 Addict-0.2.0-x86_64.flatpak Addict-0.2.0-x86_64.flatpak.sha256 Addict-0.2.0.dmg Addict-0.2.0.dmg.sha256 $source_name $source_name.sha256 "
 
 # Complete handoff. A part size of 4 KiB makes the fixture's source tar
 # (10 KiB) three parts.
@@ -644,7 +687,9 @@ PUBLISH_ENV="PART_SIZE=4096" publish v0.2.0
 expect "complete handoff: exit 0" '[[ $code == 0 ]]'
 expect "complete handoff: every asset on the Release" '[[ $(assets_of v0.2.0) == "$all_assets" ]]'
 expect "complete handoff: the image and its checksum are uploaded last" '[[ $(grep "^release upload" "$GH_STUB/calls" | tail -2 | sed "s|.*/||" | tr "\n" " ") == "$image $image.sha256 " ]]'
-expect "complete handoff: the Flatpak, the source tarball and the sources come before the image" '[[ $(grep "^release upload" "$GH_STUB/calls" | head -8 | sed "s|.*/||" | tr "\n" " ") == "Addict-0.2.0-x86_64.flatpak Addict-0.2.0-x86_64.flatpak.sha256 $source_name $source_name.sha256 $image.sources.tar.00 $image.sources.tar.01 $image.sources.tar.02 $image.sources.tar.sha256 " ]]'
+expect "complete handoff: the DMG, the Flatpak, the source tarball and the sources come before the image" '[[ $(grep "^release upload" "$GH_STUB/calls" | head -10 | sed "s|.*/||" | tr "\n" " ") == "$dmg_name $dmg_name.sha256 Addict-0.2.0-x86_64.flatpak Addict-0.2.0-x86_64.flatpak.sha256 $source_name $source_name.sha256 $image.sources.tar.00 $image.sources.tar.01 $image.sources.tar.02 $image.sources.tar.sha256 " ]]'
+expect "complete handoff: the DMG on the Release is the one handed off, and passes its .sha256" 'cmp -s "$tmp/mac-app/$dmg_name" "$GH_STUB/releases/v0.2.0/assets/$dmg_name" && (cd "$GH_STUB/releases/v0.2.0/assets" && sha256sum --check --strict --quiet "$dmg_name.sha256")'
+expect "complete handoff: the zip of the Mac app stays in the workflow artifact" '[[ -z $(ls "$GH_STUB/releases/v0.2.0/assets" | grep -F macos-universal) ]]'
 expect "complete handoff: the source tarball on the Release is the one handed off, and passes its .sha256" 'cmp -s "$tmp/source-out/$source_name" "$GH_STUB/releases/v0.2.0/assets/$source_name" && (cd "$GH_STUB/releases/v0.2.0/assets" && sha256sum --check --strict --quiet "$source_name.sha256")'
 expect "complete handoff: every asset name is only A-Za-z0-9._- and under 2 GiB" '! ls -1 "$GH_STUB/releases/v0.2.0/assets" | grep -qv "^[A-Za-z0-9._-]*$" && [[ -z $(find "$GH_STUB/releases/v0.2.0/assets" -type f -size +2097151k) ]]'
 reassembled=$tmp/reassembled
@@ -702,6 +747,14 @@ publish v0.2.0 '' '' 'printf X | dd of="$source_name" bs=1 seek=600 conv=notrunc
 expect "corrupt source tarball: non-zero exit" '[[ $code != 0 ]]'
 expect "corrupt source tarball: the checksum failure is shown" '[[ $out == *"$source_name: FAILED"* ]]'
 expect "corrupt source tarball: the stub gh records no upload" 'no_upload'
+stub v0.2.0:true
+publish v0.2.0 '' '' '' 'printf X | dd of="$dmg_name" bs=1 seek=2 conv=notrunc status=none'
+expect "corrupt DMG: non-zero exit" '[[ $code != 0 ]]'
+expect "corrupt DMG: the checksum failure is shown" '[[ $out == *"$dmg_name: FAILED"* ]]'
+expect "corrupt DMG: the stub gh records no upload" 'no_upload'
+stub v0.2.0:true
+publish v0.2.0 '' '' '' 'rm -- "$dmg_name"'
+expect "missing DMG: non-zero exit and the stub gh records no upload" '[[ $code != 0 ]] && no_upload'
 # Asset too large, with the limit lowered below the image's size (the parts
 # are 4 KiB, under it).
 stub v0.2.0:true
@@ -715,7 +768,7 @@ expect "asset just under the limit: exit 0" '[[ $code == 0 ]]'
 # Replace the XCFramework build in the copy so no Rust build is needed.
 mac_fixture=$tmp/mac-fixture
 mkdir -p "$mac_fixture/scripts" "$mac_fixture/bin"
-cp -- "$root/scripts/"{release-macos,check-macos-app}.sh "$mac_fixture/scripts/"
+cp -- "$root/scripts/"{release-macos,check-macos-app,check-macos-dmg}.sh "$mac_fixture/scripts/"
 cat > "$mac_fixture/scripts/build-xcframework.sh" <<'STUB'
 #!/usr/bin/env bash
 echo build-xcframework >> "$MAC_CALLS"
@@ -737,15 +790,63 @@ for job, name, script in (
     (fixture / f"{script}.sh").write_text(step["run"])
 PY
 
+# A fake DMG is a zip of the staged folder. Its signing, staple and
+# quarantine markers are extra members named dmg-*, and its symlinks are
+# kept in the member dmg-symlinks; attaching extracts the rest.
+#   fake-dmg.py create FOLDER DMG | extract DMG DIR
+#   fake-dmg.py has|mark|drop DMG MARKER
+cat > "$mac_fixture/fake-dmg.py" <<'STUB'
+import json, os, pathlib, sys, zipfile
+
+command, dmg = sys.argv[1], sys.argv[2]
+if command == "create":
+    folder, dmg = pathlib.Path(sys.argv[2]), sys.argv[3]
+    links = {}
+    with zipfile.ZipFile(dmg, "w") as archive:
+        # rglob does not descend into symlinked folders.
+        for path in sorted(folder.rglob("*")):
+            name = path.relative_to(folder).as_posix()
+            if path.is_symlink():
+                links[name] = os.readlink(path)
+            else:
+                archive.write(path, name)
+        archive.writestr("dmg-symlinks", json.dumps(links))
+elif command == "extract":
+    target = pathlib.Path(sys.argv[3])
+    with zipfile.ZipFile(dmg) as archive:
+        links = json.loads(archive.read("dmg-symlinks"))
+        archive.extractall(target, [m for m in archive.namelist() if not m.startswith("dmg-")])
+    for name, link in links.items():
+        os.symlink(link, target / name)
+elif command == "has":
+    with zipfile.ZipFile(dmg) as archive:
+        sys.exit(0 if sys.argv[3] in archive.namelist() else 1)
+elif command == "mark":
+    with zipfile.ZipFile(dmg, "a") as archive:
+        archive.writestr(sys.argv[3], "")
+elif command == "drop":
+    with zipfile.ZipFile(dmg) as archive:
+        members = [(info, archive.read(info)) for info in archive.infolist() if info.filename != sys.argv[3]]
+    with zipfile.ZipFile(dmg, "w") as archive:
+        for info, data in members:
+            archive.writestr(info, data)
+else:
+    sys.exit(99)
+STUB
+
 # The stubs record calls and keep signing and staple markers in the fixture
-# bundle, so the checks after extraction see what was actually packaged.
+# bundle and DMG, so the checks after extraction see what was actually
+# packaged.
 cat > "$mac_fixture/bin/apple-tool" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 tool=${0##*/}
 app=${@: -1}
+fake_dmg() { python3 "$(dirname -- "$0")/../fake-dmg.py" "$@"; }
 if [[ $tool == shasum && $app == */tessdata/Latin.traineddata ]]; then
     echo "tessdata-shasum" >> "$MAC_CALLS"
+elif [[ $tool == ditto && $# == 2 && $1 != -* ]]; then
+    echo "ditto copy" >> "$MAC_CALLS"
 else
     echo "$tool ${1:-} ${2:-}" >> "$MAC_CALLS"
 fi
@@ -770,11 +871,30 @@ case $tool in
             corrupt) printf 'corrupt data\n' > "$tessdata/Latin.traineddata" ;;
         esac
         printf 'fixture executable\n' > "$app/Contents/MacOS/Addict"
-        printf 'fixture library\n' > "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/AddictBridge" ;;
+        printf 'fixture library\n' > "$app/Contents/Frameworks/AddictBridge.framework/Versions/A/AddictBridge"
+        # The version fields as Xcode copies them from macos/Addict/Info.plist;
+        # MAC_PLIST_VERSION or MAC_PLIST_BUILD `missing` leaves the key out.
+        python3 - "$app/Contents/Info.plist" "${MAC_PLIST_VERSION:-$MAC_DEFAULT_VERSION}" \
+            "${MAC_PLIST_BUILD:-$MAC_DEFAULT_VERSION}" <<'PLIST'
+import plistlib, sys
+info = {"CFBundleIdentifier": "io.github.doqhu.Addict", "LSUIElement": True}
+for key, value in (("CFBundleShortVersionString", sys.argv[2]), ("CFBundleVersion", sys.argv[3])):
+    if value != "missing":
+        info[key] = value
+with open(sys.argv[1], "wb") as out:
+    plistlib.dump(info, out)
+PLIST
+        ;;
     lipo)
         [[ $1 == -archs && -f $2 ]]
         echo "${MAC_SLICES:-arm64 x86_64}" ;;
     codesign)
+        if [[ $app == *.dmg ]]; then
+            [[ "${*:1:$#-1}" == "--timestamp --keychain $MACOS_KEYCHAIN --sign $MACOS_SIGN_IDENTITY" ]]
+            echo "dmg-sign ${app##*/}" >> "$MAC_CALLS"
+            fake_dmg mark "$app" dmg-signed
+            exit 0
+        fi
         if [[ $1 == --force ]]; then
             [[ "${*:1:$#-1}" == "--force --options runtime --timestamp --keychain $MACOS_KEYCHAIN --sign $MACOS_SIGN_IDENTITY" ]]
             echo "codesign-sign ${app##*/}" >> "$MAC_CALLS"
@@ -811,30 +931,69 @@ case $tool in
                 [[ $3 == --keepParent ]]
                 (cd -- "$(dirname -- "$4")" && python3 -m zipfile -c "$5" "${4##*/}") ;;
             '-x -k') python3 -m zipfile -e "$3" "$4" ;;
-            *) exit 99 ;;
+            *)
+                [[ $# == 2 && -d $1 && ! -e $2 ]]
+                cp -a -- "$1" "$2" ;;
         esac ;;
     xcrun)
         case "$1 $2" in
             'notarytool submit')
                 [[ -f $3 && $4 == --key && -s $5 && $6 == --key-id && $7 == "$ASC_KEY_ID" ]]
                 [[ $8 == --issuer && $9 == "$ASC_ISSUER_ID" && ${*:10} == '--wait --output-format plist' ]]
-                python3 -c 'import plistlib, sys; plistlib.dump(dict(status=sys.argv[1], id="fixture-submission"), sys.stdout.buffer)' "${MAC_NOTARY_STATUS:-Accepted}" ;;
+                status=${MAC_NOTARY_STATUS:-Accepted}
+                if [[ $3 == *.dmg ]]; then status=${MAC_DMG_NOTARY_STATUS:-Accepted}; fi
+                python3 -c 'import plistlib, sys; plistlib.dump(dict(status=sys.argv[1], id="fixture-submission"), sys.stdout.buffer)' "$status" ;;
             'notarytool log')
                 [[ $3 == fixture-submission ]]
                 printf '{"message":"fixture notarization log"}\n' > "$app" ;;
-            'stapler staple') [[ -f $app/developer-id ]] && touch "$app/stapled" ;;
-            'stapler validate') [[ -f $app/stapled ]] && echo 'Fixture staple validated' ;;
+            'stapler staple')
+                if [[ $app == *.dmg ]]; then
+                    fake_dmg has "$app" dmg-signed && fake_dmg mark "$app" dmg-stapled
+                else
+                    [[ -f $app/developer-id ]] && touch "$app/stapled"
+                fi ;;
+            'stapler validate')
+                if [[ $app == *.dmg ]]; then
+                    fake_dmg has "$app" dmg-stapled && echo 'Fixture DMG staple validated'
+                else
+                    [[ -f $app/stapled ]] && echo 'Fixture staple validated'
+                fi ;;
             *) exit 99 ;;
         esac ;;
     plutil)
         [[ $1 == -extract && $3 == raw && $4 == -o && $5 == - ]]
         python3 -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[2], "rb"))[sys.argv[1]])' "$2" "$6" ;;
     spctl)
+        if [[ $app == *.dmg ]]; then
+            [[ "$*" == "--assess --type open --context context:primary-signature --verbose=4 $app" ]]
+            fake_dmg has "$app" dmg-stapled || { echo "$app: rejected" >&2; exit 3; }
+            echo "${MAC_DMG_ASSESSMENT:-source=Notarized Developer ID}"
+            exit 0
+        fi
         [[ $1 == --assess && $2 == --type && $3 == execute && $4 == --verbose=4 && -f $app/stapled ]]
         echo 'source=Notarized Developer ID' ;;
     xattr)
-        [[ $1 == -w && $2 == com.apple.quarantine && $3 == '0081;'* && -f $app/stapled ]]
-        touch "$app/quarantined" ;;
+        [[ $1 == -w && $2 == com.apple.quarantine && $3 == '0081;'* ]]
+        if [[ $app == *.dmg ]]; then
+            fake_dmg mark "$app" dmg-quarantined
+        else
+            touch "$app/quarantined"
+        fi ;;
+    hdiutil)
+        case $1 in
+            create)
+                [[ "${*:1:$#-1}" == "create -volname Addict -srcfolder $5 -fs HFS+ -format UDZO -ov" ]]
+                [[ -d $5/Addict.app && $(readlink -- "$5/Applications") == /Applications ]]
+                fake_dmg create "$5" "$app" ;;
+            attach)
+                [[ $# == 6 && $2 == -nobrowse && $3 == -readonly && $4 == -mountpoint && -d $5 && -z $(ls -A -- "$5") ]]
+                fake_dmg extract "$app" "$5"
+                echo "/dev/disk9s1 Apple_HFS $5" ;;
+            detach)
+                [[ $2 == -quiet || $2 == -force ]]
+                find "$app" -mindepth 1 -delete ;;
+            *) exit 99 ;;
+        esac ;;
     openssl)
         [[ "$*" == 'rand -hex 32' ]] && echo fixture-password ;;
     base64)
@@ -860,10 +1019,17 @@ case $tool in
 esac
 STUB
 chmod +x "$mac_fixture/bin/apple-tool"
-for tool in xcodebuild lipo codesign ditto xcrun plutil spctl xattr shasum openssl base64 security; do
+for tool in xcodebuild lipo codesign ditto xcrun plutil spctl xattr shasum openssl base64 security hdiutil; do
     ln -s apple-tool "$mac_fixture/bin/$tool"
 done
 
+mac_version=$(python3 - "$root/Cargo.toml" <<'PY'
+import sys, tomllib
+
+with open(sys.argv[1], "rb") as manifest:
+    print(tomllib.load(manifest)["workspace"]["package"]["version"])
+PY
+)
 mac_case() {
     mac_runner=$(mktemp -d "$tmp/mac-runner.XXXXXX")
     mac_calls=$mac_runner/calls
@@ -872,7 +1038,7 @@ mac_case() {
 mac_run() {
     code=0
     out=$( (cd -- "$mac_fixture" && env -i PATH="$mac_fixture/bin:$PATH" \
-        RUNNER_TEMP="$mac_runner" MAC_CALLS="$mac_calls" "$@") 2>&1) || code=$?
+        RUNNER_TEMP="$mac_runner" MAC_CALLS="$mac_calls" MAC_DEFAULT_VERSION="$mac_version" "$@") 2>&1) || code=$?
 }
 mac_expect() {
     if eval "$2"; then
@@ -931,14 +1097,16 @@ mac_signed_build() {
         "$@" bash --noprofile --norc -eo pipefail build.sh
 }
 
-mac_version=$(python3 - "$root/Cargo.toml" <<'PY'
-import sys, tomllib
-
-with open(sys.argv[1], "rb") as manifest:
-    print(tomllib.load(manifest)["workspace"]["package"]["version"])
-PY
-)
 mac_zip=Addict-$mac_version-macos-universal.zip
+mac_dmg=Addict-$mac_version.dmg
+mac_artifacts="$mac_zip $mac_zip.sha256 $mac_dmg $mac_dmg.sha256"
+mac_artifacts_of() { (cd -- "$mac_runner/mac-app" && LC_ALL=C ls -1 | tr '\n' ' '); }
+mac_sorted_artifacts=$(printf '%s\n' $mac_artifacts | LC_ALL=C sort | tr '\n' ' ')
+fake_dmg() { python3 "$mac_fixture/fake-dmg.py" "$@"; }
+# The DMG steps of a signed build or a downloaded artifact, as calls.
+mac_dmg_checks=("xcrun stapler validate" "spctl --assess --type" "hdiutil attach -nobrowse" "ditto copy"
+    "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" "hdiutil detach -quiet")
+mac_left_mounts() { [[ -n $(find "$mac_runner" -maxdepth 1 -name 'addict-dmg.*') ]]; }
 for event in push workflow_dispatch; do
     mac_case
     ref_type=tag ref_name=v$mac_version destination=v$mac_version
@@ -951,32 +1119,95 @@ for event in push workflow_dispatch; do
     mac_expect "$event guard: sends the expected version and release to downstream jobs" \
         '[[ $code == 0 && $(cat "$mac_runner/guard-output") == "$(printf "version=%s\nrelease=%s" "$mac_version" "$destination")" ]]'
     mac_signed_build
-    mac_expect "$event Mac build: notarizes and staples before packaging the zip and checksum" \
-        '[[ $code == 0 && $out == *"Notarization status: Accepted"* && -s $mac_runner/mac-app/$mac_zip && -s $mac_runner/mac-app/$mac_zip.sha256 ]] &&
-         mac_calls_match "^(build-xcframework$|xcodebuild|ditto|xcrun|spctl|shasum|tessdata-shasum)" \
+    mac_expect "$event Mac build: checks the version, notarizes and staples the app, then signs, notarizes, staples and checks the DMG" \
+        '[[ $code == 0 && $out == *"Notarization status: Accepted (submission.zip)"*"Notarization status: Accepted ($mac_dmg)"* ]] &&
+         [[ $(mac_artifacts_of) == "$mac_sorted_artifacts" ]] &&
+         mac_calls_match "^(build-xcframework$|xcodebuild|plutil -extract CFBundle|codesign-sign Addict.app|ditto|xcrun|spctl|shasum|tessdata-shasum|hdiutil|dmg-sign)" \
             "build-xcframework" "xcodebuild -project macos/Addict.xcodeproj" \
-            "tessdata-shasum" \
+            "plutil -extract CFBundleShortVersionString" "plutil -extract CFBundleVersion" \
+            "codesign-sign Addict.app" "tessdata-shasum" \
             "ditto -c -k" "xcrun notarytool submit" "xcrun stapler staple" \
-            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" "shasum -a 256" &&
+            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" "ditto -c -k" \
+            "ditto copy" "hdiutil create -volname" "dmg-sign $mac_dmg" "xcrun notarytool submit" "xcrun stapler staple" \
+            "${mac_dmg_checks[@]}" "shasum -a 256" "shasum -a 256" &&
          [[ $(grep "^codesign-sign" "$mac_calls" | sort | tr "\n" " ") == "codesign-sign Addict.app codesign-sign AddictBridge.framework codesign-sign KeyboardShortcuts_KeyboardShortcuts.bundle codesign-sign Nested.bundle " ]] &&
-         [[ $(grep "^codesign-sign" "$mac_calls" | tail -1) == "codesign-sign Addict.app" ]]'
+         [[ $(grep "^codesign-sign" "$mac_calls" | tail -1) == "codesign-sign Addict.app" ]] &&
+         (cd -- "$mac_runner/mac-app" && sha256sum --check --strict --quiet "$mac_zip.sha256" "$mac_dmg.sha256") &&
+         fake_dmg has "$mac_runner/mac-app/$mac_dmg" dmg-stapled && ! mac_left_mounts'
+    mac_expect "$event Mac build: the DMG holds the stapled app and a link to /Applications" \
+        'rm -rf -- "$mac_runner/dmg-content" && mkdir "$mac_runner/dmg-content" &&
+         fake_dmg extract "$mac_runner/mac-app/$mac_dmg" "$mac_runner/dmg-content" &&
+         [[ -f $mac_runner/dmg-content/Addict.app/stapled && $(readlink "$mac_runner/dmg-content/Applications") == /Applications ]] &&
+         [[ $(ls -A "$mac_runner/dmg-content" | sort | tr "\n" " ") == "Addict.app Applications " ]]'
     : > "$mac_calls"
     mac_run "VERSION=$mac_version" bash --noprofile --norc -eo pipefail gatekeeper.sh
-    mac_expect "$event Mac handoff: checksum, quarantine, staple and Gatekeeper checks pass" \
-        '[[ $code == 0 && $out == *"$mac_zip: OK"*"Fixture staple validated"*"source=Notarized Developer ID"* &&
+    mac_expect "$event Mac handoff: checksums, quarantine, staple and Gatekeeper checks pass for the app and the DMG" \
+        '[[ $code == 0 && $out == *"$mac_zip: OK"*"$mac_dmg: OK"*"Fixture staple validated"*"source=Notarized Developer ID"*"Fixture DMG staple validated"*"source=Notarized Developer ID"*"Fixture staple validated"*"source=Notarized Developer ID"* &&
             -f $mac_runner/mac-app-unpacked/Addict.app/quarantined ]] &&
-         mac_calls_match "^(shasum|ditto|xattr|xcrun|spctl|tessdata-shasum)" \
-            "shasum -a 256" "ditto -x -k" "xattr -w com.apple.quarantine" \
-            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type"'
+         mac_calls_match "^(shasum|ditto|xattr|xcrun|spctl|tessdata-shasum|hdiutil)" \
+            "shasum -a 256" "shasum -a 256" "ditto -x -k" "xattr -w com.apple.quarantine" \
+            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" \
+            "xattr -w com.apple.quarantine" "xcrun stapler validate" "spctl --assess --type" \
+            "hdiutil attach -nobrowse" "ditto copy" "xattr -w com.apple.quarantine" \
+            "tessdata-shasum" "xcrun stapler validate" "spctl --assess --type" "hdiutil detach -quiet" &&
+         fake_dmg has "$mac_runner/mac-app/$mac_dmg" dmg-quarantined && ! mac_left_mounts'
+done
+
+# The downloaded DMG's refusals, each on a signed build's artifact.
+# mac_gatekeeper_dmg MUTATION [ENV...]: MUTATION runs in the artifact folder.
+mac_gatekeeper_dmg() {
+    local mutation=$1
+    shift
+    mac_case
+    mac_signed_build
+    (cd -- "$mac_runner/mac-app" && eval "$mutation")
+    : > "$mac_calls"
+    mac_run "VERSION=$mac_version" "$@" bash --noprofile --norc -eo pipefail gatekeeper.sh
+}
+mac_gatekeeper_dmg 'fake_dmg drop "$mac_dmg" dmg-stapled && sha256sum -- "$mac_dmg" > "$mac_dmg.sha256"'
+mac_expect "Mac handoff with an unstapled DMG: fails naming the DMG" \
+    '[[ $code == 1 && $out == *"error: $mac_runner/mac-app/$mac_dmg: stapled ticket validation failed"* ]] &&
+     ! mac_called "^hdiutil attach"'
+mac_gatekeeper_dmg ':' "MAC_DMG_ASSESSMENT=source=Unnotarized Developer ID"
+mac_expect "Mac handoff with a DMG Gatekeeper does not accept as notarized: fails naming the DMG" \
+    '[[ $code == 1 && $out == *"error: $mac_runner/mac-app/$mac_dmg: Gatekeeper did not report Notarized Developer ID"* ]] &&
+     ! mac_called "^hdiutil attach"'
+mac_gatekeeper_dmg 'fake_dmg drop "$mac_dmg" Addict.app/stapled && sha256sum -- "$mac_dmg" > "$mac_dmg.sha256"'
+mac_expect "Mac handoff with an unstapled app inside the DMG: fails naming the DMG, detaches it and removes its folder" \
+    '[[ $code == 1 && $out == *"error: $mac_runner/mac-app/$mac_dmg: the app inside the image failed its checks"* ]] &&
+     mac_called "^hdiutil detach" && ! mac_left_mounts'
+mac_gatekeeper_dmg 'printf X | dd of="$mac_dmg" bs=1 seek=2 conv=notrunc status=none'
+mac_expect "Mac handoff with a corrupt DMG: the checksum fails before any check" \
+    '[[ $code != 0 && $out == *"$mac_dmg: FAILED"* ]] && ! mac_called "^(ditto|xattr|xcrun|spctl|hdiutil)"'
+
+# A built version other than the release version stops before signing.
+for mismatch in MAC_PLIST_VERSION=9.9.9 MAC_PLIST_BUILD=1 MAC_PLIST_BUILD=missing; do
+    mac_case
+    mac_signed_build "$mismatch"
+    case $mismatch in
+        MAC_PLIST_VERSION=*) key=CFBundleShortVersionString found=9.9.9 ;;
+        MAC_PLIST_BUILD=1) key=CFBundleVersion found=1 ;;
+        *) key=CFBundleVersion found='(missing)' ;;
+    esac
+    mac_expect "Mac build with $mismatch: names the key and both values and stops before signing" \
+        '[[ $code == 1 && $out == *"::error::$key of the built app is $found, not the release version $mac_version."* ]] &&
+         ! mac_called "^(codesign|ditto|xcrun|hdiutil|dmg-sign)" && mac_no_artifacts'
 done
 
 mac_case
+mac_signed_build MAC_DMG_NOTARY_STATUS=Invalid
+mac_expect "rejected notarization of the DMG: prints the submission log and stops before stapling it or writing artifacts" \
+    '[[ $code == 1 && $out == *"Notarization status: Accepted (submission.zip)"*"Notarization of $mac_dmg did not complete successfully (status: Invalid"*"{\"message\":\"fixture notarization log\"}"* ]] &&
+     mac_called "^xcrun notarytool log$" && [[ $(grep -c "^xcrun stapler staple" "$mac_calls") == 1 ]] &&
+     ! mac_called "^(hdiutil attach|shasum -a 256)" && mac_no_artifacts'
+
+mac_case
 mac_run ADDICT_MAC_UNSIGNED=1 scripts/release-macos.sh "$mac_version" "$mac_runner/mac-app"
-mac_expect "unsigned Mac build: verifies both slices and hardened runtime and packages with a valid checksum" \
+mac_expect "unsigned Mac build: verifies both slices and hardened runtime and packages the zip and the DMG with valid checksums" \
     '[[ $code == 0 && $out == *"slices arm64 x86_64"*"(arm64): hardened runtime flag present"*"(x86_64): hardened runtime flag present"* ]] &&
-     [[ -s $mac_runner/mac-app/$mac_zip ]] &&
-     (cd -- "$mac_runner/mac-app" && sha256sum --check --strict "$mac_zip.sha256") >/dev/null &&
-     ! mac_called "^(xcrun|spctl|codesign-sign)"'
+     [[ $(mac_artifacts_of) == "$mac_sorted_artifacts" ]] &&
+     (cd -- "$mac_runner/mac-app" && sha256sum --check --strict "$mac_zip.sha256" "$mac_dmg.sha256") >/dev/null &&
+     mac_called "^hdiutil create" && ! mac_called "^(xcrun|spctl|codesign-sign|dmg-sign|hdiutil attach)"'
 
 for data in missing extra corrupt; do
     mac_case
