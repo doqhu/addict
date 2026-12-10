@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.0](https://github.com/doqhu/addict/compare/v0.6.0...v0.7.0) (2026-12-10)
+
+
+### Features
+
+* **macos:** add the native Mac app ([#39](https://github.com/doqhu/addict/issues/39)) ([1feacc4](https://github.com/doqhu/addict/commit/1feacc40e9181dd36ec44759a05fdf5e6e798e6f))
+* **macos:** fall back to a verified copy when Accessibility gives no selection ([#46](https://github.com/doqhu/addict/issues/46)) ([eaeef4f](https://github.com/doqhu/addict/commit/eaeef4f2cb3169c5ee4cb59e005d472167f754ac))
+* **macos:** look up copied text from the Read explainer without Accessibility ([#47](https://github.com/doqhu/addict/issues/47)) ([2322904](https://github.com/doqhu/addict/commit/2322904571aefb73278b3d0aab07b45644cc4f62))
+* **macos:** notarized DMG releases and in-app updates with Sparkle ([#54](https://github.com/doqhu/addict/issues/54)) ([f48cbb9](https://github.com/doqhu/addict/commit/f48cbb9b313b8453b8d1d48d2362ca79f1e9b1dc))
+* **macos:** read Catalan from a drawn rectangle with a bundled Tesseract ([#52](https://github.com/doqhu/addict/issues/52)) ([5fff7e0](https://github.com/doqhu/addict/commit/5fff7e0a7cef65d21bb9d90d6a88a3be952a4af4))
+* **macos:** read Spanish and Russian from a drawn rectangle ([#50](https://github.com/doqhu/addict/issues/50)) ([a6db70b](https://github.com/doqhu/addict/commit/a6db70b369e42fc08f628e9ab4e0c868dd9b8307))
+* **macos:** show the Capture explainer instead of a permission failure ([#51](https://github.com/doqhu/addict/issues/51)) ([7440184](https://github.com/doqhu/addict/commit/74401849fc5776368d429eb2d02b5519849b860a))
+
+
+### Bug Fixes
+
+* **ci:** a flaky build-indexes test and the gnu.org GPL download ([#53](https://github.com/doqhu/addict/issues/53)) ([18c5bb1](https://github.com/doqhu/addict/commit/18c5bb1e4874443c9a371e9c2dcbf86526b39853))
+* **macos:** make the more chip an in-line toggle, hide the panel before macOS permission prompts ([#49](https://github.com/doqhu/addict/issues/49)) ([28e052e](https://github.com/doqhu/addict/commit/28e052ee4da75d233d5eee6be3aeb906066f5514))
+* **macos:** singular first-run shortcut copy, save the panel's language choice, keep windows above the panel ([#42](https://github.com/doqhu/addict/issues/42)) ([33899c9](https://github.com/doqhu/addict/commit/33899c93c43baec8769104b158a0e0a122348ed7))
+* play grouped recordings, restore macOS edit shortcuts, restyle the Commons link ([#48](https://github.com/doqhu/addict/issues/48)) ([6241f2a](https://github.com/doqhu/addict/commit/6241f2a38e5a7529f8634b7d62af41a20504f7e4))
+* **release:** unblock the signed Mac candidate and the AppImage inputs ([#41](https://github.com/doqhu/addict/issues/41)) ([7530667](https://github.com/doqhu/addict/commit/75306678a54b382b601b0840b3ee44cbe5e40976))
+
 ## [0.6.0](https://github.com/doqhu/addict/compare/v0.5.0...v0.6.0) (2026-11-27)
 
 
