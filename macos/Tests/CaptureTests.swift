@@ -6,7 +6,7 @@ import os
 import XCTest
 
 @MainActor
-private final class FakePicker: CapturePicking {
+final class FakePicker: CapturePicking {
     var closeCount = 0
     nonisolated deinit {}
 
@@ -14,7 +14,7 @@ private final class FakePicker: CapturePicking {
 }
 
 @MainActor
-private final class FakeCapturer: AreaCapturing {
+final class FakeCapturer: AreaCapturing {
     var region: CaptureRegion?
     var complete: (@MainActor (CaptureResult) -> Void)?
 
@@ -54,6 +54,7 @@ private final class CaptureHarness {
     let recognizer = FakeRecognizer()
     var select: (@MainActor (CaptureRegion?) -> Void)?
     var events: [LookupEvent] = []
+    var denied: [UInt64] = []
     lazy var coordinator = CaptureCoordinator(
         screenRecordingPreflight: probe.screenRecordingPreflight,
         showPicker: { [unowned self] select in
@@ -61,12 +62,21 @@ private final class CaptureHarness {
             return picker
         },
         capturer: capturer, recognizer: recognizer,
-        dispatch: { [unowned self] in events.append($0) }
+        dispatch: { [unowned self] event in
+            if case let .areaCaptured(id, .failed(failure: .noPermission), _) = event {
+                XCTAssertEqual(denied, [id], "Record the denial before dispatching it")
+            }
+            events.append(event)
+        }
     )
 
     init(granted: Bool = true) { probe.screen = granted }
 
     nonisolated deinit {}
+
+    func captureArea(id: UInt64) {
+        coordinator.captureArea(id: id) { [unowned self] in denied.append($0) }
+    }
 }
 
 final class CaptureTests: XCTestCase {
@@ -77,7 +87,7 @@ final class CaptureTests: XCTestCase {
     @MainActor
     func testPreflightDenialDoesNotOpenPickerOrRequestPermission() {
         let harness = CaptureHarness(granted: false)
-        harness.coordinator.captureArea(id: 1)
+        harness.captureArea(id: 1)
         XCTAssertNil(harness.select)
         XCTAssertNil(harness.capturer.region)
         XCTAssertEqual(harness.probe.screenRequests, 0)
@@ -90,13 +100,15 @@ final class CaptureTests: XCTestCase {
     @MainActor
     func testNilScreenshotIsPermissionDenialAfterPickerStarts() {
         let harness = CaptureHarness()
-        harness.coordinator.captureArea(id: 1)
+        harness.captureArea(id: 1)
         guard case .pickerStarted(id: 1) = harness.events.first else {
             return XCTFail("Expected PickerStarted")
         }
         harness.select?(region)
         XCTAssertEqual(harness.picker.closeCount, 1)
         harness.capturer.complete?(ScreenCapturer.result(image: nil, error: nil, scale: region.scale))
+        harness.capturer.complete?(.failed(failure: .noPermission))
+        XCTAssertEqual(harness.denied, [1])
         XCTAssertEqual(harness.events.count, 2)
         guard case .areaCaptured(id: 1, result: .failed(failure: .noPermission), captureMs: .some) = harness.events.last else {
             return XCTFail("Expected permission denial and capture timing")
@@ -166,12 +178,14 @@ final class CaptureTests: XCTestCase {
     @MainActor
     func testCancelAfterReleaseIgnoresLateScreenshot() throws {
         let harness = CaptureHarness()
-        harness.coordinator.captureArea(id: 1)
+        harness.captureArea(id: 1)
         harness.select?(region)
         harness.coordinator.cancel(id: 1)
         let pixels = try makeImage()
         harness.capturer.complete?(ScreenCapturer.result(image: pixels, error: nil, scale: region.scale))
+        harness.capturer.complete?(.failed(failure: .noPermission))
         XCTAssertEqual(harness.picker.closeCount, 1)
+        XCTAssertTrue(harness.denied.isEmpty)
         XCTAssertEqual(harness.events.count, 2)
         guard case .areaCaptured(id: 1, result: .failed(failure: .cancelled), captureMs: nil) = harness.events.last else {
             return XCTFail("Expected the late image to be discarded")

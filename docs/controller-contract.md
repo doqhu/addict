@@ -91,6 +91,7 @@ The two read intents share the one-second deadline, supersede the active request
 | `ConfigureShortcuts` | — | Fire-and-forget. Opens the shell's configuration UI. The shell reports configuration and binding changes as `ShortcutChanged`. |
 
 On macOS, `Selection` mode runs the Accessibility and verified Copy chain. It supplies clipboard text for lookup only when the selection is confirmed empty. `ClipboardOnly` mode bypasses the Accessibility check, AX probes and the copier. The Mac shell rechecks permission on a `NoPermission` result and shows the Read explainer when Accessibility is missing.
+The Mac shell shows the Capture explainer when `PresentCapture` presents a capture that ended in `NoPermission`.
 
 ## ViewState
 
