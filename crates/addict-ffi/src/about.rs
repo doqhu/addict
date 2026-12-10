@@ -59,6 +59,25 @@ pub fn about_info() -> AboutInfo {
                     })
                     .collect(),
             })
+            .chain(std::iter::once(software()))
             .collect(),
     }
 }
+
+/// Software only the Mac app ships, so it stays out of the shared sources
+/// and `CREDITS`. Sparkle's licence file, at its 2.10.1 tag, names MIT for
+/// Sparkle and sais-lite, BSD-2-Clause for bsdiff and SUSignatureVerifier,
+/// and zlib for its Ed25519 code.
+fn software() -> CreditSection {
+    CreditSection {
+        title: SOFTWARE_TITLE.into(),
+        rows: vec![CreditRow {
+            name: "Sparkle".into(),
+            credit: "Sparkle Project (https://sparkle-project.org)".into(),
+            license: "MIT; BSD-2-Clause; Zlib".into(),
+        }],
+    }
+}
+
+/// The heading of the Mac-only software section of About → Credits.
+const SOFTWARE_TITLE: &str = "Software";

@@ -108,8 +108,11 @@ XDG_CACHE_HOME="$fixture_root/xdg/cache" \
 On each Mac, use the Release app and fixture profile above.
 
 1. Open the status menu. Confirm the order is **Show**, **Settings…**,
-   **Check for Updates…**, **About Addict**, **Quit Addict**. Confirm the update
-   item is disabled and opening the menu or About prompts for no permissions.
+   **Check for Updates…**, **About Addict**, **Quit Addict**, with no
+   **Update available…** item. In a build whose `SUPublicEDKey` is still
+   empty, **Check for Updates…** is disabled and no Sparkle alert appears;
+   with the key, it is enabled. Confirm opening the menu or About prompts
+   for no permissions.
 2. Open **About Addict** twice and confirm that one window comes to the front.
    Check the summary “A contextual dictionary for your desktop.”, version,
    license and repository link. In **Credits**, scroll through all sections
@@ -397,8 +400,9 @@ Run these steps on the Intel and Apple silicon Macs in a disposable macOS
 account. Use a valid, disposable DeepL test key. The app uses the account's real
 login item and Keychain even when launched with a fixture profile.
 
-1. Open **Settings…** from the menu bar. Confirm the four tabs and the title of
-   each selected tab. Check keyboard navigation and Esc. Open Settings with
+1. Open **Settings…** from the menu bar. Confirm the five tabs, General,
+   Shortcuts, Dictionaries, DeepL and Updates, and the title of each
+   selected tab. Check keyboard navigation and Esc. Open Settings with
    ⌘, from the lookup panel and confirm it returns to the last tab. Use **Add
    DeepL key…** from a lookup that offers it and confirm it opens DeepL. None
    of these entry points should request a permission.
@@ -448,6 +452,96 @@ login item and Keychain even when launched with a fixture profile.
 
 Record the Mac model, macOS version and observations under the story plan's
 Implementation Notes.
+
+## Check updates on both Macs
+
+These checks need the EdDSA key pair of [docs/release.md](../../docs/release.md#sparkle-updates):
+its public key in `macos/Addict/Info.plist`, and its private key in the login
+keychain of the Mac that writes the test feed. Use a disposable account on the
+Intel and the Apple silicon Mac. Sparkle replaces the app in place, so work on
+copies in `~/Applications`.
+
+1. **Build N and N+1 with the test feed.** The compilation condition
+   `ADDICT_TEST_FEED` lets the app read its feed from `ADDICT_UPDATE_FEED`;
+   no release build has it, and `scripts/release-macos.sh` refuses a binary
+   that holds the variable's name. Build N from this checkout:
+
+   ```sh
+   xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release \
+     -derivedDataPath target/macos-feed-n \
+     SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ADDICT_TEST_FEED' build
+   ```
+
+   Now raise both version lines of `macos/Addict/Info.plist` by hand to N+1
+   (do not commit that edit), then build N+1, zip it as the release does and
+   write the feed:
+
+   ```sh
+   xcodebuild -project macos/Addict.xcodeproj -scheme Addict -configuration Release \
+     -derivedDataPath target/macos-feed-n1 \
+     SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) ADDICT_TEST_FEED' build
+   feed=$(mktemp -d)
+   mkdir "$feed/archives"
+   ditto -c -k --keepParent target/macos-feed-n1/Build/Products/Release/Addict.app \
+     "$feed/archives/Addict-N1-macos-universal.zip"
+   target/macos-feed-n/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+     --download-url-prefix "file://$feed/archives/" -o "$feed/appcast.xml" "$feed/archives"
+   ditto target/macos-feed-n/Build/Products/Release/Addict.app ~/Applications/Addict.app
+   ```
+
+   `generate_appcast` reads the private key from the keychain here; add
+   `--account addict` if the key was made with it. Restore the version lines
+   afterwards (`git checkout macos/Addict/Info.plist`).
+
+   Sparkle's relaunch after an install does not keep `ADDICT_UPDATE_FEED`, and
+   without it the app reads the production feed. So before every check in the
+   steps below, quit Addict and launch it with the test feed:
+
+   ```sh
+   ADDICT_UPDATE_FEED="file://$feed/appcast.xml" ~/Applications/Addict.app/Contents/MacOS/Addict
+   ```
+2. **The gentle reminder.** Quit any running Addict. Launch build N once and
+   quit it, so Sparkle has seen a first launch, then make the last check look
+   old, so the next launch checks at once, and launch it with the feed:
+
+   ```sh
+   ADDICT_UPDATE_FEED="file://$feed/appcast.xml" ~/Applications/Addict.app/Contents/MacOS/Addict
+   # Quit Addict from its menu, then:
+   defaults write io.github.doqhu.Addict SULastCheckTime -date '2020-01-01 00:00:00 +0000'
+   ADDICT_UPDATE_FEED="file://$feed/appcast.xml" ~/Applications/Addict.app/Contents/MacOS/Addict
+   ```
+
+   Within a minute a dot appears on the menu-bar icon, VoiceOver reads
+   "Addict, update available", and **Update available…** appears last in the
+   status menu. No window opens on its own. **Settings → Updates** shows
+   "Version N · Last checked today at …".
+3. **Install.** Choose **Update available…**. Sparkle's window shows N+1;
+   install it. Addict quits and relaunches as N+1 (About shows the version),
+   and the dot and the item are gone. Quit the relaunched app and launch it
+   with the test-feed command above, then choose **Check for Updates…** and
+   **Check Now**: each reports that N+1 is up to date.
+4. **Kept after the update.** On the relaunched N+1, check that Gatekeeper
+   shows no warning, Read still works on a selection (Accessibility kept) and
+   Capture reads an area (Screen Recording kept). With the signed CI builds
+   of a dry run, also run `spctl --assess --type execute --verbose=4` on the
+   updated app and check for `source=Notarized Developer ID`.
+5. **A tampered archive.** Quit Addict and reinstall build N
+   (`rm -rf ~/Applications/Addict.app`, then the `ditto` line of step 1).
+   Append a byte to the zip
+   (`printf X >> "$feed/archives/Addict-N1-macos-universal.zip"`) without
+   running `generate_appcast` again. Launch build N with the test-feed
+   command above, then choose **Check for Updates…** and install. Sparkle must refuse the update with its own error, and build N
+   keeps running.
+6. **An unsigned feed.** Restore the zip and write the feed again. Remove the
+   trailing `<!-- sparkle-signatures: … -->` comment from `appcast.xml`. Quit
+   Addict, launch build N with the test-feed command above and choose
+   **Check for Updates…**. Sparkle must refuse the feed (`SURequireSignedFeed`).
+7. **The toggle.** Turn **Check for updates automatically** off and quit.
+   Write the old `SULastCheckTime` again (step 2) and launch with the
+   test-feed command above: no dot appears. Turn it on again.
+
+Record both Macs' results, the versions used and the macOS builds under the
+story plan's Implementation Notes.
 
 ## Check first-run dictionary setup on both Macs
 

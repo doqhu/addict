@@ -8,6 +8,7 @@ enum SettingsTab: String, CaseIterable {
     case shortcuts = "Shortcuts"
     case dictionaries = "Dictionaries"
     case deepL = "DeepL"
+    case updates = "Updates"
 
     var icon: String {
         switch self {
@@ -15,6 +16,7 @@ enum SettingsTab: String, CaseIterable {
         case .shortcuts: "keyboard"
         case .dictionaries: "books.vertical"
         case .deepL: "globe"
+        case .updates: "arrow.triangle.2.circlepath"
         }
     }
 }
@@ -24,6 +26,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let state = SettingsState()
     private var tabs: SettingsTabs?
     private let dispatch: (LookupEvent) -> Void
+    private let updater: Updater
     private(set) var window: NSWindow?
     var importTitle: String? { state.snapshot?.settingsLabels.importTitle }
     var selectedTab: SettingsTab {
@@ -35,7 +38,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         set { state.keyEntry = newValue }
     }
 
-    init(dispatch: @escaping (LookupEvent) -> Void) {
+    init(updater: Updater, dispatch: @escaping (LookupEvent) -> Void) {
+        self.updater = updater
         self.dispatch = dispatch
     }
 
@@ -54,7 +58,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             tabs.tabStyle = .toolbar
             tabs.transitionOptions = []
             for page in SettingsTab.allCases {
-                let host = NSHostingController(rootView: SettingsPage(tab: page, state: state, dispatch: dispatch))
+                let host = NSHostingController(rootView: SettingsPage(
+                    tab: page, state: state, updater: updater, dispatch: dispatch
+                ))
                 let item = NSTabViewItem(viewController: host)
                 item.label = page.rawValue
                 item.image = NSImage(systemSymbolName: page.icon, accessibilityDescription: nil)
@@ -75,6 +81,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             tabs?.selectedTabViewItemIndex = index
         }
         window?.title = selectedTab.rawValue
+        updater.refresh()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         dispatch(.settingsOpened)
@@ -146,11 +153,15 @@ struct SettingsRow<Control: View>: View {
 private struct SettingsPage: View {
     let tab: SettingsTab
     @ObservedObject var state: SettingsState
+    let updater: Updater
     let dispatch: (LookupEvent) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let snapshot = state.snapshot {
+            // The Updates tab is the shell's own (AD-8) and needs no snapshot.
+            if tab == .updates {
+                UpdatesPage(updater: updater)
+            } else if let snapshot = state.snapshot {
                 let labels = snapshot.settingsLabels
                 let settings = snapshot.settings
                 switch tab {
@@ -179,6 +190,7 @@ private struct SettingsPage: View {
                         }
                     }
                 case .deepL: deepL(settings, labels)
+                case .updates: EmptyView()
                 }
             }
         }
@@ -273,13 +285,44 @@ private struct SettingsPage: View {
         if !key.isEmpty { dispatch(.saveKey(key: .entered(key: key))) }
     }
 
-    @ViewBuilder
     private func hint(_ text: String) -> some View {
+        SettingsHint(text: text)
+    }
+}
+
+private struct SettingsHint: View {
+    let text: String
+
+    var body: some View {
         if !text.isEmpty {
             Text(text)
                 .font(.callout)
                 .foregroundStyle(Color(nsColor: LookupPalette.muted))
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Sparkle's preferences and the last check. The texts are the shell's.
+private struct UpdatesPage: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        SettingsRow {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                SettingsHint(text: "When a new version is out, a dot appears on the menu-bar icon. Nothing opens on its own.")
+            }
+        }
+        SettingsRow {
+            VStack(alignment: .leading, spacing: 4) {
+                Button("Check Now") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheck)
+                SettingsHint(text: Updater.statusLine(
+                    version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                    lastChecked: updater.lastChecked, now: Date(), calendar: Updater.englishCalendar
+                ))
+            }
         }
     }
 }
