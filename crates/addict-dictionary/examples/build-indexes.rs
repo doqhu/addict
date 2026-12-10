@@ -538,9 +538,11 @@ mod tests {
         collections::HashMap,
         io::{BufRead, BufReader},
         net::TcpListener,
-        sync::Arc,
+        sync::{
+            Arc,
+            atomic::{AtomicU32, Ordering},
+        },
         thread,
-        time::{SystemTime, UNIX_EPOCH},
     };
 
     use addict_dictionary::import::{MIN_KAIKKI_HEADWORDS, Source};
@@ -614,20 +616,23 @@ mod tests {
         }
     }
 
-    /// A directory under the system's temporary directory, removed when
-    /// dropped.
+    /// The number of the next [`TempDir`] of this process.
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+
+    /// A private directory of one test, removed when the test ends. Its name
+    /// holds the process id and a number no other test of the process gets,
+    /// so tests that run at the same time never share one: they download
+    /// and import files under the same names inside it.
     struct TempDir(PathBuf);
 
     impl TempDir {
         fn new() -> Self {
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("the clock")
-                .as_nanos();
             let dir = std::env::temp_dir().join(format!(
-                "addict-build-indexes-{}-{nanos}",
-                std::process::id()
+                "addict-build-indexes-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
             ));
+            let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).expect("making the temporary directory");
             Self(dir)
         }
@@ -759,7 +764,7 @@ mod tests {
         // manifests list it.
         assert_eq!(attempts, expected);
         assert_eq!(report.rebuilt, expected);
-        assert!(report.failed.is_empty());
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
         let legacy = read_previous(&out.join(MANIFEST)).unwrap();
         let numbered = read_previous(&out.join(MANIFEST_2)).unwrap();
         let newest = read_previous(&out.join(MANIFEST_3)).unwrap();
@@ -861,7 +866,7 @@ mod tests {
         .expect("the run");
 
         let failed: Vec<&str> = report.failed.iter().map(|(index, _)| *index).collect();
-        assert_eq!(failed, ["oewn", "sinonims-cat"]);
+        assert_eq!(failed, ["oewn", "sinonims-cat"], "{:?}", report.failed);
         let json = fs::read(out.join(MANIFEST)).expect("the manifest");
         assert!(
             Manifest::parse(&json)
@@ -924,7 +929,7 @@ mod tests {
         .expect("the run");
 
         let failed: Vec<&str> = report.failed.iter().map(|(index, _)| *index).collect();
-        assert_eq!(failed, ["freedict"]);
+        assert_eq!(failed, ["freedict"], "{:?}", report.failed);
         assert_eq!(report.kept, ["freedict"]);
         let json = fs::read(out.join(MANIFEST)).expect("the manifest");
         let manifest = Manifest::parse(&json).expect("a valid manifest");
@@ -1047,7 +1052,7 @@ mod tests {
         .expect("the run");
 
         let failed: Vec<&str> = report.failed.iter().map(|(index, _)| *index).collect();
-        assert_eq!(failed, ["freedict"]);
+        assert_eq!(failed, ["freedict"], "{:?}", report.failed);
         assert!(report.kept.is_empty(), "{:?}", report.kept);
         let json = fs::read(out.join(MANIFEST)).expect("the manifest");
         let manifest = Manifest::parse(&json).expect("a valid manifest");
