@@ -60,6 +60,9 @@ XDG_CACHE_HOME="$fixture_root/xdg/cache" \
   pronunciations. Expand the other pronunciation and play the first one.
   The offline fixture recording is a short tone. Check that the expanded
   pronunciations and synonym pills start at the left edge of the article.
+- Check that the “more” chip is the last item of the headword line and of the
+  synonym pills, as on Linux, and that a click anywhere on the chip, not only
+  its chevron, expands and collapses.
 - In the field, check ⌘A, ⌘C, ⌘X, ⌘V and ⌘Z, then ⌘⇧Z.
 - With real Catalan or Spanish dictionaries installed, look up a word with a
   recording in that language, for example `tinc`. Expand the pronunciations and
@@ -167,20 +170,26 @@ A defaults key may already be absent on a fresh account.
    without clicking. Verify the caret receives the keys and the next shortcut
    press reopens its explainer. Resize the panel to check the illustration
    stacks under the text.
-3. Press **Allow Accessibility…** once. Check that the system opens its
-   permission dialog and the panel changes to **Turn on the switch next to
-   Addict** while access is off. **Open System Settings** should open
-   Accessibility. Turn the switch on and return to TextEdit. The explainer
-   should clear on return. Select `bank` in TextEdit and press Read again.
-   The panel should show the fixture article. Press Esc and check that
-   TextEdit receives typing without a click.
-4. Press **Allow Screen Recording…** once. With access still off, press
-   **Open System Settings** and check the deep link. Enable Addict, decline or
-   defer any system restart, then switch back to TextEdit. Check whether the
-   restart banner appears while preflight is still false. If it appears, click
-   **Restart Addict** and verify the old process exits. With preflight granted,
-   Capture should no longer show a permission explainer. Capture input is
-   disabled in the controller for this build.
+3. Press **Allow Accessibility…** once. Check that the panel hides and the
+   system permission dialog appears in front of every other window. Close that
+   dialog without opening System Settings, then press Read again. While access
+   is off, the panel should show **Turn on the switch next to Addict**. Press
+   **Open System Settings**. The panel should hide and Accessibility should
+   open. Turn the switch on. If macOS asks for a password, type it without
+   clicking and check that it goes into the prompt, not into Addict. Return to
+   TextEdit, select `bank` and press Read again. The panel should show the
+   fixture article. Press Esc and check that TextEdit receives typing without
+   a click.
+4. Press **Allow Screen Recording…** once. Check that the panel hides and the
+   system dialog is in front. Press Capture again and, with access still off,
+   press **Open System Settings**. Check that the panel hides and Screen
+   Recording opens. Enable Addict. If macOS asks for a password, type it
+   without clicking and check that it goes into the prompt, not into Addict.
+   Decline or defer any system restart, switch back to TextEdit and press
+   Capture. Check whether the restart banner appears while preflight is still
+   false. If it appears, click **Restart Addict** and verify the old process
+   exits. With preflight granted, Capture should no longer show a permission
+   explainer. Capture input is disabled in the controller for this build.
 5. In **Settings…**, record a different Read combo such as ⌃⌥B. Relaunch.
    Revoke Accessibility and verify that the old shortcut does nothing and the
    new shortcut opens the explainer with its own key symbols. Clear the

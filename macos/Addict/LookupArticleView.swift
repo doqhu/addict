@@ -24,6 +24,7 @@ struct LookupArticleView: View {
 private struct LookupArticleCard: View {
     let state: LookupResultState
     let dispatch: (LookupEvent) -> Void
+    @State private var morePronunciations = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -74,19 +75,28 @@ private struct LookupArticleCard: View {
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.isHeader)
                 }
-                ForEach(0..<preview, id: \.self) { index in
-                    pronunciation(rows[index], headword: article.headword)
-                }
-            }
-            if let more = article.contents.pronunciationMore {
-                LookupMoreDisclosure(more: more, less: state.labels.showLess,
-                                     tooltip: state.labels.morePronunciations) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(preview..<rows.count, id: \.self) { index in
+                // As GTK's `lead`, the preview pronunciations and the toggle are one item of the
+                // headword line, so the toggle never wraps onto a line of its own.
+                if preview > 0 || article.contents.pronunciationMore != nil {
+                    HStack(spacing: 12) {
+                        ForEach(0..<preview, id: \.self) { index in
                             pronunciation(rows[index], headword: article.headword)
+                        }
+                        if let more = article.contents.pronunciationMore {
+                            LookupMoreToggle(more: more, less: state.labels.showLess,
+                                             tooltip: state.labels.morePronunciations,
+                                             expanded: $morePronunciations)
                         }
                     }
                 }
+            }
+            if morePronunciations, article.contents.pronunciationMore != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(preview..<rows.count, id: \.self) { index in
+                        pronunciation(rows[index], headword: article.headword)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -256,52 +266,57 @@ struct LookupPills: View {
     var preview: Preview? = nil
     var tooltip: String = ""
     let choose: (String) -> Void
+    @State private var expanded = false
 
     var body: some View {
         let end = min(preview?.count ?? words.count, words.count)
-        pills(0..<end)
-        if let preview, end < words.count {
-            LookupMoreDisclosure(more: preview.more, less: preview.less, tooltip: tooltip) {
-                pills(end..<words.count)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func pills(_ indices: Range<Int>) -> some View {
-        if !indices.isEmpty {
+        if !words.isEmpty {
+            // As on Linux, the hidden pills join the same lines and the toggle stays last.
             LookupFlow {
-                ForEach(indices, id: \.self) { index in
+                ForEach(0..<(expanded ? words.count : end), id: \.self) { index in
                     let word = words[index]
                     Button(word) { choose(word) }
                         .buttonStyle(LookupActionStyle(shape: .pill))
                         .font(.system(size: 11))
                         .accessibilityLabel(word)
                 }
+                if let preview, end < words.count {
+                    LookupMoreToggle(more: preview.more, less: preview.less, tooltip: tooltip, expanded: $expanded)
+                }
             }
         }
     }
 }
 
-private struct LookupMoreDisclosure<Content: View>: View {
+/// The chip that shows the hidden items while `expanded`: `more`, or `less`
+/// once expanded, beside a chevron that turns, as Linux's `show_more_toggle`.
+/// The whole chip is the button.
+private struct LookupMoreToggle: View {
     let more: String
     let less: String
     let tooltip: String
-    @ViewBuilder let content: () -> Content
-    @State private var expanded = false
+    @SwiftUI.Binding var expanded: Bool
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            content().frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text(expanded ? less : more)
-                .font(.system(size: 11))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .foregroundStyle(Color(nsColor: LookupPalette.accent))
-                .background(Color(nsColor: LookupPalette.chip), in: Capsule())
-                .help(tooltip)
+        let text = expanded ? less : more
+        Button { expanded.toggle() } label: {
+            HStack(spacing: 4) {
+                Text(text)
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(expanded ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .font(.system(size: 11))
         }
+        .buttonStyle(LookupActionStyle(shape: .pill))
+        // Beside a pronunciation row, itself a flexible LookupFlow, the HStack would squeeze the
+        // chip and truncate its label ("8…"). The chip keeps its own width; the row wraps instead.
+        .fixedSize()
+        .accessibilityLabel(text)
+        // GTK's toggle reports Expanded; a selected toggle is the nearest SwiftUI state.
+        .accessibilityAddTraits(expanded ? [.isToggle, .isSelected] : .isToggle)
+        .help(tooltip)
     }
 }
 

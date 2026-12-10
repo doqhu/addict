@@ -485,14 +485,19 @@ final class EffectHandlers: NSObject {
     private func updateExplainer(_ explainer: Explainer?, panel: LookupPanelController) {
         panel.setExplainer(explainer, readShortcut: Shortcuts.bindings.clipboard) { [weak self, weak panel] in
             guard let self, let panel, let explainer, panel.explainer == explainer else { return }
+            // Before handing over to macOS, hide the panel. The floating panel would cover the
+            // system dialog, and as the key window it would take typing meant for macOS, such as
+            // the password System Settings asks for. The next shortcut press shows the next step.
             switch explainer {
             case .readAsk, .captureAsk:
                 // The user may have granted access elsewhere before activating the button.
                 if recheckPermissions(panel: panel).explainer(for: explainer.action) == explainer {
+                    panel.hideIfVisible()
                     permissions.request(explainer.action)
                     recheckPermissions(panel: panel)
                 }
             case .readSwitch, .captureSwitch:
+                panel.hideIfVisible()
                 openURL(explainer.action.settingsURL)
             case .captureRestart:
                 restart()
