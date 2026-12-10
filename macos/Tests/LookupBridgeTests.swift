@@ -280,11 +280,13 @@ final class LookupBridgeTests: XCTestCase {
             return true
         })
         let menu = delegate.makeStatusMenu()
-        XCTAssertEqual(menu.items.map(\.title), ["Show", "Settings…", "Check for Updates…", "About Addict", "Quit Addict"])
-        XCTAssertEqual(menu.items.map(\.isEnabled), [true, true, false, true, true])
+        XCTAssertEqual(menu.items.map(\.title),
+                       ["Show", "Settings…", "Check for Updates…", "About Addict", "Quit Addict", "Update available…"])
+        XCTAssertEqual(menu.items.map(\.isHidden), [false, false, false, false, false, true])
+        // The updater is not started in a hosted test, so Sparkle cannot check.
+        XCTAssertEqual(menu.items.map(\.isEnabled), [true, true, false, true, true, false])
         XCTAssertFalse(menu.autoenablesItems)
-        XCTAssertNil(menu.items[2].action)
-        XCTAssertNil(menu.items[2].target)
+        XCTAssertEqual(menu.items[2].action, menu.items[5].action)
         let show = menu.items[0]
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(show.action), to: show.target, from: show))
         XCTAssertFalse(delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))

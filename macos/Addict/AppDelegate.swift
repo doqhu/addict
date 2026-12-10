@@ -1,5 +1,6 @@
 import AddictBridge
 import AppKit
+import Combine
 import os
 
 @MainActor
@@ -7,7 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private enum QuitState { case running, waiting, finished }
 
     private var controller: LookupController?
-    private var statusItem: NSStatusItem?
+    private(set) var statusItem: NSStatusItem?
+    private var statusIcon: NSImage?
+    let updater: Updater
+    private var updateItems: [NSMenuItem] = []
+    private var updateObservers: Set<AnyCancellable> = []
     private let keyStore = KeychainStore()
     private let loginItem = MainAppLoginItem()
     private lazy var panel = handlers.makePanel()
@@ -19,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let quitLimit: TimeInterval
     private let replyToTermination: (NSApplication) -> Void
 
-    private lazy var handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem, quit: { [weak self] in
+    private lazy var handlers = EffectHandlers(keyStore: keyStore, loginItem: loginItem, updater: updater, quit: { [weak self] in
         self?.finishQuit(NSApp)
     }) { [weak self] event in
         self?.dispatch(event)
@@ -31,10 +36,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     init(dispatch: ((LookupEvent) -> Bool)?, quitLimit: TimeInterval = TimeInterval(shellQuitLimitMs()) / 1_000,
          replyToTermination: @escaping (NSApplication) -> Void = { $0.reply(toApplicationShouldTerminate: true) },
-         handlers: EffectHandlers? = nil) {
+         handlers: EffectHandlers? = nil, updater: Updater? = nil) {
         dispatchOverride = dispatch
         self.quitLimit = quitLimit
         self.replyToTermination = replyToTermination
+        self.updater = updater ?? handlers?.updater ?? Updater()
         super.init()
         if let handlers { self.handlers = handlers }
     }
@@ -83,18 +89,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        installStatusItem()
+        // After the status item exists, so a scheduled find has somewhere to show.
+        updater.start()
+    }
+
+    func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let iconURL = Bundle.main.url(forResource: "64", withExtension: "png"),
            let icon = NSImage(contentsOf: iconURL) {
             icon.size = NSSize(width: 16, height: 16)
             icon.isTemplate = true
-            item.button?.image = icon
+            statusIcon = icon
         } else {
             item.button?.title = "Addict"
         }
-        item.button?.setAccessibilityLabel("Addict")
-        item.menu = makeStatusMenu()
         statusItem = item
+        item.menu = makeStatusMenu()
+    }
+
+    func removeStatusItem() {
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
     }
 
     func apply(_ snapshot: LookupSnapshot, effects: [PanelEffect]) {
@@ -116,20 +132,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func makeStatusMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let items: [(String, Selector?, String)] = [
+        let items: [(String, Selector, String)] = [
             ("Show", #selector(showPanel), ""),
             ("Settings…", #selector(showSettings), ""),
-            ("Check for Updates…", nil, ""),
+            ("Check for Updates…", #selector(checkForUpdates), ""),
             ("About Addict", #selector(showAbout), ""),
             ("Quit Addict", #selector(quit), "q"),
+            // Last, and shown only while a scheduled check's update waits (AD-14).
+            ("Update available…", #selector(checkForUpdates), ""),
         ]
         for (title, action, key) in items {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            item.target = action == nil ? nil : self
-            item.isEnabled = action != nil
+            item.target = self
             menu.addItem(item)
         }
+        updateItems = [menu.items[2], menu.items[5]]
+        updateObservers = []
+        updater.$canCheck.sink { [weak self] canCheck in
+            self?.updateItems.forEach { $0.isEnabled = canCheck }
+        }.store(in: &updateObservers)
+        updater.$updateAvailable.sink { [weak self] available in
+            self?.showUpdateAvailable(available)
+        }.store(in: &updateObservers)
         return menu
+    }
+
+    private func showUpdateAvailable(_ available: Bool) {
+        updateItems.last?.isHidden = !available
+        guard let button = statusItem?.button else { return }
+        if let statusIcon {
+            button.image = available ? Self.dotted(statusIcon) : statusIcon
+        }
+        button.setAccessibilityLabel(available ? "Addict, update available" : "Addict")
+    }
+
+    /// The template icon with a small dot in its top-right corner; macOS
+    /// tints both like any menu-bar icon.
+    static func dotted(_ icon: NSImage) -> NSImage {
+        let image = NSImage(size: icon.size, flipped: false) { rect in
+            icon.draw(in: rect)
+            let diameter = (rect.width * 0.375).rounded()
+            let dot = NSRect(x: rect.maxX - diameter, y: rect.maxY - diameter, width: diameter, height: diameter)
+            // A clear ring keeps the dot apart from the mark under it.
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private func makeMainMenu() -> NSMenu {
@@ -169,6 +222,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func checkForUpdates() {
+        panel.hideIfVisible()
+        updater.checkForUpdates()
+    }
 
     @objc private nonisolated func residentReopened() {
         DispatchQueue.main.async { [weak self] in self?.showPanel() }
@@ -236,7 +294,8 @@ final class EffectHandlers: NSObject {
     private let keyStore: any KeyStore
     private let loginItem: any LoginItem
     private let chooseFile: @MainActor (NSWindow?, String, @escaping (FileChoiceResult) -> Void) -> Void
-    private(set) lazy var settings = SettingsWindow(dispatch: dispatch)
+    let updater: Updater
+    private(set) lazy var settings = SettingsWindow(updater: updater, dispatch: dispatch)
     private(set) lazy var firstRun = FirstRunWindow(dispatch: dispatch)
     private let openURL: (URL) -> Void
     private let relaunch: Relaunch
@@ -268,6 +327,7 @@ final class EffectHandlers: NSObject {
          capturer: any AreaCapturing = ScreenCapturer(),
          recognizer: any TextRecognizing = RoutingRecognizer(),
          captureCoordinator: CaptureCoordinator? = nil,
+         updater: Updater? = nil,
          quit: @escaping () -> Void = { NSApp.terminate(nil) },
          relaunch: @escaping Relaunch = { url, configuration, completion in
              NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: completion)
@@ -280,6 +340,7 @@ final class EffectHandlers: NSObject {
         self.openURL = openURL
         self.relaunch = relaunch
         self.permissions = permissions
+        self.updater = updater ?? Updater()
         self.quit = quit
         playback = PlaybackAdapter(dispatch: dispatch)
         self.selectionReader = selectionReader ?? SelectionReader(

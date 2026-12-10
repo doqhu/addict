@@ -23,6 +23,10 @@
         {
           "type": "generic",
           "path": "data/io.github.doqhu.Addict.metainfo.xml"
+        },
+        {
+          "type": "generic",
+          "path": "macos/Addict/Info.plist"
         }
       ]
     }

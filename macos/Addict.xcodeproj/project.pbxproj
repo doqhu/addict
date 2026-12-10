@@ -19,6 +19,8 @@
 		A1000000000000000000000B /* tessdata in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* tessdata (Latin.traineddata) */; };
 		A1000000000000000000000C /* Tesseract-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* Tesseract-LICENSE.txt */; };
 		A1000000000000000000000D /* Leptonica-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* Leptonica-LICENSE.txt */; };
+		A1000000000000000000000E /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000004 /* Sparkle */; };
+		A1000000000000000000000F /* Sparkle-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* Sparkle-LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +72,7 @@
 		A2000000000000000000000A /* tessdata (Latin.traineddata) */ = {isa = PBXFileReference; explicitFileType = folder; path = "Vendor/Tesseract/Generated/tessdata"; sourceTree = SOURCE_ROOT; };
 		A2000000000000000000000B /* Tesseract-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/Tesseract/Generated/Tesseract-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		A2000000000000000000000C /* Leptonica-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/Tesseract/Generated/Leptonica-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+		A2000000000000000000000D /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Vendor/Sparkle/Sparkle-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -78,11 +81,17 @@
 			membershipExceptions = (README.md, "macos-27-verdicts.md", );
 			target = A90000000000000000000003 /* AddictTests */;
 		};
+		A50000000000000000000002 /* Info.plist */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (Info.plist, );
+			target = A90000000000000000000001 /* Addict */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A60000000000000000000001 /* Addict */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (A50000000000000000000002 /* Info.plist */, );
 			path = Addict;
 			sourceTree = "<group>";
 		};
@@ -95,7 +104,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, A1000000000000000000000A /* Tesseract.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000003 /* AddictBridge.framework in Frameworks */, A10000000000000000000008 /* KeyboardShortcuts in Frameworks */, A1000000000000000000000A /* Tesseract.xcframework in Frameworks */, A1000000000000000000000E /* Sparkle in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* AddictFFI.xcframework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		A70000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* AddictBridge.framework in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -152,7 +161,7 @@
 			dependencies = (AA0000000000000000000001 /* AddictBridge */, );
 			fileSystemSynchronizedGroups = (A60000000000000000000001 /* Addict */, );
 			name = Addict;
-			packageProductDependencies = (B10000000000000000000002 /* KeyboardShortcuts */, );
+			packageProductDependencies = (B10000000000000000000002 /* KeyboardShortcuts */, B10000000000000000000004 /* Sparkle */, );
 			productName = Addict;
 			productReference = A20000000000000000000004 /* Addict.app */;
 			productType = "com.apple.product-type.application";
@@ -199,7 +208,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
-		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, A1000000000000000000000B /* tessdata in Resources */, A1000000000000000000000C /* Tesseract-LICENSE.txt in Resources */, A1000000000000000000000D /* Leptonica-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		AB0000000000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000007 /* 64.png in Resources */, A10000000000000000000009 /* KeyboardShortcuts-LICENSE.txt in Resources */, A1000000000000000000000B /* tessdata in Resources */, A1000000000000000000000C /* Tesseract-LICENSE.txt in Resources */, A1000000000000000000000D /* Leptonica-LICENSE.txt in Resources */, A1000000000000000000000F /* Sparkle-LICENSE.txt in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		AB0000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000006 /* FixtureProfile in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
@@ -220,7 +229,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (en, Base, );
 			mainGroup = A80000000000000000000001;
-			packageReferences = (B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */, );
+			packageReferences = (B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */, B10000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A80000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -272,8 +281,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_DEBUG_DYLIB = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSUIElement = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Addict/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
@@ -286,8 +295,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_DEBUG_DYLIB = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSUIElement = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Addict/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.doqhu.Addict;
@@ -393,11 +402,27 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		B10000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		B10000000000000000000002 /* KeyboardShortcuts */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B10000000000000000000001 /* XCLocalSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
+		};
+		B10000000000000000000004 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
