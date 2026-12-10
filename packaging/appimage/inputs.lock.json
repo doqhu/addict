@@ -3137,8 +3137,11 @@
     },
     {
       "file": "gnu-gpl-2.0.txt",
-      "url": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt",
-      "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+      "url": "https://ftp.gnu.org/gnu/Licenses/gpl-2.0.txt",
+      "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+      "mirrors": [
+        "https://mirrors.kernel.org/gnu/Licenses/gpl-2.0.txt"
+      ]
     },
     {
       "file": "jemalloc-5.3.1.tar.bz2",

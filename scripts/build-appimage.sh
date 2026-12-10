@@ -16,27 +16,41 @@ for item in lock['rpms'] + lock['tools'] + lock['ocr'] + lock['notices'] + lock[
     path = directory / name
     if not path.exists() and mode == 'fetch':
         print('Fetching ' + name, flush=True)
-        # A response can end early without raising a network exception.
+        # An input may name mirrors of byte-identical copies: each attempt
+        # tries its URL, then each mirror, and the checksum decides which
+        # download is kept. A response can end early without raising a
+        # network exception.
+        urls = [item['url'], *item.get('mirrors', [])]
+        fetched = False
         for attempt in range(1, 5):
-            partial = None
-            try:
-                with tempfile.NamedTemporaryFile(dir=directory, prefix=f'.{name}.', suffix='.part', delete=False) as dst:
-                    partial = pathlib.Path(dst.name)
-                    with urllib.request.urlopen(item['url'], timeout=60) as src:
-                        shutil.copyfileobj(src, dst)
-                with partial.open('rb') as downloaded:
-                    actual = hashlib.file_digest(downloaded, 'sha256').hexdigest()
-                if actual != expected:
-                    raise ValueError(f'checksum mismatch: {name}: {actual}, expected {expected}')
-                partial.replace(path)
+            errors = []
+            for url in urls:
+                partial = None
+                try:
+                    with tempfile.NamedTemporaryFile(dir=directory, prefix=f'.{name}.', suffix='.part', delete=False) as dst:
+                        partial = pathlib.Path(dst.name)
+                        with urllib.request.urlopen(url, timeout=60) as src:
+                            shutil.copyfileobj(src, dst)
+                    with partial.open('rb') as downloaded:
+                        actual = hashlib.file_digest(downloaded, 'sha256').hexdigest()
+                    if actual != expected:
+                        raise ValueError(f'checksum mismatch: {name}: {actual}, expected {expected}')
+                    partial.replace(path)
+                    fetched = True
+                    break
+                except Exception as e:
+                    if partial is not None:
+                        partial.unlink(missing_ok=True)
+                    errors.append((url, e))
+                    if len(urls) > 1:
+                        print(f'  {url} failed ({e})', flush=True)
+            if fetched:
                 break
-            except Exception as e:
-                if partial is not None:
-                    partial.unlink(missing_ok=True)
-                if attempt == 4 or isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410):
-                    raise SystemExit(f'input {name}: {e}')
-                print(f'  attempt {attempt} failed ({e}); retrying', flush=True)
-                time.sleep(5 * 3 ** (attempt - 1))
+            gone = all(isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410) for _, e in errors)
+            if attempt == 4 or gone:
+                raise SystemExit(f'input {name}: ' + '; '.join(f'{url}: {e}' for url, e in errors))
+            print(f'  attempt {attempt} failed ({errors[-1][1]}); retrying', flush=True)
+            time.sleep(5 * 3 ** (attempt - 1))
     else:
         if not path.is_file():
             raise SystemExit(f'missing input: {name}')

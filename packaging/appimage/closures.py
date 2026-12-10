@@ -104,7 +104,9 @@ NLOHMANN = [('nlohmann-json-3.12.0.hpp', 'https://github.com/nlohmann/json/relea
 DWARFS_BUILD = ('dwarfs-source.tar.gz', 'https://github.com/mhx/dwarfs/archive/3945d234619504bc149da18cfb208218779c477d.tar.gz')
 ZIG = ('zig-0.16.0.tar.xz', 'https://ziglang.org/download/0.16.0/zig-0.16.0.tar.xz')
 # GNU's FTP server, not www.gnu.org: the same file, and some CI runners cannot reach www.
-GPL2 = ('gnu-gpl-2.0.txt', 'https://ftp.gnu.org/gnu/Licenses/gpl-2.0.txt')
+# Nor, at times, any gnu.org host: kernel.org's GNU mirror serves the same bytes.
+GPL2 = ('gnu-gpl-2.0.txt', 'https://ftp.gnu.org/gnu/Licenses/gpl-2.0.txt',
+        ['https://mirrors.kernel.org/gnu/Licenses/gpl-2.0.txt'])
 RUST_SRC = {'uruntime': '2026-09-24', 'anylinux-sharun': '2026-09-11'}
 SHARUN_RESOLVED_AT = '2026-11-05T03:42:31Z'
 # std's dependencies on Linux: the non-optional ones and those of the backtrace
@@ -112,22 +114,35 @@ SHARUN_RESOLVED_AT = '2026-11-05T03:42:31Z'
 STD_DEPS = ['cfg-if', 'hashbrown', 'libc', 'rustc-demangle', 'addr2line', 'gimli', 'object', 'miniz_oxide', 'adler2', 'memchr']
 
 
-def fetch(cache, name, url):
+def fetch(cache, name, url, mirrors=()):
+    """mirrors: URLs of byte-identical copies, which each attempt tries after
+    url, as build-appimage.sh does; the lock records them."""
     path = cache / name
     if not path.exists():
         print('Fetching ' + url, flush=True)
         for attempt in range(1, 5):
-            try:
-                with urllib.request.urlopen(url, timeout=300) as src, open(str(path) + '.part', 'wb') as dst:
-                    shutil.copyfileobj(src, dst)
-                break
-            except OSError as e:
-                if attempt == 4 or isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410):
-                    raise
-                print(f'  attempt {attempt} failed ({e}); retrying', flush=True)
+            errors = []
+            for source in [url, *mirrors]:
+                try:
+                    with urllib.request.urlopen(source, timeout=300) as src, open(str(path) + '.part', 'wb') as dst:
+                        shutil.copyfileobj(src, dst)
+                    break
+                except OSError as e:
+                    errors.append(e)
+                    if mirrors:
+                        print(f'  {source} failed ({e})', flush=True)
+            else:
+                if attempt == 4 or all(isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410) for e in errors):
+                    raise errors[-1]
+                print(f'  attempt {attempt} failed ({errors[-1]}); retrying', flush=True)
                 time.sleep(5 * 3 ** (attempt - 1))
+                continue
+            break
         pathlib.Path(str(path) + '.part').replace(path)
-    return {'file': name, 'url': url, 'sha256': hashlib.file_digest(open(path, 'rb'), 'sha256').hexdigest()}
+    item = {'file': name, 'url': url, 'sha256': hashlib.file_digest(open(path, 'rb'), 'sha256').hexdigest()}
+    if mirrors:
+        item['mirrors'] = list(mirrors)
+    return item
 
 
 def top_members(path):
@@ -207,8 +222,8 @@ def main(argv):
     notices = {i['file']: i for i in lock['notices']}
     pins, components = {}, {}
 
-    def pin(name, url):
-        pins[name] = fetch(cache, name, url)
+    def pin(name, url, mirrors=()):
+        pins[name] = fetch(cache, name, url, mirrors)
         return name
 
     def add(name, version, spdx, hosts, texts, sources, note=None):
