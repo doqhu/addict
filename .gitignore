@@ -11,4 +11,6 @@ __pycache__/
 /.flatpak-builder/
 /macos/Bridge/Generated/
 /macos/Bridge/.build-xcframework.*/
+/macos/Vendor/Tesseract/Generated/
+/macos/Vendor/Tesseract/.build-tesseract.*/
 /macos/Addict.xcodeproj/**/xcuserdata/

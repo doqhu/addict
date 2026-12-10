@@ -264,7 +264,7 @@ final class EffectHandlers: NSObject {
          permissions: PermissionService = PermissionService(),
          selectionReader: SelectionReader? = nil,
          capturer: any AreaCapturing = ScreenCapturer(),
-         recognizer: any TextRecognizing = TextRecognizer(),
+         recognizer: any TextRecognizing = RoutingRecognizer(),
          captureCoordinator: CaptureCoordinator? = nil,
          quit: @escaping () -> Void = { NSApp.terminate(nil) },
          relaunch: @escaping Relaunch = { url, configuration, completion in

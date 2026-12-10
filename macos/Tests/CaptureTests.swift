@@ -1,6 +1,8 @@
 import AddictBridge
 @testable import Addict
 import AppKit
+import CoreText
+import os
 import XCTest
 
 @MainActor
@@ -246,10 +248,84 @@ final class CaptureTests: XCTestCase {
         let upscaled = try XCTUnwrap(upscaledForOCR(pixels, scale: 1))
         XCTAssertEqual(upscaled.width, pixels.width * 2)
         XCTAssertEqual(upscaled.height, pixels.height * 2)
-        let result = await recognize(CapturedImage(pixels: pixels, scale: 1), language: .ru, using: TextRecognizer())
+        let result = await recognize(CapturedImage(pixels: pixels, scale: 1), language: .ru, using: RoutingRecognizer())
         guard case let .success(text) = result else { return XCTFail("Expected Russian text, received \(result)") }
         // The probe compares the text with its rendered line wrap replaced by a space.
         XCTAssertEqual(text.replacingOccurrences(of: "\n", with: " "), expected)
+    }
+
+    @MainActor
+    func testRoutingRecognizerReadsCatalanProbeAtRetinaScale() async throws {
+        let result = await recognize(try catalanProbe(), language: .ca, using: RoutingRecognizer())
+        guard case let .success(text) = result else { return XCTFail("Expected Catalan text, received \(result)") }
+        let delimiters = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+            .subtracting(CharacterSet(charactersIn: "·"))
+        let words = text.components(separatedBy: delimiters)
+        for expected in ["col·locar", "aquarel·les", "il·lusió", "àvia", "veïns"] {
+            XCTAssertTrue(words.contains(expected), "Missing \(expected) in \(text)")
+        }
+    }
+
+    func testTesseractRepairsCatalanMiddleDotsBetweenLetters() {
+        let input = "col-locar i aquarel-les, il-lusió i él-là. a - l, l-l, l-lo, al-l, 1l-la, al-l2 i col·locar."
+        let expected = "col·locar i aquarel·les, il·lusió i él·là. a - l, l-l, l-lo, al-l, 1l-la, al-l2 i col·locar."
+        XCTAssertEqual(TesseractRecognizer.repairCatalanMiddleDots(in: input), expected)
+        let uppercase = "COL-LOCAR, AL-LEGACIÓ, coL-locar, col-Locar i L-L."
+        XCTAssertEqual(TesseractRecognizer.repairCatalanMiddleDots(in: uppercase),
+                       "COL·LOCAR, AL·LEGACIÓ, coL·locar, col·Locar i L-L.")
+    }
+
+    @MainActor
+    func testTesseractEmptyAndMissingLatinData() async throws {
+        let blank = CapturedImage(pixels: try makeImage(), scale: 2)
+        let empty = await recognize(blank, language: .ca, using: TesseractRecognizer())
+        XCTAssertEqual(empty, .failed(failure: .empty))
+
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+        let missing = await recognize(blank, language: .ca, using: TesseractRecognizer(tessdata: directory))
+        XCTAssertEqual(missing, .failed(failure: .failed(detail: "the Catalan OCR data could not be loaded")))
+    }
+
+    @MainActor
+    func testTesseractCancelsOnceWhileTheMonitorIsRunning() async throws {
+        let image = try catalanProbe()
+        let blank = CapturedImage(pixels: try makeImage(), scale: 2)
+        let checkingCancellation = OSAllocatedUnfairLock(initialState: false)
+        let resumeMonitor = DispatchSemaphore(value: 0)
+        let recognizer = TesseractRecognizer(onCancelCheck: {
+            let firstCheck = checkingCancellation.withLock { checking in
+                defer { checking = true }
+                return !checking
+            }
+            guard firstCheck else { return }
+            _ = resumeMonitor.wait(timeout: .now() + 10)
+        })
+        var results: [RecognizeResult] = []
+        recognizer.recognize(id: 2, image: image, language: .ca) { results.append($0) }
+        do {
+            defer { resumeMonitor.signal() }
+            try await waitFor { checkingCancellation.withLock { $0 } }
+            recognizer.cancel(id: 2)
+            recognizer.cancel(id: 2)
+        }
+        // A subsequent job finishes after the cancelled job leaves the serial queue.
+        let empty = await recognize(blank, language: .ca, using: recognizer)
+        XCTAssertEqual(empty, .failed(failure: .empty))
+        XCTAssertEqual(results, [.failed(failure: .cancelled)])
+    }
+
+    @MainActor
+    func testCatalanOCRCapabilityAndCredits() throws {
+        XCTAssertEqual(Profile.capabilities.ocrLanguages, [.en, .es, .ru, .ca])
+        let ocr = try XCTUnwrap(aboutInfo().sections.first { $0.title == "OCR" })
+        XCTAssertTrue(ocr.rows.contains { $0.name == "tessdata" && $0.license == "Apache-2.0" })
+        XCTAssertTrue(ocr.rows.contains {
+            $0.credit.contains("Tesseract") && $0.credit.contains("Leptonica") &&
+            $0.license.contains("Apache-2.0") && $0.license.contains("BSD-2-Clause")
+        })
     }
 
     @MainActor
@@ -266,7 +342,7 @@ final class CaptureTests: XCTestCase {
         probe.screen = true
         let picker = FakePicker()
         let capturer = FakeCapturer()
-        let recognizer = FakeRecognizer()
+        let recognizer = RoutingRecognizer()
         var select: (@MainActor (CaptureRegion?) -> Void)?
         weak var captured: CapturedImage?
         var controller: LookupController?
@@ -284,19 +360,21 @@ final class CaptureTests: XCTestCase {
             dispatch: { XCTAssertEqual(controller?.dispatch(event: $0), true) }
         )
         controller = try startLookup(in: profile, keyStore: FakeKeyStore(), renderer: MainQueueRenderer { view, effects, _ in
-            ready = view.settings.languagesRead && view.downloads.indexes != nil
+            ready = view.settings.languagesRead && view.downloads.indexes != nil && view.settings.reading == .ca
             reportedEmpty = view.sourceFailure == "No text was recognized."
             for effect in effects {
                 switch effect {
                 case let .captureArea(id, _, _):
                     coordinator.captureArea(id: id)
                 case let .recognize(id, image, language, _):
+                    XCTAssertEqual(language, .ca)
                     receivedImage = (image as? CapturedImage) === captured && captured != nil
                     coordinator.recognize(id: id, image: image, language: language)
                 default: break
                 }
             }
         })
+        XCTAssertEqual(controller?.dispatch(event: .readingChosen(language: .ca)), true)
         try await waitFor { ready }
         let before = regularFiles(in: directories)
         XCTAssertEqual(controller?.dispatch(event: .capturePressed(activationToken: nil)), true)
@@ -307,15 +385,45 @@ final class CaptureTests: XCTestCase {
             captured = image
             capturer.complete?(.success(image: image))
         }
-        try await waitFor { recognizer.requested != nil }
-        XCTAssertTrue(receivedImage)
-        recognizer.complete?(.failed(failure: .empty))
         try await waitFor { captured == nil && reportedEmpty }
+        XCTAssertTrue(receivedImage)
         XCTAssertTrue(regularFiles(in: directories).subtracting(before).isEmpty)
     }
 
     @MainActor
-    private func recognize(_ image: CapturedImage, language: Language, using recognizer: TextRecognizer) async -> RecognizeResult {
+    private func catalanProbe() throws -> CapturedImage {
+        // The three Catalan paragraphs in the spike's OCR page use the system
+        // font at 11, 12 and 13 px, six-point gaps and a 640-point line width.
+        let paragraphs: [(String, CGFloat)] = [
+            ("L'àvia va col·locar la cistella al costat de la finestra. Això és més difícil del que sembla: el nen té pinzells i aquarel·les, però no troba el paper.", 11),
+            ("Els veïns de Girona varen celebrar la festa major amb castells, sardanes i una cercavila plena d'il·lusió; ningú no volgué marxar abans de les dues.", 12),
+            ("Fa una setmana vaig llegir un article sobre la intel·ligència artificial i els seus perills.", 13),
+        ]
+        let width: CGFloat = 640
+        let padding: CGFloat = 24
+        let context = try imageContext(width: Int(2 * (width + 2 * padding)), height: 280)
+        context.scaleBy(x: 2, y: 2)
+        var top: CGFloat = 140 - padding
+        for (paragraph, size) in paragraphs {
+            let attributed = NSAttributedString(string: paragraph, attributes: [
+                .font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black
+            ])
+            let framesetter = CTFramesetterCreateWithAttributedString(attributed as CFAttributedString)
+            let range = CFRange(location: 0, length: 0)
+            let measured = CTFramesetterSuggestFrameSizeWithConstraints(
+                framesetter, range, nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil
+            )
+            let height = ceil(measured.height)
+            let path = CGPath(rect: CGRect(x: padding, y: top - height, width: width, height: height), transform: nil)
+            CTFrameDraw(CTFramesetterCreateFrame(framesetter, range, path, nil), context)
+            top -= height + 6
+        }
+        return CapturedImage(pixels: try XCTUnwrap(context.makeImage()), scale: 2)
+    }
+
+    @MainActor
+    private func recognize(_ image: CapturedImage, language: Language,
+                           using recognizer: any TextRecognizing) async -> RecognizeResult {
         await withCheckedContinuation { continuation in
             recognizer.recognize(id: 1, image: image, language: language) { continuation.resume(returning: $0) }
         }

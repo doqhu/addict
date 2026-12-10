@@ -912,7 +912,7 @@ final class LookupBridgeTests: XCTestCase {
         )
         let capabilities = Profile.capabilities
         XCTAssertTrue(capabilities.hasCapture)
-        XCTAssertEqual(capabilities.ocrLanguages, [.en, .es, .ru])
+        XCTAssertEqual(capabilities.ocrLanguages, [.en, .es, .ru, .ca])
         let wording = capabilities.firstRun
         let permissionNote = try XCTUnwrap(wording.permissionNote)
         XCTAssertEqual(permissionNote, "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")

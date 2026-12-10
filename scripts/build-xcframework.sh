@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the macOS bridge, its generated Swift module and the test fixture.
+# Build the macOS bridge, its generated Swift module, the test fixture and OCR.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -58,3 +58,5 @@ cargo run --locked -p addict-ffi --example macos-fixture --target "$host" --targ
 # Keep the previous build available until all of the new outputs are ready.
 rm -rf "$generated"
 mv "$work/Generated" "$generated"
+
+macos/Vendor/Tesseract/build.sh

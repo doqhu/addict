@@ -19,6 +19,21 @@ fail() {
     exit 1
 }
 
+tessdata="$app/Contents/Resources/tessdata"
+latin_data="$tessdata/Latin.traineddata"
+shopt -s dotglob nullglob
+data_files=("$tessdata"/*)
+shopt -u dotglob nullglob
+if [[ ! -d "$tessdata" || -L "$tessdata" || ${#data_files[@]} != 1 ||
+      ! -f "$latin_data" || -L "$latin_data" ]]; then
+    fail "$tessdata: expected only Latin.traineddata"
+fi
+latin_sha256=$(shasum -a 256 "$latin_data" | cut -d ' ' -f 1) ||
+    fail "$latin_data: could not read SHA-256"
+if [[ "$latin_sha256" != 6dbdaf8ecc6c40f025c2648bf3b3f3fbffe073e1fd2df2047fde2e2b2f020d53 ]]; then
+    fail "$latin_data: SHA-256 mismatch (got $latin_sha256)"
+fi
+
 archs=$(lipo -archs "$binary") || fail "$binary: could not read architecture slices"
 if [[ "$archs" != "arm64 x86_64" && "$archs" != "x86_64 arm64" ]]; then
     fail "$binary: expected arm64 and x86_64, found: $archs"

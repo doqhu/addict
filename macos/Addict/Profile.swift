@@ -32,7 +32,7 @@ enum Profile {
             name: "macOS", keyLocationHint: "There is no key file.",
             keyStoreHint: "Saved in the Keychain.",
             shortcutsHint: "Click a shortcut and press new keys. They work in every app.",
-            hasCapture: true, readBeforeShow: true, ocrLanguages: [.en, .es, .ru],
+            hasCapture: true, readBeforeShow: true, ocrLanguages: [.en, .es, .ru, .ca],
             installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]",
             firstRun: FirstRunWording(
                 shortcutsBody: "They work in every app. Keep these or click one and press new keys.",
