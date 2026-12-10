@@ -26,11 +26,11 @@
 	<true/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/doqhu/addict/releases/latest/download/appcast.xml</string>
-	<!-- A person pastes here the public key that Sparkle's generate_keys prints
-	     (see docs/release.md). While it is empty the app does not start its
-	     updater, and scripts/release-macos.sh refuses a signed release. -->
+	<!-- The public half of the EdDSA key in the SPARKLE_ED_PRIVATE_KEY secret,
+	     as Sparkle's generate_keys prints it (see docs/release.md). Replace
+	     both together when the key changes. -->
 	<key>SUPublicEDKey</key>
-	<string></string>
+	<string>aVvhW7CprbFSySyN9y1RCbPJ2t3Vs7tulAA2Z1rT26k=</string>
 	<key>SURequireSignedFeed</key>
 	<true/>
 </dict>
