@@ -189,13 +189,41 @@ A defaults key may already be absent on a fresh account.
    Capture. Check whether the restart banner appears while preflight is still
    false. If it appears, click **Restart Addict** and verify the old process
    exits. With preflight granted, Capture should no longer show a permission
-   explainer. Capture input is disabled in the controller for this build.
+   explainer: it should open the rectangle picker. Follow the capture checks
+   below.
 5. In **Settings…**, record a different Read combo such as ⌃⌥B. Relaunch.
    Revoke Accessibility and verify that the old shortcut does nothing and the
    new shortcut opens the explainer with its own key symbols. Clear the
    Capture recorder and verify ⌃⌥⇧A does nothing after another launch.
 
 Record both Macs' results under the story plan's Implementation Notes.
+
+### Capture and Vision OCR on both Macs
+
+With Screen Recording granted, open
+[`probe/ocr-page.html`](../../_bmad-output/initiative-macos-native/experiment-mac-spike-1/probe/ocr-page.html)
+in Safari. Use a profile with **My language** set to English so both Spanish
+and Russian are available as reading languages.
+
+1. Select **ES**, then press ⌃⌥⇧A over Safari and draw around the entire
+   Spanish sample. Repeat with **RU** and the Russian sample. Verify that
+   the panel shows the exact text, including accents and punctuation, with
+   the source `screen capture (OCR)`. Check a rectangle near a display edge
+   and repeat on a secondary display if available. Only the display under
+   the pointer should dim. Try a rectangle that overlaps the lookup panel
+   and check that Addict's window is absent from the capture.
+2. Press Esc in the overlay. Verify “The capture was cancelled. Press Capture
+   to try again.” A click without a drag should give the same result. Capture
+   a blank area and verify “No text was recognized.”
+3. On the Intel Mac, switch its built-in display to a 1× mode, for example
+   1440 × 900 if available as a 1× mode. Capture the Spanish and Russian
+   samples again and compare the text exactly. Restore the original mode.
+4. On a fresh profile with default shortcuts, continue to the first-run
+   shortcuts step. Verify the two rows show ⌃⌥A for Read and ⌃⌥⇧A for Capture,
+   with “They work in every app. Keep these or click one and press new keys.”
+   During a first-run download, verify the permission note says Addict asks
+   from its explainer when Read or Capture is first used. Verify macOS shows
+   no permission prompt during first run.
 
 ### macOS 27 rechecks
 
@@ -216,14 +244,10 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    lookup field.
    [Apple's pasteboard privacy documentation](https://developer.apple.com/documentation/Updates/AppKit#macOS-pasteboard-privacy)
 4. **Screen Recording re-prompt.** Use a disposable Debug build with Screen
-   Recording granted. Temporarily call
-   `SCScreenshotManager.captureImage(in:completionHandler:)` for an on-screen
-   rectangle when the user presses the granted Capture shortcut. Discard the
-   image. Record any reminder or reauthorization prompt on first use, after
-   relaunch, and on later dates. Record elapsed time since the initial grant
-   and previous observation. A single session only establishes behavior
-   during that session.
-   [Apple's screenshot API documentation](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/captureimage(in:completionhandler:))
+   Recording granted and capture a rectangle. Record any reminder or
+   reauthorization prompt on first use, after relaunch, and on later dates.
+   Record elapsed time since the initial grant and previous observation.
+   A single session establishes behavior during that session.
 
 ## Check Read without Accessibility on both Macs
 

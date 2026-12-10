@@ -241,6 +241,7 @@ final class EffectHandlers: NSObject {
     private let relaunch: Relaunch
     private let playback: PlaybackAdapter
     private let selectionReader: SelectionReader
+    private let captureCoordinator: CaptureCoordinator
     private let permissions: PermissionService
     private let quit: () -> Void
     private lazy var shortcuts = Shortcuts { [weak self] state in
@@ -262,6 +263,9 @@ final class EffectHandlers: NSObject {
          openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
          permissions: PermissionService = PermissionService(),
          selectionReader: SelectionReader? = nil,
+         capturer: any AreaCapturing = ScreenCapturer(),
+         recognizer: any TextRecognizing = TextRecognizer(),
+         captureCoordinator: CaptureCoordinator? = nil,
          quit: @escaping () -> Void = { NSApp.terminate(nil) },
          relaunch: @escaping Relaunch = { url, configuration, completion in
              NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: completion)
@@ -280,6 +284,10 @@ final class EffectHandlers: NSObject {
             accessibilityTrusted: { permissions.accessibilityTrusted() },
             makeCopier: { SystemSelectionCopier(deadline: $0) },
             dispatch: dispatch
+        )
+        self.captureCoordinator = captureCoordinator ?? CaptureCoordinator(
+            screenRecordingPreflight: { permissions.screenRecordingPreflight() },
+            capturer: capturer, recognizer: recognizer, dispatch: dispatch
         )
         super.init()
     }
@@ -336,10 +344,9 @@ final class EffectHandlers: NSObject {
                 self?.deniedRead = (id, sequence)
             }
         case let .captureArea(id, _, _):
-            dispatch(.areaCaptured(id: id, result: .failed(failure: .unavailable), captureMs: nil))
-        case let .recognize(id, _, _, _):
-            dispatch(.textRecognized(id: id, result: .failed(failure: .unavailable),
-                                     timing: Timing(captureMs: nil, recognitionMs: nil, childPeakRssBytes: nil)))
+            captureCoordinator.captureArea(id: id)
+        case let .recognize(id, image, language, _):
+            captureCoordinator.recognize(id: id, image: image, language: language)
         case let .chooseFile(id):
             guard let title = settings.importTitle else {
                 dispatch(.fileChosen(id: id, result: .failed(failure: .unavailable)))
@@ -374,6 +381,7 @@ final class EffectHandlers: NSObject {
             if deniedRead?.id == id { deniedRead = nil }
             playback.cancel(id: id)
             selectionReader.cancel(id: id)
+            captureCoordinator.cancel(id: id)
         case .recordCapture, .recordLookup, .recordOnline:
             break
         }
