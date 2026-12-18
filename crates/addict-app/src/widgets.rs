@@ -55,7 +55,8 @@ use crate::{
         PLAY_TOOLTIP, PRONUNCIATION_PREVIEW, PronunciationText, RETRY_LABEL, ResultTexts,
         SENSES_LABEL, SHOW_LESS, SYNONYM_PREVIEW, SenseText, Shown, SynonymTexts, WHOLE_WORD_LABEL,
         answer_texts, binding_texts, choice_texts, definition_action_label, indexes_text,
-        language_label, sentence_markup, show_more, synonym_class, synonym_description, texts,
+        language_label, sentence_markup, show_more, synonym_class, synonym_description,
+        synonyms_count, texts,
     },
     wrap::Wrap,
 };
@@ -672,10 +673,7 @@ fn meaning_card(group: &addict_dictionary::index::SynonymGroup, field: &Field) -
     head.append(&description);
     head.append(
         &gtk::Label::builder()
-            .label(match group.synonyms.len() {
-                1 => "1 synonym".to_owned(),
-                count => format!("{count} synonyms"),
-            })
+            .label(synonyms_count(group.synonyms.len()))
             .valign(gtk::Align::Baseline)
             .css_classes(["mcount"])
             .build(),
