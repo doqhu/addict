@@ -94,6 +94,22 @@ check(workspace_names == lock_names,
       "release-please's Cargo.lock rule covers the workspace packages "
       "(missing %r, extra %r)" % (sorted(workspace_names - lock_names), sorted(lock_names - workspace_names)))
 
+linux_toml = root / "packaging/flatpak/linux-Cargo.toml"
+check({"type": "toml", "path": "packaging/flatpak/linux-Cargo.toml",
+       "jsonpath": "$.workspace.package.version"} in package["extra-files"],
+      "release-please writes the Flatpak workspace version, which CI regenerates from Cargo.toml")
+linux_members = tomllib.loads(linux_toml.read_text())["workspace"]["members"]
+linux_names = {
+    tomllib.loads((root / member / "Cargo.toml").read_text())["package"]["name"]
+    for member in linux_members
+}
+linux_lock_paths = [file["jsonpath"] for file in package["extra-files"]
+                    if file["path"] == "packaging/flatpak/linux-Cargo.lock"]
+linux_lock_names = set(re.findall(r"@\.name\.value\s*==\s*'([^']+)'", " ".join(linux_lock_paths)))
+check(linux_names <= linux_lock_names,
+      "release-please's linux-Cargo.lock rule covers the Flatpak workspace packages "
+      "(missing %r)" % sorted(linux_names - linux_lock_names))
+
 check({"type": "generic", "path": "macos/Addict/Info.plist"} in package["extra-files"],
       "release-please writes macos/Addict/Info.plist with the generic updater")
 workspace_version = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]["package"]["version"]
