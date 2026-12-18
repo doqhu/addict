@@ -50,15 +50,15 @@ private struct LookupArticleCard: View {
                 }
             }
             if let whole = state.answer?.whole {
-                LookupListed(list: whole, label: state.labels.wholeWord, choose: choose)
+                LookupListed(list: whole, label: state.labels.wholeWord, pills: .filled, choose: choose)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
-        .background(Color(nsColor: LookupPalette.surface), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 18)
+        .padding(.horizontal, 20)
+        .background(Color(nsColor: LookupPalette.surface), in: RoundedRectangle(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(Color(nsColor: LookupPalette.line))
                 .allowsHitTesting(false)
         }
@@ -71,7 +71,7 @@ private struct LookupArticleCard: View {
             LookupFlow(horizontal: 12, vertical: 4) {
                 if let word = article.headword {
                     Text(word)
-                        .font(.system(size: 28, weight: .semibold, design: .serif))
+                        .font(.system(size: LookupType.headword, weight: .semibold, design: .serif))
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -111,9 +111,14 @@ private struct LookupArticleCard: View {
                 Button {
                     dispatch(.playPressed(article: state.articleId, url: url))
                 } label: {
-                    Image(systemName: "play.fill").imageScale(.small)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 10))
+                        .frame(width: 26, height: 26)
+                        .foregroundStyle(Color(nsColor: failure == nil ? LookupPalette.accent : LookupPalette.warn))
+                        .background(Color(nsColor: failure == nil ? LookupPalette.chip : LookupPalette.warnBg),
+                                    in: Circle())
                 }
-                .buttonStyle(LookupActionStyle())
+                .buttonStyle(.plain)
                 .accessibilityLabel(state.labels.play)
                 .accessibilityHint(failure ?? "")
                 .help(failure ?? state.labels.play)
@@ -125,25 +130,29 @@ private struct LookupArticleCard: View {
                 if case let .ended(credit) = playback {
                     if let commons = row.commonsUrl {
                         Button(state.labels.commonsFile) { dispatch(.openPressed(url: commons)) }
-                            .buttonStyle(LookupActionStyle(shape: .inline))
+                            .buttonStyle(LookupActionStyle(shape: .inline, link: true))
+                            .font(.system(size: LookupType.small, weight: .semibold))
                             .accessibilityLabel(state.labels.commonsFile)
                     }
                     if let credit { LookupHint(credit) }
                 }
             }
             if let headword, row.headword.caseInsensitiveCompare(headword) != .orderedSame {
-                Text(row.headword).font(.system(size: 14, weight: .semibold, design: .serif))
+                Text(row.headword).font(.system(size: LookupType.body, weight: .semibold, design: .serif))
                     .foregroundStyle(Color(nsColor: LookupPalette.muted))
             }
-            if let transcription = row.transcription { LookupHint(transcription) }
-            if !row.labels.isEmpty { LookupHint(row.labels.joined(separator: ", ")) }
+            // As GTK's `transcription`, in the text's colour; the labels dim and small.
+            if let transcription = row.transcription {
+                Text(transcription).font(.system(size: LookupType.body + 0.5))
+            }
+            if !row.labels.isEmpty { LookupHint(row.labels.joined(separator: ", "), size: LookupType.small) }
         }
     }
 
     private func lemma(_ word: String) -> some View {
         Button(word) { choose(word) }
-            .buttonStyle(LookupActionStyle(shape: .inline))
-            .font(.system(size: 14, weight: .semibold, design: .serif))
+            .buttonStyle(LookupActionStyle(shape: .inline, link: true))
+            .font(.system(size: LookupType.lemma, weight: .semibold, design: .serif))
             .accessibilityLabel(word)
     }
 
@@ -162,17 +171,21 @@ private struct LookupAnswerView: View {
         // The answer box holds only the answer; the missing-key note is its own
         // row in the card, as on Linux.
         if answer.word != nil || answer.sentence != nil || answer.missing != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                LookupCaption(answer.label)
+            // As GTK's `answer`: what it is small and dim, the Russian large, the
+            // sentence under it, the other translations on the surface, the source dim.
+            VStack(alignment: .leading, spacing: 6) {
+                LookupHint(answer.label, size: LookupType.small)
                 if let word = answer.word { answerLine(word, isWord: true) }
                 if let sentence = answer.sentence { answerLine(sentence, isWord: false) }
-                LookupPills(words: answer.pills, choose: choose)
+                LookupPills(words: answer.pills, kind: .onTint, choose: choose)
+                    .padding(.top, 2)
                 if let missing = answer.missing { LookupHint(missing) }
-                LookupHint(answer.source)
+                LookupHint(answer.source, size: LookupType.small).padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color(nsColor: LookupPalette.accentSoft), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .background(Color(nsColor: LookupPalette.accentSoft), in: RoundedRectangle(cornerRadius: 14))
         }
         if answer.noKey {
             HStack(alignment: .top, spacing: 12) {
@@ -188,6 +201,25 @@ private struct LookupAnswerView: View {
                     .buttonStyle(LookupActionStyle())
                     .accessibilityLabel(labels.addKey)
             }
+            .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color(nsColor: LookupPalette.line))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func lineSize(_ line: AnswerLine, isWord: Bool) -> CGFloat {
+        guard line.state == .translated else { return LookupType.hint }
+        return isWord ? LookupType.answerWord : LookupType.body
+    }
+
+    private func lineColor(_ line: AnswerLine) -> NSColor {
+        switch line.state {
+        case .translated: LookupPalette.fg
+        case .pending: LookupPalette.muted
+        case .failed: LookupPalette.warn
         }
     }
 
@@ -197,8 +229,9 @@ private struct LookupAnswerView: View {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
             }
             Text(line.text)
-                .font(.system(size: isWord && line.state == .translated ? 19 : 12,
+                .font(.system(size: lineSize(line, isWord: isWord),
                               weight: isWord && line.state == .translated ? .semibold : .regular))
+                .foregroundStyle(Color(nsColor: lineColor(line)))
                 .textSelection(.enabled)
         }
     }
@@ -226,6 +259,7 @@ struct LookupListed: View {
     let list: Listed
     var label: String? = nil
     var preview: LookupPills.Preview? = nil
+    var pills: LookupPillKind = .outline
     let choose: (String) -> Void
 
     var body: some View {
@@ -235,11 +269,11 @@ struct LookupListed: View {
             if let label {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     LookupHint(label)
-                    LookupPills(words: words, preview: preview, tooltip: title, choose: choose)
+                    LookupPills(words: words, preview: preview, tooltip: title, kind: pills, choose: choose)
                 }
             } else {
                 LookupCaption(title)
-                LookupPills(words: words, preview: preview, tooltip: title, choose: choose)
+                LookupPills(words: words, preview: preview, tooltip: title, kind: pills, choose: choose)
             }
         case let .missing(line):
             if let label { LookupHint(label) }
@@ -265,6 +299,7 @@ struct LookupPills: View {
     let words: [String]
     var preview: Preview? = nil
     var tooltip: String = ""
+    var kind: LookupPillKind = .outline
     let choose: (String) -> Void
     @State private var expanded = false
 
@@ -276,8 +311,8 @@ struct LookupPills: View {
                 ForEach(0..<(expanded ? words.count : end), id: \.self) { index in
                     let word = words[index]
                     Button(word) { choose(word) }
-                        .buttonStyle(LookupActionStyle(shape: .pill))
-                        .font(.system(size: 11))
+                        .buttonStyle(LookupActionStyle(shape: .pill(kind)))
+                        .font(.system(size: LookupType.pill))
                         .accessibilityLabel(word)
                 }
                 if let preview, end < words.count {
@@ -303,13 +338,13 @@ private struct LookupMoreToggle: View {
             HStack(spacing: 4) {
                 Text(text)
                 Image(systemName: "chevron.down")
-                    .imageScale(.small)
+                    .font(.system(size: 9, weight: .bold))
                     .rotationEffect(.degrees(expanded ? 180 : 0))
                     .accessibilityHidden(true)
             }
-            .font(.system(size: 11))
+            .font(.system(size: LookupType.small, weight: .semibold))
         }
-        .buttonStyle(LookupActionStyle(shape: .pill))
+        .buttonStyle(LookupActionStyle(shape: .more))
         // Beside a pronunciation row, itself a flexible LookupFlow, the HStack would squeeze the
         // chip and truncate its label ("8…"). The chip keeps its own width; the row wraps instead.
         .fixedSize()
@@ -320,17 +355,32 @@ private struct LookupMoreToggle: View {
     }
 }
 
+/// A small dim tag: a part of speech in italics, as GTK's `pos`, or with
+/// `number` the circled number of a sense or gloss, as GTK's `number`, in the
+/// accent while its row is chosen. The circle keeps its width for one and
+/// two digits, so the rows' texts start on one line.
 struct LookupTag: View {
     let text: String
     var number = false
+    var selected = false
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 11))
-            .italic(!number)
-            .foregroundStyle(Color(nsColor: LookupPalette.muted))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color(nsColor: LookupPalette.chip), in: RoundedRectangle(cornerRadius: number ? 100 : 4))
+        if number {
+            Text(text)
+                .font(.system(size: LookupType.caption, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color(nsColor: selected ? LookupPalette.onAccent : LookupPalette.muted))
+                .padding(.horizontal, 4)
+                .frame(minWidth: 22, minHeight: 22)
+                .background(Color(nsColor: selected ? LookupPalette.accent : LookupPalette.chip), in: Capsule())
+        } else {
+            Text(text)
+                .font(.system(size: LookupType.small))
+                .italic()
+                .foregroundStyle(Color(nsColor: LookupPalette.muted))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Color(nsColor: LookupPalette.chip), in: RoundedRectangle(cornerRadius: 5))
+        }
     }
 }

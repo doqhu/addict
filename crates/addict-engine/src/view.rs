@@ -996,8 +996,9 @@ pub fn show_more(hidden: usize) -> String {
     format!("{hidden} more")
 }
 
-/// How many synonyms a sense has, as its row says while it is not chosen.
-fn synonyms_count(count: usize) -> String {
+/// How many synonyms a sense or a synonym meaning has, as its row or card
+/// says.
+pub fn synonyms_count(count: usize) -> String {
     match count {
         1 => "1 synonym".to_owned(),
         _ => format!("{count} synonyms"),

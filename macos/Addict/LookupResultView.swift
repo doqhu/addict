@@ -17,7 +17,6 @@ nonisolated enum LookupPalette {
     static let warn = adaptive(light: 0x97431f, dark: 0xf0a882)
     static let warnBg = adaptive(light: 0xf7e4d8, dark: 0x3d271c)
     static let good = adaptive(light: 0x21566a, dark: 0x95cbdd)
-    static let segmentTrack = adaptive(light: 0xe6dece, dark: 0x2f3431)
     static let illustrationGround = adaptive(light: 0xf2f2f4, dark: 0x2c2c2e)
     static let illustrationRow = adaptive(light: 0xffffff, dark: 0x3a3a3c)
     static let illustrationSwitchOn = adaptive(light: 0x34c759, dark: 0x30d158)
@@ -34,6 +33,21 @@ nonisolated enum LookupPalette {
             )
         }
     }
+}
+
+/// The sizes of the result's text, as the GTK stylesheet's em sizes over a
+/// 14-point body: GTK's default 11-point face is about 14.7 pixels, so 13
+/// points read smaller and denser than the Linux window.
+enum LookupType {
+    static let body: CGFloat = 14
+    static let sentence: CGFloat = 16
+    static let hint: CGFloat = 12.5
+    static let small: CGFloat = 11.5
+    static let caption: CGFloat = 10.5
+    static let pill: CGFloat = 12.5
+    static let headword: CGFloat = 32
+    static let answerWord: CGFloat = 24
+    static let lemma: CGFloat = 15.5
 }
 
 /// Only the values used by the hosted body. Field edits and unrelated settings
@@ -125,7 +139,7 @@ struct LookupResultView: View {
                 }
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: LookupType.body))
         .foregroundStyle(Color(nsColor: LookupPalette.fg))
     }
 
@@ -153,7 +167,7 @@ struct LookupResultView: View {
         }
         .foregroundStyle(Color(nsColor: LookupPalette.warn))
         .padding(12)
-        .background(Color(nsColor: LookupPalette.warnBg), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color(nsColor: LookupPalette.warnBg), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -210,7 +224,8 @@ struct LookupSentenceLine: View {
                 }
             }
         }
-        .font(.system(size: 14))
+        .font(.system(size: LookupType.sentence))
+        .padding(.horizontal, 4)
     }
 }
 
@@ -263,12 +278,23 @@ struct LookupFlow: Layout {
     }
 }
 
+/// What a pill is: a synonym in outline, a translation on the chip, or a
+/// translation on the surface inside the tinted answer, as GTK's `pill outline`
+/// and `pill small`.
+enum LookupPillKind { case outline, filled, onTint }
+
+/// The buttons of the result, each the shape of its GTK class: `control` a
+/// bordered button, `inline` a bare word or link, `pill` a synonym or
+/// translation, `more` the toggle after hidden pills, `row` a sense or gloss,
+/// `soft` a borderless button on the chip, and `disclosure` an outlined row.
 struct LookupActionStyle: ButtonStyle {
-    enum Shape { case control, inline, pill, row }
+    enum Shape { case control, inline, pill(LookupPillKind), more, row, soft, disclosure }
 
     var shape: Shape = .control
     var prominent = false
     var selected = false
+    /// For `inline`: a link in the accent, underlined while hovered.
+    var link = false
 
     func makeBody(configuration: Configuration) -> some View {
         ActionLabel(configuration: configuration, style: self)
@@ -282,68 +308,143 @@ struct LookupActionStyle: ButtonStyle {
         @State private var hovering = false
 
         var body: some View {
-            let corner: CGFloat = style.shape == .pill ? 100 : 6
-            let outline = RoundedRectangle(cornerRadius: corner)
+            let outline = LookupOutline(corner: corner)
             configuration.label
-                .padding(.horizontal, style.shape == .inline ? 0 : 8)
-                .padding(.vertical, style.shape == .inline ? 0 : 4)
+                .underline(style.link && hovering && enabled)
+                .padding(.horizontal, padding.width)
+                .padding(.vertical, padding.height)
                 .background(fill, in: outline)
                 .foregroundStyle(foreground)
                 .overlay {
-                    outline.strokeBorder(focused ? Color(nsColor: LookupPalette.accent) : border,
-                                         lineWidth: focused ? 2 : 1)
+                    if focused {
+                        outline.strokeBorder(Color(nsColor: LookupPalette.accent), lineWidth: 2)
+                    } else if let border {
+                        outline.strokeBorder(border, lineWidth: 1)
+                    }
                 }
                 .contentShape(outline)
                 .onHover { hovering = $0 }
         }
 
+        private var active: Bool { configuration.isPressed || (enabled && hovering) }
+
+        /// `nil` for a capsule.
+        private var corner: CGFloat? {
+            switch style.shape {
+            case .pill, .more: nil
+            case .row, .control: 10
+            case .soft: 9
+            case .disclosure: 12
+            case .inline: 4
+            }
+        }
+
+        private var padding: CGSize {
+            switch style.shape {
+            case .inline: CGSize(width: 0, height: 0)
+            case .pill: CGSize(width: 10, height: 3)
+            case .more: CGSize(width: 9, height: 3)
+            case .row: CGSize(width: 12, height: 10)
+            case .soft: CGSize(width: 12, height: 7)
+            case .control: CGSize(width: 10, height: 5)
+            case .disclosure: CGSize(width: 12, height: 0)
+            }
+        }
+
         private var fill: Color {
             if style.prominent { return Color(nsColor: LookupPalette.accent) }
-            if style.selected || configuration.isPressed || (enabled && hovering) {
-                return Color(nsColor: LookupPalette.accentSoft)
-            }
             switch style.shape {
-            case .control: return Color(nsColor: LookupPalette.surface)
-            case .pill: return Color(nsColor: LookupPalette.chip)
-            case .inline, .row: return .clear
+            case .row:
+                if style.selected { return Color(nsColor: LookupPalette.accentSoft) }
+                return active ? Color(nsColor: LookupPalette.chip) : .clear
+            case let .pill(kind):
+                if active || style.selected { return Color(nsColor: LookupPalette.accentSoft) }
+                switch kind {
+                case .outline: return .clear
+                case .filled: return Color(nsColor: LookupPalette.chip)
+                case .onTint: return Color(nsColor: LookupPalette.surface)
+                }
+            case .more, .soft:
+                return Color(nsColor: active ? LookupPalette.line : LookupPalette.chip)
+            case .control:
+                return Color(nsColor: active || style.selected ? LookupPalette.chip : LookupPalette.surface)
+            case .disclosure:
+                return active ? Color(nsColor: LookupPalette.chip) : .clear
+            case .inline:
+                return .clear
             }
         }
 
         private var foreground: Color {
             if !enabled { return Color(nsColor: LookupPalette.muted) }
             if style.prominent { return Color(nsColor: LookupPalette.onAccent) }
-            if style.shape == .pill { return Color(nsColor: LookupPalette.accent) }
+            if case .more = style.shape { return Color(nsColor: LookupPalette.accent) }
+            if style.link { return Color(nsColor: LookupPalette.accent) }
             return Color(nsColor: LookupPalette.fg)
         }
 
-        private var border: Color {
-            style.shape == .control ? Color(nsColor: LookupPalette.lineStrong) : .clear
+        private var border: Color? {
+            switch style.shape {
+            case .control: Color(nsColor: LookupPalette.lineStrong)
+            case .disclosure: Color(nsColor: LookupPalette.line)
+            // A hovered pill takes a ring of the accent, as GTK's `pill-link:hover`.
+            case .pill(.outline): Color(nsColor: active ? LookupPalette.accent : LookupPalette.line)
+            case .pill: active ? Color(nsColor: LookupPalette.accent) : nil
+            default: nil
+            }
         }
+    }
+}
+
+/// A rounded rectangle whose radius never passes half its height, or with no
+/// `corner` a capsule with circular ends: a continuous corner as large as half
+/// the height cannot round the ends and leaves them flat and notched.
+struct LookupOutline: InsettableShape {
+    var corner: CGFloat?
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let frame = rect.insetBy(dx: inset, dy: inset)
+        guard let corner else { return Capsule(style: .circular).path(in: frame) }
+        let radius = min(max(corner - inset, 0), min(frame.width, frame.height) / 2)
+        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: frame)
+    }
+
+    func inset(by amount: CGFloat) -> LookupOutline {
+        LookupOutline(corner: corner, inset: inset + amount)
     }
 }
 
 struct LookupCaption: View {
     let text: String
+    var color = LookupPalette.muted
 
-    init(_ text: String) { self.text = text }
+    init(_ text: String, color: NSColor = LookupPalette.muted) {
+        self.text = text
+        self.color = color
+    }
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(0.44)
+            .font(.system(size: LookupType.caption, weight: .semibold))
+            .tracking(0.63)
             .textCase(.uppercase)
-            .foregroundStyle(Color(nsColor: LookupPalette.muted))
+            .foregroundStyle(Color(nsColor: color))
             .accessibilityAddTraits(.isHeader)
     }
 }
 
 struct LookupHint: View {
     let text: String
+    var size = LookupType.hint
 
-    init(_ text: String) { self.text = text }
+    init(_ text: String, size: CGFloat = LookupType.hint) {
+        self.text = text
+        self.size = size
+    }
 
     var body: some View {
-        Text(text).font(.system(size: 12))
+        Text(text).font(.system(size: size))
             .foregroundStyle(Color(nsColor: LookupPalette.muted))
     }
 }

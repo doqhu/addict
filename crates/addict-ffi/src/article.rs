@@ -344,6 +344,13 @@ pub struct SynonymGroup {
     pub metadata: Option<String>,
     pub synonyms: Vec<String>,
     pub synonym_more: Option<String>,
+    /// The grammatical class as a tag ("noun"), when the source gives one.
+    pub pos: Option<String>,
+    /// What the card's head says the meaning is: the source's description,
+    /// else the definition.
+    pub summary: Option<String>,
+    /// How many synonyms the meaning has ("3 synonyms").
+    pub count: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum SynonymTexts {
@@ -368,21 +375,16 @@ impl From<view::SynonymTexts<'_>> for SynonymTexts {
                 count,
                 groups: groups
                     .into_iter()
-                    .cloned()
-                    .map(
-                        |addict_dictionary::index::SynonymGroup {
-                             headword,
-                             definition,
-                             metadata,
-                             synonyms,
-                         }| SynonymGroup {
-                            headword,
-                            definition,
-                            metadata: metadata.map(|m| m.label().to_owned()),
-                            synonym_more: more_label(synonyms.len(), view::SYNONYM_PREVIEW),
-                            synonyms,
-                        },
-                    )
+                    .map(|group| SynonymGroup {
+                        headword: group.headword.clone(),
+                        definition: group.definition.clone(),
+                        metadata: group.metadata.as_ref().map(|m| m.label().to_owned()),
+                        synonyms: group.synonyms.clone(),
+                        synonym_more: more_label(group.synonyms.len(), view::SYNONYM_PREVIEW),
+                        pos: view::synonym_class(group).map(str::to_owned),
+                        summary: view::synonym_description(group).map(str::to_owned),
+                        count: view::synonyms_count(group.synonyms.len()),
+                    })
                     .collect(),
             },
             view::SynonymTexts::Missing(line) => Self::Missing { line: line.into() },

@@ -1881,7 +1881,8 @@ final class LookupBridgeTests: XCTestCase {
         let synonyms = SynonymTexts.groups(
             label: "Word synonyms", count: "1 group",
             groups: [SynonymGroup(headword: "bank", definition: "", metadata: nil,
-                                  synonyms: groupWords, synonymMore: "3 more")]
+                                  synonyms: groupWords, synonymMore: "3 more", pos: nil, summary: nil,
+                                  count: "\(groupWords.count) synonyms")]
         )
         let snapshot = fixture.withPanelState(
             article: article.with(contents: article.contents.with(senses: senses, wordSynonyms: synonyms))

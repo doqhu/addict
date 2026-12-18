@@ -208,14 +208,14 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
             field.trailingAnchor.constraint(equalTo: fieldFrame.trailingAnchor, constant: -6),
             field.centerYAnchor.constraint(equalTo: fieldFrame.centerYAnchor),
             fieldFrame.widthAnchor.constraint(greaterThanOrEqualToConstant: 80),
-            fieldFrame.heightAnchor.constraint(equalToConstant: 28),
+            fieldFrame.heightAnchor.constraint(equalToConstant: LookupHeader.height),
         ])
 
         for (button, glyph, action) in [(back, "‹", #selector(goBack)), (forward, "›", #selector(goForward))] {
             button.target = self
             button.action = action
             button.updateTitle(glyph, enabled: false, size: 17)
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 26).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
         }
         let history = LookupHistoryButtons()
         history.addArrangedSubview(back)
@@ -228,6 +228,8 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         language.trackingMode = .selectOne
         language.segmentStyle = .rounded
         language.segmentDistribution = .fillEqually
+        // Its alignment insets make the frame taller than this; the cell draws the header's height.
+        language.heightAnchor.constraint(equalToConstant: LookupHeader.height).isActive = true
         capture.target = self
         capture.action = #selector(capturePressed)
         for view in [history, fieldFrame, language, capture] {
@@ -462,6 +464,14 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     }
 }
 
+/// The field, Back and Forward, the language switch and Capture: one height
+/// and one radius, as GTK's 44-pixel controls with their 12-pixel corners,
+/// scaled to the Mac's denser controls.
+private enum LookupHeader {
+    static let height: CGFloat = 32
+    static let radius: CGFloat = 9
+}
+
 private final class LookupPanelBackground: NSView {
     override func draw(_ dirtyRect: NSRect) {
         LookupPalette.bg.setFill()
@@ -480,12 +490,10 @@ private final class LookupFieldFrame: NSView {
     var editing = false { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 2.5, dy: 2.5), xRadius: 6, yRadius: 6)
-        if editing {
-            LookupPalette.accent.withAlphaComponent(0.35).setStroke()
-            shape.lineWidth = 5
-            shape.stroke()
-        }
+        // As GTK's focused field: the border in the accent, a solid ring, no halo.
+        let inset: CGFloat = editing ? 1 : 0.5
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset),
+                                 xRadius: LookupHeader.radius - inset, yRadius: LookupHeader.radius - inset)
         LookupPalette.surface.setFill()
         shape.fill()
         (editing ? LookupPalette.accent : LookupPalette.lineStrong).setStroke()
@@ -501,7 +509,8 @@ private final class LookupFieldFrame: NSView {
 
 private final class LookupHistoryButtons: NSStackView {
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+                                 xRadius: LookupHeader.radius, yRadius: LookupHeader.radius)
         LookupPalette.surface.setFill()
         LookupPalette.lineStrong.setStroke()
         shape.fill()
@@ -531,7 +540,7 @@ private final class LookupHeaderButton: NSButton {
     required init?(coder: NSCoder) { fatalError("Lookup buttons are built in code") }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: super.intrinsicContentSize.width + 14, height: 24)
+        NSSize(width: super.intrinsicContentSize.width + 20, height: LookupHeader.height)
     }
 
     func updateTitle(_ text: String, enabled: Bool, size: CGFloat = 13) {
@@ -554,14 +563,16 @@ private final class LookupHeaderButton: NSButton {
             if isHighlighted, let superview {
                 NSGraphicsContext.saveGraphicsState()
                 let pair = convert(superview.bounds, from: superview).insetBy(dx: 1, dy: 1)
-                NSBezierPath(roundedRect: pair, xRadius: 5, yRadius: 5).addClip()
+                NSBezierPath(roundedRect: pair, xRadius: LookupHeader.radius - 1,
+                             yRadius: LookupHeader.radius - 1).addClip()
                 LookupPalette.accentSoft.setFill()
                 bounds.insetBy(dx: 0.5, dy: 1).fill()
                 NSGraphicsContext.restoreGraphicsState()
             }
         } else {
-            let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-            (isHighlighted ? LookupPalette.accentSoft : LookupPalette.surface).setFill()
+            let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+                                     xRadius: LookupHeader.radius, yRadius: LookupHeader.radius)
+            (isHighlighted ? LookupPalette.chip : LookupPalette.surface).setFill()
             LookupPalette.lineStrong.setStroke()
             shape.fill()
             shape.stroke()
@@ -578,29 +589,48 @@ private final class LookupHeaderButton: NSButton {
 private final class LookupLanguageCell: NSSegmentedCell {
     // AppKit owns selection, hit testing and keyboard navigation. Only the
     // bezel and labels are drawn here because the system accent varies.
+    // As GTK's language switch: three linked buttons in one bordered shape,
+    // hairlines between them, the chosen one filled with the accent.
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
         guard segmentCount > 0 else { return }
-        let frame = cellFrame.insetBy(dx: 1, dy: 2)
-        let track = NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6)
-        LookupPalette.segmentTrack.setFill()
+        // The shape is the header's height, centred in a frame its alignment insets make
+        // taller, so it lines up with the field and Capture beside it.
+        let bounds = controlView.bounds
+        let height = min(bounds.height, LookupHeader.height)
+        let frame = NSRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+            .insetBy(dx: 0.5, dy: 0.5)
+        let track = NSBezierPath(roundedRect: frame, xRadius: LookupHeader.radius, yRadius: LookupHeader.radius)
+        LookupPalette.surface.setFill()
         track.fill()
         let width = frame.width / CGFloat(segmentCount)
+        NSGraphicsContext.saveGraphicsState()
+        track.addClip()
+        for segment in 0..<segmentCount where isSelected(forSegment: segment) {
+            LookupPalette.accent.setFill()
+            NSRect(x: frame.minX + CGFloat(segment) * width, y: frame.minY,
+                   width: width, height: frame.height).fill()
+        }
+        LookupPalette.lineStrong.setFill()
+        for segment in 1..<max(segmentCount, 1) where !isSelected(forSegment: segment)
+            && !isSelected(forSegment: segment - 1) {
+            NSRect(x: frame.minX + CGFloat(segment) * width - 0.5, y: frame.minY,
+                   width: 1, height: frame.height).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        LookupPalette.lineStrong.setStroke()
+        track.lineWidth = 1
+        track.stroke()
         for segment in 0..<segmentCount {
-            let cell = NSRect(x: frame.minX + CGFloat(segment) * width, y: frame.minY,
-                              width: width, height: frame.height)
-            if isSelected(forSegment: segment) {
-                LookupPalette.accent.setFill()
-                NSBezierPath(roundedRect: cell.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5).fill()
-            }
-            drawSegment(segment, inFrame: cell, with: controlView)
+            drawSegment(segment, inFrame: NSRect(x: frame.minX + CGFloat(segment) * width, y: frame.minY,
+                                                 width: width, height: frame.height), with: controlView)
         }
     }
 
     override func drawSegment(_ segment: Int, inFrame frame: NSRect, with controlView: NSView) {
         let label = label(forSegment: segment) ?? ""
-        let color = isSelected(forSegment: segment) ? LookupPalette.onAccent : LookupPalette.fg
+        let color = isSelected(forSegment: segment) ? LookupPalette.onAccent : LookupPalette.muted
         let text = NSAttributedString(string: label, attributes: [
-            .font: NSFont.systemFont(ofSize: 13),
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
             .foregroundColor: color,
         ])
         let size = text.size()
