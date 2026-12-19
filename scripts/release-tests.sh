@@ -153,9 +153,16 @@ ci_push = ci.get("push") or {}
 check(bool(ci_push.get("branches")) and not ({"tags", "tags-ignore"} & set(ci_push)),
       "ci.yml's push has a branch filter and no tag filter (found %r)" % (ci_push,))
 check("workflow_call" in ci, "ci.yml can be called by the release workflow")
-macos_guard = ci_doc["jobs"].get("macos", {}).get("if")
-check(macos_guard == "github.workflow != 'Release'",
-      "ci.yml's macos job skips Release (found %r)" % (macos_guard,))
+ci_jobs = ci_doc["jobs"]
+check("pull_request" in ci and not ci["pull_request"] and ci_jobs["scan"]["name"] == "secrets",
+      "docs-only PRs still report the required checks")
+docs_guard = "needs.scan.outputs.docs_only != 'true'"
+for job in ("test", "workflows", "macos", "flatpak-sources", "appimage"):
+    guard = ("github.workflow != 'Release' && " if job == "macos" else "") + docs_guard
+    check(ci_jobs[job].get("needs") == "scan" and ci_jobs[job].get("if") == guard,
+          f"{job} follows the documentation and release filters")
+check(ci_jobs["flatpak"].get("needs") == "flatpak-sources",
+      "flatpak follows the filtered source check")
 
 jobs = doc.get("jobs") or {}
 upload = jobs.get("upload") or {}
