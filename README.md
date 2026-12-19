@@ -1,12 +1,19 @@
 # Addict
 
-**Read in another language without losing your place.** Addict is a native
-dictionary and translator for **macOS and Linux**. Select a sentence and press a shortcut to
-translate it. Click any word in the original to see what it means in that
-sentence, then explore its other meanings in the same window.
+**One app, one hotkey for words and sentences.** Select a word in any
+app and press the shortcut to open its dictionary entry. Select a sentence
+and press the same shortcut to translate it. Press **Esc** to get back to
+what you were doing.
 
-Read **English, Spanish, Catalan and Russian**. Dictionaries and screen
-capture work offline. Contextual translation uses your DeepL API key.
+Addict is a native dictionary and translator for **macOS and Linux**.
+It’s designed to open instantly and use little memory while idle.
+Closing the panel leaves Addict running, so the next lookup skips app
+startup. Turn on **Settings → Start at login** to have it ready when you
+sign in.
+
+Read **English, Spanish, Catalan and Russian**. Dictionary lookup and
+screen text recognition work offline. Sentence and contextual translations
+use your DeepL API key and depend on the network.
 
 [Download the latest release](https://github.com/doqhu/addict/releases/latest) ·
 [Install](#install) · [First lookup](#first-lookup) · [Dictionaries](#dictionaries)
@@ -15,7 +22,10 @@ capture work offline. Contextual translation uses your DeepL API key.
 
 ## Features
 
-**What does this word mean here?** Spanish *banco* can mean a bench or a
+**From a sentence to a single word.** Click any word in the original
+sentence to see its translation in context alongside its dictionary entry.
+
+For example, Spanish *banco* can mean a bench or a
 bank. Select *Me senté en un banco del parque* and press the shortcut to
 translate the sentence. Click **banco** in the original text and Addict
 sends the word to DeepL with that sentence as context. Try the same word in
