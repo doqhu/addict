@@ -3161,7 +3161,10 @@
     {
       "file": "musl-1.2.6.tar.gz",
       "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
-      "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a"
+      "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+      "mirrors": [
+        "https://sources.buildroot.net/musl/musl-1.2.6.tar.gz"
+      ]
     },
     {
       "file": "nlohmann-json-3.12.0-LICENSE.MIT",
