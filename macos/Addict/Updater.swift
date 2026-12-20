@@ -1,3 +1,4 @@
+import func AddictBridge.interfaceCode
 import Combine
 import Foundation
 import os
@@ -122,36 +123,36 @@ final class Updater: NSObject, ObservableObject {
 
     /// The Updates tab's line: "Version 0.6.0 · Last checked today at 14:02".
     nonisolated static func statusLine(version: String, lastChecked: Date?, now: Date, calendar: Calendar) -> String {
-        guard let lastChecked else { return "Version \(version) · Not checked yet" }
+        guard let lastChecked else { return tr("Version {version} · Not checked yet", ["version": version]) }
         let time = DateFormatter()
         time.calendar = calendar
         time.locale = calendar.locale
         time.timeZone = calendar.timeZone
         time.dateStyle = .none
         time.timeStyle = .short
-        let day: String
+        var values = ["version": version, "time": time.string(from: lastChecked)]
         if calendar.isDate(lastChecked, inSameDayAs: now) {
-            day = "today"
-        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-                  calendar.isDate(lastChecked, inSameDayAs: yesterday) {
-            day = "yesterday"
-        } else {
-            let date = DateFormatter()
-            date.calendar = calendar
-            date.locale = calendar.locale
-            date.timeZone = calendar.timeZone
-            date.dateStyle = .medium
-            date.timeStyle = .none
-            day = date.string(from: lastChecked)
+            return tr("Version {version} · Last checked today at {time}", values)
         }
-        return "Version \(version) · Last checked \(day) at \(time.string(from: lastChecked))"
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(lastChecked, inSameDayAs: yesterday) {
+            return tr("Version {version} · Last checked yesterday at {time}", values)
+        }
+        let date = DateFormatter()
+        date.calendar = calendar
+        date.locale = calendar.locale
+        date.timeZone = calendar.timeZone
+        date.dateStyle = .medium
+        date.timeStyle = .none
+        values["date"] = date.string(from: lastChecked)
+        return tr("Version {version} · Last checked {date} at {time}", values)
     }
 
-    /// The user's calendar with English names: window texts are English
-    /// only, while the region keeps its clock and date order.
-    nonisolated static var englishCalendar: Calendar {
+    /// The user's calendar with names in the language of the interface, while
+    /// the region keeps its clock and date order.
+    nonisolated static var interfaceCalendar: Calendar {
         var calendar = Calendar.current
-        calendar.locale = Locale(languageCode: .english, languageRegion: Locale.current.region)
+        calendar.locale = Locale(languageCode: Locale.LanguageCode(interfaceCode()), languageRegion: Locale.current.region)
         return calendar
     }
 }

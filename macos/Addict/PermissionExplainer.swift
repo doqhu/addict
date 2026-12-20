@@ -12,38 +12,39 @@ enum Explainer: Equatable {
 
     var heading: String {
         switch self {
-        case .readAsk: "Let Addict read what you select"
-        case .readSwitch: "Turn on the switch next to Addict"
-        case .captureAsk, .captureSwitch: "Let Addict read an area of the screen"
-        case .captureRestart: "Screen Recording is on. Restart Addict once so macOS lets it read the screen."
+        case .readAsk: tr("Let Addict read what you select")
+        case .readSwitch: tr("Turn on the switch next to Addict")
+        case .captureAsk, .captureSwitch: tr("Let Addict read an area of the screen")
+        case .captureRestart: tr("Screen Recording is on. Restart Addict once so macOS lets it read the screen.")
         }
     }
 
     func explanation(readShortcut: String?) -> String? {
         switch self {
         case .readAsk:
-            "To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut."
+            tr("To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut.")
         case .readSwitch:
-            readShortcut.map { "It's in the list that opens. Then press \($0) again on your selection." }
-                ?? "It's in the list that opens."
+            readShortcut.map {
+                tr("It's in the list that opens. Then press {shortcut} again on your selection.", ["shortcut": $0])
+            } ?? tr("It's in the list that opens.")
         case .captureAsk, .captureSwitch:
-            "To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture."
+            tr("To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture.")
         case .captureRestart: nil
         }
     }
 
     var button: String {
         switch self {
-        case .readAsk: "Allow Accessibility…"
-        case .captureAsk: "Allow Screen Recording…"
-        case .readSwitch, .captureSwitch: "Open System Settings"
-        case .captureRestart: "Restart Addict"
+        case .readAsk: tr("Allow Accessibility…")
+        case .captureAsk: tr("Allow Screen Recording…")
+        case .readSwitch, .captureSwitch: tr("Open System Settings")
+        case .captureRestart: tr("Restart Addict")
         }
     }
 
     var copyHint: String? {
         guard action == .read else { return nil }
-        return "Until then, copy the text with ⌘C and look it up from the clipboard."
+        return tr("Until then, copy the text with ⌘C and look it up from the clipboard.")
     }
 }
 
@@ -112,9 +113,9 @@ struct PermissionExplainer: View {
                 Text(hint)
                     .font(.system(size: 12))
                     .foregroundStyle(Color(nsColor: LookupPalette.muted))
-                Button("Look up copied text", action: lookUpCopiedText)
+                Button(tr("Look up copied text"), action: lookUpCopiedText)
                     .buttonStyle(LookupActionStyle())
-                    .accessibilityLabel("Look up copied text")
+                    .accessibilityLabel(tr("Look up copied text"))
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -146,7 +147,7 @@ struct PermissionExplainer: View {
         .frame(width: 150)
         .background(Color(nsColor: LookupPalette.illustrationGround), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("The Addict row with its switch turned on")
+        .accessibilityLabel(tr("The Addict row with its switch turned on"))
         .accessibilityAddTraits(.isImage)
     }
 

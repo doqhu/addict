@@ -14,5 +14,6 @@ pub mod my_language;
 pub mod online;
 pub mod recording;
 pub mod translate;
+pub mod ui_language;
 pub mod view;
 pub mod work;

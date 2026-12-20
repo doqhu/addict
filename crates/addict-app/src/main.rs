@@ -250,6 +250,7 @@ mod entries;
 mod file_import;
 mod first_run;
 mod gpu;
+mod locale;
 mod presentation;
 mod recording;
 mod resident;

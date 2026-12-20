@@ -10,6 +10,16 @@ enum SettingsTab: String, CaseIterable {
     case deepL = "DeepL"
     case updates = "Updates"
 
+    var title: String {
+        switch self {
+        case .general: tr("General")
+        case .shortcuts: tr("Shortcuts")
+        case .dictionaries: tr("Dictionaries")
+        case .deepL: "DeepL"
+        case .updates: tr("Updates")
+        }
+    }
+
     var icon: String {
         switch self {
         case .general: "gearshape"
@@ -23,6 +33,9 @@ enum SettingsTab: String, CaseIterable {
 
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
+    /// Every tab has this height; the General tab with each of its rows fits.
+    static let pageHeight: CGFloat = 380
+
     private let state = SettingsState()
     private var tabs: SettingsTabs?
     private let dispatch: (LookupEvent) -> Void
@@ -62,7 +75,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                     tab: page, state: state, updater: updater, dispatch: dispatch
                 ))
                 let item = NSTabViewItem(viewController: host)
-                item.label = page.rawValue
+                item.label = page.title
                 item.image = NSImage(systemSymbolName: page.icon, accessibilityDescription: nil)
                 tabs.addTabViewItem(item)
             }
@@ -70,8 +83,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.backgroundColor = LookupPalette.head
-            window.title = SettingsTab.general.rawValue
-            window.setContentSize(NSSize(width: 600, height: 290))
+            window.title = SettingsTab.general.title
+            window.setContentSize(NSSize(width: 600, height: SettingsWindow.pageHeight))
             window.delegate = self
             window.center()
             self.tabs = tabs
@@ -80,7 +93,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let tab, let index = SettingsTab.allCases.firstIndex(of: tab) {
             tabs?.selectedTabViewItemIndex = index
         }
-        window?.title = selectedTab.rawValue
+        window?.title = selectedTab.title
         updater.refresh()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
@@ -195,7 +208,7 @@ private struct SettingsPage: View {
             }
         }
         .padding(20)
-        .frame(width: 600, height: 290, alignment: .topLeading)
+        .frame(width: 600, height: SettingsWindow.pageHeight, alignment: .topLeading)
         .background(Color(nsColor: LookupPalette.bg))
         .foregroundStyle(Color(nsColor: LookupPalette.fg))
         .tint(Color(nsColor: LookupPalette.accent))
@@ -240,6 +253,24 @@ private struct SettingsPage: View {
                     .labelsHidden()
                     .disabled(!settings.loginSensitive)
                 hint(settings.loginLine)
+            }
+        }
+        Divider()
+        SettingsRow(labels.interfaceLanguage) {
+            VStack(alignment: .leading, spacing: 4) {
+                Picker(labels.interfaceLanguage, selection: choice(settings.interface) { .interfaceChosen(choice: $0) }) {
+                    ForEach(Array(zip(interfaceChoices(), labels.interfaceNames)), id: \.0) { option in
+                        Text(option.1).tag(option.0)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                if settings.interfaceRestart {
+                    HStack {
+                        hint(labels.interfaceHint)
+                        Button(labels.interfaceRestart) { dispatch(.restartPressed) }
+                    }
+                }
             }
         }
     }
@@ -310,17 +341,17 @@ private struct UpdatesPage: View {
     var body: some View {
         SettingsRow {
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
-                SettingsHint(text: "When a new version is out, a dot appears on the menu-bar icon. Nothing opens on its own.")
+                Toggle(tr("Check for updates automatically"), isOn: $updater.automaticallyChecks)
+                SettingsHint(text: tr("When a new version is out, a dot appears on the menu-bar icon. Nothing opens on its own."))
             }
         }
         SettingsRow {
             VStack(alignment: .leading, spacing: 4) {
-                Button("Check Now") { updater.checkForUpdates() }
+                Button(tr("Check Now")) { updater.checkForUpdates() }
                     .disabled(!updater.canCheck)
                 SettingsHint(text: Updater.statusLine(
                     version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-                    lastChecked: updater.lastChecked, now: Date(), calendar: Updater.englishCalendar
+                    lastChecked: updater.lastChecked, now: Date(), calendar: Updater.interfaceCalendar
                 ))
             }
         }

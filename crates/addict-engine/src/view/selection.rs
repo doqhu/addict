@@ -15,6 +15,6 @@ pub fn selection_failure_text(failure: &Ended<SelectionFailure>) -> String {
         | Ended::Shell(SelectionFailure::Unavailable)
         | Ended::Shell(SelectionFailure::Cancelled)
         | Ended::DeadlinePassed
-        | Ended::Unfinished => NOTHING_SELECTED_TEXT.to_owned(),
+        | Ended::Unfinished => NOTHING_SELECTED_TEXT.tr().to_owned(),
     }
 }

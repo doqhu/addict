@@ -87,6 +87,20 @@ install it with its English and Russian data. The portal and forwarded-launch te
 need `dbus-run-session` and `dbus-daemon` (`sudo dnf install dbus-daemon` on
 Fedora). They create isolated session buses and do not use your desktop portal.
 
+### Texts and translations
+
+The texts of both apps are written in English in the sources, through `tr!`,
+`trn!` or `msg!` in Rust and `tr` in Swift. The Spanish, Catalan and Russian
+ones are in `crates/addict-core/locale`. After you add or change a text, run
+
+```sh
+cargo test -p addict-core --test catalogs -- --ignored
+```
+
+It adds the new texts to the three catalogs and removes the unused ones. Fill
+in the empty entries: `scripts/check.sh` fails while one is missing. To correct
+a translation, edit only its `msgstr`.
+
 CI on GitHub runs the format and lint checks, the tests, `reuse lint`, a
 secret scan of the whole history, the tests of the release trigger and upload
 script (`scripts/release-tests.sh`), and builds the Flatpak and checks it with

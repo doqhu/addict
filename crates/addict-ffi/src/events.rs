@@ -13,6 +13,7 @@ pub enum LookupEvent {
     Reopened,
     PanelClosed,
     QuitRequested,
+    RestartPressed,
     FieldCleared,
     FieldSubmitted,
     Back,
@@ -110,6 +111,9 @@ pub enum LookupEvent {
     EnglishChosen {
         english: English,
     },
+    InterfaceChosen {
+        choice: crate::InterfaceChoice,
+    },
     AtOnceChosen {
         on: bool,
     },
@@ -179,6 +183,7 @@ impl From<LookupEvent> for controller::Event {
             LookupEvent::Reopened => Self::Reopened,
             LookupEvent::PanelClosed => Self::PanelClosed,
             LookupEvent::QuitRequested => Self::QuitRequested,
+            LookupEvent::RestartPressed => Self::RestartPressed,
             LookupEvent::FieldCleared => Self::FieldCleared,
             LookupEvent::FieldSubmitted => Self::FieldSubmitted,
             LookupEvent::Back => Self::Back,
@@ -275,6 +280,7 @@ impl From<LookupEvent> for controller::Event {
                 Self::SetReadingSource(source.map(Into::into))
             }
             LookupEvent::EnglishChosen { english } => Self::EnglishChosen(english.into()),
+            LookupEvent::InterfaceChosen { choice } => Self::InterfaceChosen(choice.into()),
             LookupEvent::AtOnceChosen { on } => Self::AtOnceChosen(on),
             LookupEvent::SaveKey { key } => Self::SaveKey(key.into()),
             LookupEvent::KeyChanged { key } => Self::KeyChanged(key.into()),
@@ -333,6 +339,7 @@ const _: fn(controller::Event) = |event| {
         | Reopened
         | PanelClosed
         | QuitRequested
+        | RestartPressed
         | FieldCleared
         | FieldSubmitted
         | Back
@@ -349,6 +356,7 @@ const _: fn(controller::Event) = |event| {
         | SetPressed(_)
         | SetReadingSource(_)
         | EnglishChosen(_)
+        | InterfaceChosen(_)
         | AtOnceChosen(_)
         | RemoveKeyPressed
         | SaveKey(_)

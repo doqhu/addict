@@ -23,6 +23,7 @@
 //! `addict_dictionary::release`'s; when the download is offered is
 //! `first_run`'s.
 
+use addict_core::tr;
 use std::{
     error::Error,
     fmt,
@@ -383,44 +384,43 @@ pub enum DownloadError {
 impl fmt::Display for DownloadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Connection { what, cause } => write!(f, "cannot download {what}: {cause}"),
+            Self::Connection { what, cause } => f.write_str(&tr!("cannot download {name}: {cause}", name = what, cause = cause)),
             Self::Status { what, status } => {
-                write!(
-                    f,
-                    "cannot download {what}: the server answered HTTP {status}"
-                )
+                f.write_str(&tr!(
+                    "cannot download {name}: the server answered HTTP {status}",
+                    name = what, status = status
+                ))
             }
             Self::TooLarge { what, limit } => {
-                write!(f, "cannot download {what}: it is larger than {limit} bytes")
+                f.write_str(&tr!("cannot download {name}: it is larger than {limit} bytes", name = what, limit = limit))
             }
             Self::Size {
                 what,
                 expected,
                 actual,
-            } => write!(
-                f,
-                "cannot download {what}: it is {actual} bytes, the manifest says {expected}"
-            ),
+            } => f.write_str(&tr!(
+                "cannot download {name}: it is {actual} bytes, the manifest says {expected}",
+                name = what, actual = actual, expected = expected
+            )),
             Self::Checksum {
                 name,
                 expected,
                 actual,
-            } => write!(
-                f,
+            } => f.write_str(&tr!(
                 "cannot install {name}: the checksum does not match: its SHA-256 is {actual}, \
-                 the manifest says {expected}"
-            ),
-            Self::Manifest { cause } => write!(f, "cannot read {MANIFEST_WHAT}: {cause}"),
+                 the manifest says {expected}",
+                name = name, actual = actual, expected = expected
+            )),
+            Self::Manifest { cause } => f.write_str(&tr!("cannot read {name}: {cause}", name = MANIFEST_WHAT, cause = cause)),
             Self::Unknown { name } => {
-                write!(f, "cannot install {name}: this version does not know it")
+                f.write_str(&tr!("cannot install {name}: this version does not know it", name = name))
             }
-            Self::Format { name, format } => write!(
-                f,
-                "cannot install {name}: it is of index format {format}, this version reads {}",
-                format::VERSION
-            ),
+            Self::Format { name, format } => f.write_str(&tr!(
+                "cannot install {name}: it is of index format {format}, this version reads {version}",
+                name = name, format = format, version = format::VERSION
+            )),
             Self::Install(error) => write!(f, "{error}"),
-            Self::Stopped { name } => write!(f, "cannot install {name}: the install stopped"),
+            Self::Stopped { name } => f.write_str(&tr!("cannot install {name}: the install stopped", name = name)),
         }
     }
 }

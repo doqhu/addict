@@ -6,7 +6,11 @@ use addict_core::{
 };
 use addict_deepl::key::Secret;
 use addict_dictionary::release::Published;
-use addict_engine::{at_once, english, language, my_language, view::fatal};
+use addict_engine::{
+    at_once, english, language, my_language,
+    ui_language::{self, InterfaceChoice},
+    view::fatal,
+};
 
 use super::downloads::{TestDir, at_release, listing, startup, stub};
 use super::{FakeShell, marker};
@@ -170,9 +174,9 @@ fn a_panic_renders_one_fatal_snapshot_and_disconnects_dispatch() {
         ViewState {
             revision: previous.revision + 1,
             fatal: Some(FatalView {
-                heading: fatal::HEADING.to_owned(),
-                text: fatal::TEXT.to_owned(),
-                restart: fatal::RESTART.to_owned()
+                heading: fatal::HEADING.tr().to_owned(),
+                text: fatal::TEXT.tr().to_owned(),
+                restart: fatal::RESTART.tr().to_owned()
             }),
             ..ViewState::default()
         },
@@ -182,4 +186,52 @@ fn a_panic_renders_one_fatal_snapshot_and_disconnects_dispatch() {
         shell.renders.recv_timeout(Duration::from_secs(2)),
         Err(RecvTimeoutError::Disconnected)
     );
+}
+
+#[test]
+fn a_new_interface_language_is_kept_before_the_restart_it_offers() {
+    let dir = TestDir::new();
+    let dirs = dir.dirs();
+    let mut shell = startup(dirs.clone());
+    let spanish = InterfaceChoice::Language(Language::Es);
+    let (release, _gate) = shell.hold_worker();
+    shell.dispatch(Event::InterfaceChosen(spanish));
+    let (chosen, _) = shell.next();
+    assert_eq!(chosen.settings.interface, spanish);
+    assert!(!chosen.settings.interface_restart, "it is not kept yet");
+    shell.quiet(Event::RestartPressed);
+    release.send(()).unwrap();
+    let (kept, _) = loop {
+        let render = shell.next();
+        if render.0.settings.interface_restart {
+            break render;
+        }
+    };
+    assert_eq!(kept.settings.interface, spanish);
+    assert_eq!(
+        ui_language::read(ui_language::path(dirs.config.as_deref()).as_deref()),
+        spanish
+    );
+}
+
+#[test]
+fn a_restart_is_emitted_in_place_of_the_quit() {
+    let mut shell = FakeShell::start(None);
+    shell.dispatch(Event::RestartPressed);
+    assert_eq!(shell.next().1, [Effect::Restart]);
+}
+
+#[test]
+fn the_language_in_use_needs_no_restart() {
+    let dir = TestDir::new();
+    let mut shell = startup(dir.dirs());
+    for (choice, restart) in [
+        (InterfaceChoice::Language(Language::Ru), true),
+        (InterfaceChoice::Language(Language::En), false),
+    ] {
+        shell.dispatch(Event::InterfaceChosen(choice));
+        shell.next();
+        let (kept, _) = shell.next();
+        assert_eq!(kept.settings.interface_restart, restart, "{choice:?}");
+    }
 }

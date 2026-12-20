@@ -140,6 +140,9 @@
 //! starts and ends is [`translate`](crate::translate)'s; what is recorded
 //! with `--evidence` is [`recording`](crate::recording)'s.
 
+use crate::locale;
+use addict_core::{i18n::Msg, msg, tr};
+use addict_engine::ui_language::Interface;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, VecDeque},
@@ -335,10 +338,10 @@ pub(crate) fn header_bar(name: &str) -> gtk::HeaderBar {
 /// the tray's choices, here too as a desktop may have no tray.
 fn main_menu() -> gtk::MenuButton {
     let window_items = gio::Menu::new();
-    window_items.append(Some("Settings"), Some("app.settings"));
-    window_items.append(Some("About Addict"), Some("app.about"));
+    window_items.append(Some(tr!("Settings")), Some("app.settings"));
+    window_items.append(Some(tr!("About Addict")), Some("app.about"));
     let exit_items = gio::Menu::new();
-    exit_items.append(Some("Exit"), Some("app.exit"));
+    exit_items.append(Some(tr!("Exit")), Some("app.exit"));
     let menu = gio::Menu::new();
     menu.append_section(None, &window_items);
     menu.append_section(None, &exit_items);
@@ -349,7 +352,7 @@ fn main_menu() -> gtk::MenuButton {
         .build();
     gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
-        .tooltip_text("Main menu")
+        .tooltip_text(tr!("Main menu"))
         .valign(gtk::Align::Center)
         .primary(true)
         .popover(&popover)
@@ -1375,6 +1378,7 @@ impl Session {
                 self.playback = Some((id, media));
             }
             Effect::Quit => self.quit(),
+            Effect::Restart => (self.restart)(),
             Effect::PresentCapture {
                 read_sequence,
                 retry,
@@ -1625,7 +1629,7 @@ impl Session {
             // Without a controller no read or change can run (`check_startup`
             // and `toggle_startup` in 0.5.0).
             self.settings
-                .say_startup(addict_engine::view::STARTUP_NO_RUNNER);
+                .say_startup(addict_engine::view::STARTUP_NO_RUNNER.tr());
             self.settings.set_startup_sensitive(false);
         }
         self.settings.present();
@@ -1993,10 +1997,10 @@ async fn request_startup_change(enable: bool, state: Option<PathBuf>) -> Startup
         let command = command.as_ref().err().cloned();
         move || {
             if !state {
-                return Err(
+                return Err(tr!(
                     "there is no place to save it: set an absolute XDG_CONFIG_HOME or HOME"
-                        .to_owned(),
-                );
+                )
+                .to_owned());
             }
             if let Some(reason) = command {
                 return Err(reason);
@@ -2020,7 +2024,7 @@ async fn request_startup_change(enable: bool, state: Option<PathBuf>) -> Startup
         },
         |saved| {
             let Some(path) = &state else {
-                return Err("no place to save it".to_owned());
+                return Err(tr!("no place to save it").to_owned());
             };
             startup::save(path, saved).map_err(|e| e.to_string())
         },
@@ -2044,6 +2048,8 @@ fn start_settings(
     let my_language = sender.clone();
     let english = sender.clone();
     let at_once = sender.clone();
+    let interface = sender.clone();
+    let restart = sender.clone();
     let download = sender.clone();
     Settings::new(
         window,
@@ -2080,6 +2086,13 @@ fn start_settings(
                 chosen,
             )));
         },
+        move |chosen| {
+            let _ = interface
+                .unbounded_send(Event::Setting(controller::Event::InterfaceChosen(chosen)));
+        },
+        move || {
+            let _ = restart.unbounded_send(Event::Setting(controller::Event::RestartPressed));
+        },
         move || {
             let _ = import.unbounded_send(Event::Setting(controller::Event::ImportPressed));
         },
@@ -2106,6 +2119,7 @@ fn start_controller(
     key: Option<Result<Secret, KeyError>>,
     recording: bool,
     release: String,
+    interface: Interface,
     sender: &UnboundedSender<Event>,
 ) -> io::Result<Controller> {
     controller::start(
@@ -2115,14 +2129,15 @@ fn start_controller(
             key,
             recording,
             release,
+            interface,
             ..linux_start_facts()
         },
         controller_renderer(sender),
     )
 }
 
-pub(crate) const KEY_LOCATION_HINT: &str =
-    "Set an absolute XDG_CONFIG_HOME or HOME to locate addict/deepl.key.";
+pub(crate) const KEY_LOCATION_HINT: Msg =
+    msg!("Set an absolute XDG_CONFIG_HOME or HOME to locate addict/deepl.key.");
 
 pub(crate) fn controller_platform() -> Platform {
     let install_hint = |code| InstallHint {
@@ -2134,15 +2149,15 @@ pub(crate) fn controller_platform() -> Platform {
     Platform {
         name: "Linux".to_owned(),
         first_run: addict_controller::FirstRunWording {
-            shortcuts_body: "They work in every app.".into(),
-            read_fallback: "the Selection or clipboard shortcut".into(),
-            capture_fallback: "the Screen region shortcut".into(),
+            shortcuts_body: tr!("They work in every app.").into(),
+            read_fallback: tr!("the Selection or clipboard shortcut").into(),
+            capture_fallback: tr!("the Screen region shortcut").into(),
             permission_note: None,
-            home: "Addict lives in the tray.".into(),
+            home: tr!("Addict lives in the tray.").into(),
         },
         key_store_hint: None,
         shortcuts_hint: None,
-        key_location_hint: KEY_LOCATION_HINT.to_owned(),
+        key_location_hint: KEY_LOCATION_HINT.into(),
         // Wayland gives the clipboard only to the focused window: show first.
         read_before_show: false,
         has_capture: true,
@@ -2171,6 +2186,7 @@ pub(crate) fn linux_start_facts() -> StartFacts {
         },
         login_item: None,
         bindings: None,
+        interface: Interface::default(),
     }
 }
 
@@ -2250,6 +2266,7 @@ fn start(
     application: &gtk::Application,
     evidence: Option<Rc<RefCell<evidence::Writer>>>,
     dirs: &Dirs,
+    interface: Interface,
     quit_timed_out: Rc<Cell<bool>>,
     restart: Rc<dyn Fn()>,
 ) -> Resident {
@@ -2272,19 +2289,25 @@ fn start(
     let config = dirs.config.as_deref();
     let handle = Rc::new(RefCell::new(Some(start_shortcut(&sender, timed, config))));
     let events = sender.clone();
-    let controller =
-        match start_controller(dirs, None, timed, download::BASE_URL.to_owned(), &sender) {
-            Ok(controller) => Some(controller),
-            Err(e) => {
-                eprintln!("addict: lookups cannot run: {e}");
-                let names = controller_platform().shortcut_names;
-                view.set_history_tooltips(
-                    &crate::view::back_tooltip(&names.back),
-                    &crate::view::forward_tooltip(&names.forward),
-                );
-                None
-            }
-        };
+    let controller = match start_controller(
+        dirs,
+        None,
+        timed,
+        download::BASE_URL.to_owned(),
+        interface,
+        &sender,
+    ) {
+        Ok(controller) => Some(controller),
+        Err(e) => {
+            eprintln!("addict: lookups cannot run: {e}");
+            let names = controller_platform().shortcut_names;
+            view.set_history_tooltips(
+                &crate::view::back_tooltip(&names.back),
+                &crate::view::forward_tooltip(&names.forward),
+            );
+            None
+        }
+    };
     view.set_controller(controller.as_ref().map(Controller::dispatcher));
     // The key is read off GTK's thread; the controller publishes its result
     // as the first `KeyChanged` once this event is dispatched.
@@ -2533,6 +2556,9 @@ pub fn run(
         eprintln!("addict: {e}");
         return ExitCode::FAILURE;
     }
+    // Before anything shows a text. The file is a few bytes long.
+    let locales = locale::preferred();
+    let interface = Interface::start(dirs.config.as_deref(), locales.iter().map(String::as_str));
     let mut application = gtk::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -2558,6 +2584,7 @@ pub fn run(
             application,
             evidence.clone(),
             &dirs,
+            interface,
             timeout_flag.clone(),
             restarter,
         );
@@ -2614,6 +2641,7 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
+    use addict_engine::ui_language::Interface;
     use gtk::{gio, prelude::*};
 
     use super::{
@@ -2754,9 +2782,9 @@ mod tests {
             Box::new(ViewState {
                 revision: 1,
                 fatal: Some(FatalView {
-                    heading: fatal::HEADING.to_owned(),
-                    text: fatal::TEXT.to_owned(),
-                    restart: fatal::RESTART.to_owned(),
+                    heading: fatal::HEADING.tr().to_owned(),
+                    text: fatal::TEXT.tr().to_owned(),
+                    restart: fatal::RESTART.tr().to_owned(),
                 }),
                 ..ViewState::default()
             }),
@@ -2784,9 +2812,9 @@ mod tests {
             .unwrap()
             .downcast::<gtk::Button>()
             .unwrap();
-        assert_eq!(heading.text(), fatal::HEADING);
-        assert_eq!(text.text(), fatal::TEXT);
-        assert_eq!(restart.label().as_deref(), Some(fatal::RESTART));
+        assert_eq!(heading.text(), fatal::HEADING.tr());
+        assert_eq!(text.text(), fatal::TEXT.tr());
+        assert_eq!(restart.label().as_deref(), Some(fatal::RESTART.tr()));
         assert_eq!(restarted.get(), 0);
         restart.emit_clicked();
         assert_eq!(restarted.get(), 1);
@@ -3162,8 +3190,15 @@ mod tests {
         release: String,
     ) -> super::Controller {
         let key = controller_key_source(session).snapshot();
-        let controller =
-            super::start_controller(&session.dirs, key, false, release, &session.sender).unwrap();
+        let controller = super::start_controller(
+            &session.dirs,
+            key,
+            false,
+            release,
+            Interface::default(),
+            &session.sender,
+        )
+        .unwrap();
         connect_controller(session, &controller);
         controller
     }
@@ -3827,7 +3862,7 @@ mod tests {
         assert_eq!(session.view_state.reading_source, None);
         assert_eq!(
             session.view.source_failure_text().as_deref(),
-            Some(crate::view::NOTHING_SELECTED_TEXT)
+            Some(crate::view::NOTHING_SELECTED_TEXT.tr())
         );
         session.window.destroy();
     }
@@ -3857,7 +3892,10 @@ mod tests {
             .unwrap()
             .downcast::<gtk::Button>()
             .unwrap();
-        assert_eq!(focus.label().as_deref(), Some(crate::view::CAPTURE_LABEL));
+        assert_eq!(
+            focus.label().as_deref(),
+            Some(crate::view::CAPTURE_LABEL.tr())
+        );
         let recorded = std::fs::read_to_string(&data).unwrap();
         let ocr = recorded
             .lines()
@@ -5107,10 +5145,10 @@ mod tests {
         );
         assert!(label(
             offer.window().upcast_ref(),
-            first_run::RECOVERY_HEADING
+            first_run::RECOVERY_HEADING.tr()
         ));
-        assert!(button(offer.window().upcast_ref(), first_run::NOT_NOW).is_none());
-        button(offer.window().upcast_ref(), first_run::CLOSE)
+        assert!(button(offer.window().upcast_ref(), first_run::NOT_NOW.tr()).is_none());
+        button(offer.window().upcast_ref(), first_run::CLOSE.tr())
             .unwrap()
             .emit_clicked();
         let event = events.try_recv().unwrap();
@@ -5280,7 +5318,7 @@ mod tests {
         assert!(window.rebinding);
         assert_eq!(window.bindings, keys(&old));
         assert!(matches!(window.binding, Binding::Bound));
-        assert_eq!(window.status_line, crate::settings::REBINDING);
+        assert_eq!(window.status_line, crate::settings::REBINDING.tr());
 
         // Settings updates first; the button stays held until the end.
         let window = send(
@@ -5465,7 +5503,10 @@ mod tests {
                 && bindings(session).clipboard.as_deref() == Some("F8")
         });
         assert!(shown(&session).iter().any(|cap| cap == "F8"));
-        assert_eq!(session.view_state.settings.status_line, settings::REBINDING);
+        assert_eq!(
+            session.view_state.settings.status_line,
+            settings::REBINDING.tr()
+        );
         assert!(matches!(
             session.view_state.settings.binding,
             Binding::Bound
@@ -5488,7 +5529,10 @@ mod tests {
                 && session.view_state.settings.rebinding
         });
         assert!(shown(&session).iter().any(|cap| cap == "F7"));
-        assert_eq!(session.view_state.settings.status_line, settings::REBINDING);
+        assert_eq!(
+            session.view_state.settings.status_line,
+            settings::REBINDING.tr()
+        );
         assert!(!session.settings.change_is_sensitive(), "still held");
 
         session.handle(shortcut(ShortcutEvent::RebindEnded { message: None }));
@@ -6320,7 +6364,7 @@ mod tests {
             label.has_css_class("hint")
                 && label
                     .label()
-                    .contains(addict_engine::view::STARTUP_NO_RUNNER)
+                    .contains(addict_engine::view::STARTUP_NO_RUNNER.tr())
         })
         .expect("the runner's message");
         assert!(hint.is_visible());

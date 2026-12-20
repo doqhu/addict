@@ -51,11 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let environment = ProcessInfo.processInfo.environment
+        let hosted = environment["ADDICT_HOSTED_TEST"] == "1"
+        // Before the first text; a hosted test stays in English.
+        let interface = hosted ? Interface(choice: .system, system: .en)
+            : startInterface(config: try? Profile.resolve().config, locales: Locale.preferredLanguages)
         // The menu is hidden in this agent app, but AppKit uses its key equivalents.
         NSApp.mainMenu = makeMainMenu()
         // The hosted test owns its own controller and temporary profile.
-        let environment = ProcessInfo.processInfo.environment
-        guard environment["ADDICT_HOSTED_TEST"] != "1" else { return }
+        guard !hosted else { return }
         let replacedPID = environment["ADDICT_REPLACES_PID"].flatMap(pid_t.init)
         guard !SingleInstance.yieldToResident(replacedPID: replacedPID) else { return }
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -72,7 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bindings: Bindings?
             if case let .bound(value) = shortcutState { bindings = value } else { bindings = nil }
             controller = try startLookup(in: profile, permissions: permissions, bindings: bindings,
-                                         keyStore: keyStore, loginItem: loginItem, renderer: MainQueueRenderer {
+                                         keyStore: keyStore, loginItem: loginItem, interface: interface,
+                                         renderer: MainQueueRenderer {
                 [weak self] snapshot, effects, _ in self?.apply(snapshot, effects: effects)
             })
             dispatch(.shortcutChanged(state: shortcutState))
@@ -133,13 +138,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let items: [(String, Selector, String)] = [
-            ("Show", #selector(showPanel), ""),
-            ("Settings…", #selector(showSettings), ""),
-            ("Check for Updates…", #selector(checkForUpdates), ""),
-            ("About Addict", #selector(showAbout), ""),
-            ("Quit Addict", #selector(quit), "q"),
+            (tr("Show"), #selector(showPanel), ""),
+            (tr("Settings…"), #selector(showSettings), ""),
+            (tr("Check for Updates…"), #selector(checkForUpdates), ""),
+            (tr("About Addict"), #selector(showAbout), ""),
+            (tr("Quit Addict"), #selector(quit), "q"),
             // Last, and shown only while a scheduled check's update waits (AD-14).
-            ("Update available…", #selector(checkForUpdates), ""),
+            (tr("Update available…"), #selector(checkForUpdates), ""),
         ]
         for (title, action, key) in items {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -163,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let statusIcon {
             button.image = available ? Self.dotted(statusIcon) : statusIcon
         }
-        button.setAccessibilityLabel(available ? "Addict, update available" : "Addict")
+        button.setAccessibilityLabel(available ? tr("Addict, update available") : "Addict")
     }
 
     /// The template icon with a small dot in its top-right corner; macOS
@@ -188,21 +193,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeMainMenu() -> NSMenu {
         let menu = NSMenu()
         let app = NSMenu(title: "Addict")
-        app.addItem(withTitle: "About Addict", action: #selector(showAbout), keyEquivalent: "").target = self
+        app.addItem(withTitle: tr("About Addict"), action: #selector(showAbout), keyEquivalent: "").target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit Addict", action: #selector(quit), keyEquivalent: "q").target = self
+        app.addItem(withTitle: tr("Quit Addict"), action: #selector(quit), keyEquivalent: "q").target = self
         menu.addItem(withTitle: "Addict", action: nil, keyEquivalent: "").submenu = app
 
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "Redo", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        let edit = NSMenu(title: tr("Edit"))
+        edit.addItem(withTitle: tr("Undo"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: tr("Redo"), action: NSSelectorFromString("redo:"), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+        edit.addItem(withTitle: tr("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: tr("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: tr("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: tr("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: tr("Edit"), action: nil, keyEquivalent: "").submenu = edit
         return menu
     }
 
@@ -459,6 +464,8 @@ final class EffectHandlers: NSObject {
         case .configureShortcuts:
             settings.show(.shortcuts)
             dispatch(.shortcutChanged(state: .configureAnswered(detail: nil)))
+        case .restart:
+            restart()
         case .quit:
             quit()
         case let .cancel(id):

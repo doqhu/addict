@@ -133,6 +133,9 @@ pub fn entry_text(app_id: &str, exec: &Path) -> String {
          Type=Application\n\
          Name=Addict\n\
          Comment=Translate the selected text or a part of the screen\n\
+         Comment[ca]=Traduïu el text seleccionat o una part de la pantalla\n\
+         Comment[es]=Traduce el texto seleccionado o una parte de la pantalla\n\
+         Comment[ru]=Перевод выделенного текста или части экрана\n\
          Icon={app_id}\n\
          Exec={exec}\n\
          Terminal=false\n\
@@ -432,6 +435,9 @@ mod tests {
                 "Type=Application",
                 "Name=Addict",
                 "Comment=Translate the selected text or a part of the screen",
+                "Comment[ca]=Traduïu el text seleccionat o una part de la pantalla",
+                "Comment[es]=Traduce el texto seleccionado o una parte de la pantalla",
+                "Comment[ru]=Перевод выделенного текста или части экрана",
                 "Icon=io.github.doqhu.Test",
                 "Exec=\"/usr/bin/addict\"",
                 "Terminal=false",

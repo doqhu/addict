@@ -73,6 +73,10 @@ fn start_at_release(
             recording: false,
             release,
             bindings: None,
+            interface: addict_ffi::Interface {
+                choice: addict_ffi::InterfaceChoice::System,
+                system: addict_ffi::Language::En,
+            },
         },
         Arc::new(Renderer(send)),
     )
@@ -112,7 +116,7 @@ fn typed_lookup_uses_the_index_and_renders_on_the_controller_thread() {
         assert_eq!(snapshot.field_revision, 0);
         assert_eq!(
             snapshot.field_placeholder,
-            addict_engine::view::FIELD_PLACEHOLDER
+            addict_engine::view::FIELD_PLACEHOLDER.tr()
         );
         effects.extend(panel_effects.into_iter().filter_map(|effect| match effect {
             PanelEffect::ShowPanel {
@@ -147,12 +151,12 @@ fn typed_lookup_uses_the_index_and_renders_on_the_controller_thread() {
             );
             assert_eq!(
                 snapshot.panel_labels.show_less,
-                addict_engine::view::SHOW_LESS
+                addict_engine::view::SHOW_LESS.tr()
             );
             let answer = snapshot.answer.expect("offline answer");
             assert_eq!(answer.word.unwrap().text, "берег");
             assert_eq!(answer.pills, ["банк"]);
-            assert_eq!(answer.source, addict_engine::view::OFFLINE_SOURCE);
+            assert_eq!(answer.source, addict_engine::view::OFFLINE_SOURCE.tr());
             break;
         }
     }
@@ -585,11 +589,11 @@ fn typed_first_run_steps_download_and_start() {
                 && offer
                     .queue
                     .as_ref()
-                    .is_some_and(|rows| rows.iter().any(|row| row.status_text == INSTALLING))
+                    .is_some_and(|rows| rows.iter().any(|row| row.status_text == INSTALLING.tr()))
         })
     });
     let offer = installing.downloads.offer.unwrap();
-    assert_eq!(installing.offer_labels.retry, RETRY);
+    assert_eq!(installing.offer_labels.retry, RETRY.tr());
     let progress = offer.progress.unwrap();
     assert_eq!(progress.step.as_deref(), Some("Installing 1 of 2"));
     assert!(progress.current.starts_with("Installing "));
@@ -600,7 +604,7 @@ fn typed_first_run_steps_download_and_start() {
             .queue
             .unwrap()
             .iter()
-            .any(|row| row.status_text == WAITING)
+            .any(|row| row.status_text == WAITING.tr())
     );
     let texts = offer.first_run.unwrap();
     assert_eq!(texts.how_it_works.len(), 2);
@@ -622,7 +626,7 @@ fn typed_first_run_steps_download_and_start() {
             .queue
             .unwrap()
             .iter()
-            .all(|row| row.status_text == INSTALLED && row.percent == 100)
+            .all(|row| row.status_text == INSTALLED.tr() && row.percent == 100)
     );
     assert!(
         offer

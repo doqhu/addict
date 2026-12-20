@@ -17,6 +17,8 @@ pub struct FatalView {
 pub(crate) struct Lifecycle {
     panel_open: bool,
     quit: Quit,
+    /// The quit that was asked for is a restart.
+    restart: bool,
     pub(crate) writes: HashMap<RequestId, Job>,
 }
 
@@ -46,6 +48,14 @@ impl Model {
         }
     }
 
+    /// A restart is a quit, so it waits for the pending writes too.
+    pub(crate) fn restart_pressed(&mut self) {
+        if self.lifecycle.quit == Quit::Running {
+            self.lifecycle.restart = true;
+        }
+        self.quit_requested();
+    }
+
     pub(crate) fn finish_quit(&mut self, effects: &mut Vec<Effect>) {
         if self.lifecycle.quit == Quit::Requested
             && self.lifecycle.writes.is_empty()
@@ -53,7 +63,11 @@ impl Model {
             && !self.downloads.waiting_for_choice()
         {
             self.lifecycle.quit = Quit::Emitted;
-            effects.push(Effect::Quit);
+            effects.push(if self.lifecycle.restart {
+                Effect::Restart
+            } else {
+                Effect::Quit
+            });
         }
     }
 
@@ -65,9 +79,9 @@ impl Model {
         ViewState {
             revision: self.revision + 1,
             fatal: Some(FatalView {
-                heading: fatal::HEADING.to_owned(),
-                text: fatal::TEXT.to_owned(),
-                restart: fatal::RESTART.to_owned(),
+                heading: fatal::HEADING.tr().to_owned(),
+                text: fatal::TEXT.tr().to_owned(),
+                restart: fatal::RESTART.tr().to_owned(),
             }),
             ..ViewState::default()
         }

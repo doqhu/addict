@@ -1,0 +1,2041 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: crates/addict-app/src/first_run.rs
+msgid "Cancel {name}"
+msgstr "Cancelar {name}"
+
+#: crates/addict-app/src/resident.rs
+msgid "About Addict"
+msgstr "Acerca de Addict"
+
+#: crates/addict-app/src/resident.rs
+msgid "Addict lives in the tray."
+msgstr "Addict está en la bandeja del sistema."
+
+#: crates/addict-app/src/resident.rs
+msgid "Exit"
+msgstr "Salir"
+
+#: crates/addict-app/src/resident.rs
+msgid "Main menu"
+msgstr "Menú principal"
+
+#: crates/addict-app/src/resident.rs
+msgid "Set an absolute XDG_CONFIG_HOME or HOME to locate addict/deepl.key."
+msgstr "Define una ruta absoluta en XDG_CONFIG_HOME o HOME para localizar addict/deepl.key."
+
+#: crates/addict-app/src/resident.rs
+msgid "Settings"
+msgstr "Ajustes"
+
+#: crates/addict-app/src/resident.rs
+msgid "They work in every app."
+msgstr "Funcionan en todas las aplicaciones."
+
+#: crates/addict-app/src/resident.rs
+msgid "no place to save it"
+msgstr "no hay dónde guardarlo"
+
+#: crates/addict-app/src/resident.rs
+msgid "the Screen region shortcut"
+msgstr "el atajo «Región de la pantalla»"
+
+#: crates/addict-app/src/resident.rs
+msgid "the Selection or clipboard shortcut"
+msgstr "el atajo «Selección o portapapeles»"
+
+#: crates/addict-app/src/resident.rs
+msgid "there is no place to save it: set an absolute XDG_CONFIG_HOME or HOME"
+msgstr "no hay dónde guardarlo: define una ruta absoluta en XDG_CONFIG_HOME o HOME"
+
+#: crates/addict-app/src/settings.rs
+msgid "Addict settings"
+msgstr "Ajustes de Addict"
+
+#: crates/addict-app/src/settings.rs
+msgid "Assigned"
+msgstr "Asignado"
+
+#: crates/addict-app/src/settings.rs
+msgid "Bind in Hyprland: {target}"
+msgstr "Asigna en Hyprland: {target}"
+
+#: crates/addict-app/src/settings.rs
+msgid "Binding…"
+msgstr "Registrando…"
+
+#: crates/addict-app/src/settings.rs
+msgid "Configure shortcuts…"
+msgstr "Configurar atajos…"
+
+#: crates/addict-app/src/settings.rs
+msgid "Copied. Paste the lines into ~/.config/hypr/hyprland.lua; Hyprland reloads it on save."
+msgstr "Copiado. Pega las líneas en ~/.config/hypr/hyprland.lua; Hyprland lo recarga al guardar."
+
+#: crates/addict-app/src/settings.rs
+msgid "Copy Hyprland lines"
+msgstr "Copiar líneas para Hyprland"
+
+#: crates/addict-app/src/settings.rs
+msgid "Dictionaries"
+msgstr "Diccionarios"
+
+#: crates/addict-app/src/settings.rs
+msgid "General"
+msgstr "General"
+
+#: crates/addict-app/src/settings.rs
+msgid "Hyprland sets both in hyprland.lua."
+msgstr "Hyprland define ambos en hyprland.lua."
+
+#: crates/addict-app/src/settings.rs
+msgid "In Hyprland"
+msgstr "En Hyprland"
+
+#: crates/addict-app/src/settings.rs
+msgid "Not bound"
+msgstr "No registrado"
+
+#: crates/addict-app/src/settings.rs
+msgid "Saved in"
+msgstr "Guardada en"
+
+#: crates/addict-app/src/settings.rs
+msgid "Shortcuts"
+msgstr "Atajos"
+
+#: crates/addict-app/src/settings.rs
+msgid "The desktop’s dialog sets both."
+msgstr "El diálogo del escritorio define ambos."
+
+#: crates/addict-app/src/settings.rs
+msgid "Unassigned"
+msgstr "Sin asignar"
+
+#: crates/addict-controller/src/downloads.rs
+msgid "The dictionary check did not finish in time."
+msgstr "La comprobación de los diccionarios no terminó a tiempo."
+
+#: crates/addict-controller/src/downloads.rs
+msgid "The dictionary refresh stopped."
+msgstr "Se detuvo la actualización de los diccionarios."
+
+#: crates/addict-controller/src/settings.rs
+msgid "Asking the desktop…"
+msgstr "Consultando al escritorio…"
+
+#: crates/addict-controller/src/settings.rs
+msgid "Removing the key…"
+msgstr "Eliminando la clave…"
+
+#: crates/addict-controller/src/settings.rs
+msgid "Saving the key…"
+msgstr "Guardando la clave…"
+
+#: crates/addict-controller/src/settings.rs
+msgid "the clear did not answer in time"
+msgstr "el borrado no respondió a tiempo"
+
+#: crates/addict-controller/src/settings.rs
+msgid "the clear did not run"
+msgstr "el borrado no se ejecutó"
+
+#: crates/addict-deepl/src/key.rs
+msgid "a DeepL key is one word of printable ASCII, at most {limit} characters"
+msgstr "una clave de DeepL es una sola palabra de ASCII imprimible, de {limit} caracteres como máximo"
+
+#: crates/addict-dictionary/src/sources.rs
+msgid "Dictionary indexes"
+msgstr "Índices de diccionarios"
+
+#: crates/addict-dictionary/src/sources.rs
+msgid "OCR"
+msgstr "OCR"
+
+#: crates/addict-dictionary/src/sources.rs
+msgid "Recordings"
+msgstr "Grabaciones"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot download {name}: it is larger than {limit} bytes"
+msgstr "no se puede descargar {name}: ocupa más de {limit} bytes"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot download {name}: it is {actual} bytes, the manifest says {expected}"
+msgstr "no se puede descargar {name}: ocupa {actual} bytes y el manifiesto indica {expected}"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot download {name}: the server answered HTTP {status}"
+msgstr "no se puede descargar {name}: el servidor respondió HTTP {status}"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot download {name}: {cause}"
+msgstr "no se puede descargar {name}: {cause}"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot install {name}: it is of index format {format}, this version reads {version}"
+msgstr "no se puede instalar {name}: su índice tiene el formato {format} y esta versión lee el {version}"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot install {name}: the checksum does not match: its SHA-256 is {actual}, the manifest says {expected}"
+msgstr "no se puede instalar {name}: la suma de verificación no coincide: su SHA-256 es {actual} y el manifiesto indica {expected}"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot install {name}: the install stopped"
+msgstr "no se puede instalar {name}: la instalación se detuvo"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot install {name}: this version does not know it"
+msgstr "no se puede instalar {name}: esta versión no lo conoce"
+
+#: crates/addict-engine/src/download.rs
+msgid "cannot read {name}: {cause}"
+msgstr "no se puede leer {name}: {cause}"
+
+#: crates/addict-engine/src/view.rs
+msgid "1st"
+msgstr "1.ª"
+
+#: crates/addict-engine/src/view.rs
+msgid "2nd"
+msgstr "2.ª"
+
+#: crates/addict-engine/src/view.rs
+msgid "3rd"
+msgstr "3.ª"
+
+#: crates/addict-engine/src/view.rs
+msgid "A DeepL key is required."
+msgstr "Se necesita una clave de DeepL."
+
+#: crates/addict-engine/src/view.rs
+msgid "Add DeepL key…"
+msgstr "Añadir clave de DeepL…"
+
+#: crates/addict-engine/src/view.rs
+msgid "Also the auxiliary of the periphrastic past: {word} + infinitive = past."
+msgstr "También es el auxiliar del pasado perifrástico: {word} + infinitivo = pasado."
+
+#: crates/addict-engine/src/view.rs
+msgid "Back ({key})"
+msgstr "Atrás ({key})"
+
+#: crates/addict-engine/src/view.rs
+msgid "Cannot connect to DeepL."
+msgstr "No se puede conectar con DeepL."
+
+#: crates/addict-engine/src/view.rs
+msgid "Cannot read the DeepL key file."
+msgstr "No se puede leer el archivo de la clave de DeepL."
+
+#: crates/addict-engine/src/view.rs
+msgid "Capture"
+msgstr "Capturar"
+
+#: crates/addict-engine/src/view.rs
+msgid "Catalan definitions"
+msgstr "Definiciones en catalán"
+
+#: crates/addict-engine/src/view.rs
+msgid "Catalan synonyms of the word"
+msgstr "Sinónimos de la palabra en catalán"
+
+#: crates/addict-engine/src/view.rs
+msgid "Catalan, for the word as a whole:"
+msgstr "Catalán, para la palabra en general:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Click a gloss to look the English word up."
+msgstr "Haz clic en una glosa para buscar la palabra inglesa."
+
+#: crates/addict-engine/src/view.rs
+msgid "Click a gloss to see it in Catalan and look the English word up."
+msgstr "Haz clic en una glosa para verla en catalán y buscar la palabra inglesa."
+
+#: crates/addict-engine/src/view.rs
+msgid "Click a gloss to see it in Russian and look the English word up."
+msgstr "Haz clic en una glosa para verla en ruso y buscar la palabra inglesa."
+
+#: crates/addict-engine/src/view.rs
+msgid "Click a gloss to see it in Spanish and look the English word up."
+msgstr "Haz clic en una glosa para verla en español y buscar la palabra inglesa."
+
+#: crates/addict-engine/src/view.rs
+msgid "Click a sense to see its short explanation and its synonyms."
+msgstr "Haz clic en una acepción para ver su explicación breve y sus sinónimos."
+
+#: crates/addict-engine/src/view.rs
+msgid "Commons file"
+msgstr "Archivo de Commons"
+
+#: crates/addict-engine/src/view.rs
+msgid "Copied"
+msgstr "Copiado"
+
+#: crates/addict-engine/src/view.rs
+msgid "Copy"
+msgstr "Copiar"
+
+#: crates/addict-engine/src/view.rs
+msgid "DeepL does not support translation from this language into {language}."
+msgstr "DeepL no admite la traducción de este idioma al {language}."
+
+#: crates/addict-engine/src/view.rs
+msgid "DeepL rejected the key."
+msgstr "DeepL rechazó la clave."
+
+#: crates/addict-engine/src/view.rs
+msgid "English definitions"
+msgstr "Definiciones en inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "English glosses"
+msgstr "Glosas en inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "English synonyms of the word"
+msgstr "Sinónimos de la palabra en inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "English, for the word as a whole:"
+msgstr "Inglés, para la palabra en general:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Form of"
+msgstr "Forma de"
+
+#: crates/addict-engine/src/view.rs
+msgid "Forward ({key})"
+msgstr "Adelante ({key})"
+
+#: crates/addict-engine/src/view.rs
+msgid "In this sentence"
+msgstr "En esta oración"
+
+#: crates/addict-engine/src/view.rs
+msgid "Look up in English:"
+msgstr "Buscar en inglés:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Looking up…"
+msgstr "Buscando…"
+
+#: crates/addict-engine/src/view.rs
+msgid "More Catalan synonyms"
+msgstr "Más sinónimos en catalán"
+
+#: crates/addict-engine/src/view.rs
+msgid "More English synonyms"
+msgstr "Más sinónimos en inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "More Russian synonyms"
+msgstr "Más sinónimos en ruso"
+
+#: crates/addict-engine/src/view.rs
+msgid "More Spanish synonyms"
+msgstr "Más sinónimos en español"
+
+#: crates/addict-engine/src/view.rs
+msgid "No Catalan-English dictionary is imported."
+msgstr "No hay ningún diccionario catalán-inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Catalan-Russian dictionary is imported."
+msgstr "No hay ningún diccionario catalán-ruso importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Catalan-Spanish dictionary is imported."
+msgstr "No hay ningún diccionario catalán-español importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No English definitions and synonyms: {file} is not imported. Use {download}, or import it through {import}"
+msgstr "Sin definiciones ni sinónimos en inglés: {file} no está importado. Usa {download} o impórtalo con {import}"
+
+#: crates/addict-engine/src/view.rs
+msgid "No English definitions and synonyms: {reason}"
+msgstr "Sin definiciones ni sinónimos en inglés: {reason}"
+
+#: crates/addict-engine/src/view.rs
+msgid "No English-Catalan dictionary is imported (wikdict-en-ca.index)."
+msgstr "No hay ningún diccionario inglés-catalán importado (wikdict-en-ca.index)."
+
+#: crates/addict-engine/src/view.rs
+msgid "No English-Russian dictionary is imported."
+msgstr "No hay ningún diccionario inglés-ruso importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No English-Spanish dictionary is imported (wikdict-en-es.index)."
+msgstr "No hay ningún diccionario inglés-español importado (wikdict-en-es.index)."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Russian translations: {file} is not imported. Use {download}, or import it through {import}"
+msgstr "Sin traducciones al ruso: {file} no está importado. Usa {download} o impórtalo con {import}"
+
+#: crates/addict-engine/src/view.rs
+msgid "No Russian translations: {reason}"
+msgstr "Sin traducciones al ruso: {reason}"
+
+#: crates/addict-engine/src/view.rs
+msgid "No Russian-Catalan dictionary is imported."
+msgstr "No hay ningún diccionario ruso-catalán importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Russian-English dictionary is imported."
+msgstr "No hay ningún diccionario ruso-inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Russian-Spanish dictionary is imported."
+msgstr "No hay ningún diccionario ruso-español importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Spanish-Catalan dictionary is imported."
+msgstr "No hay ningún diccionario español-catalán importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Spanish-English dictionary is imported."
+msgstr "No hay ningún diccionario español-inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No Spanish-Russian dictionary is imported."
+msgstr "No hay ningún diccionario español-ruso importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of Catalan definitions is imported."
+msgstr "No hay ningún diccionario de definiciones en catalán importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of Catalan synonyms is imported."
+msgstr "No hay ningún diccionario de sinónimos en catalán importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of English definitions is imported."
+msgstr "No hay ningún diccionario de definiciones en inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of English glosses is imported."
+msgstr "No hay ningún diccionario de glosas en inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of English synonyms is imported."
+msgstr "No hay ningún diccionario de sinónimos en inglés importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of Russian synonyms is imported."
+msgstr "No hay ningún diccionario de sinónimos en ruso importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of Spanish definitions is imported."
+msgstr "No hay ningún diccionario de definiciones en español importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "No dictionary of Spanish synonyms is imported."
+msgstr "No hay ningún diccionario de sinónimos en español importado."
+
+#: crates/addict-engine/src/view.rs
+msgid "Not in the {chosen} dictionaries: the {found} article."
+msgstr "No está en los diccionarios de {chosen}: este es el artículo en {found}."
+
+#: crates/addict-engine/src/view.rs
+msgid "Nothing is selected or copied. Type or paste the sentence."
+msgstr "No hay nada seleccionado ni copiado. Escribe o pega la oración."
+
+#: crates/addict-engine/src/view.rs
+msgid "Offline dictionary"
+msgstr "Diccionario sin conexión"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online translation is not available."
+msgstr "La traducción en línea no está disponible."
+
+#: crates/addict-engine/src/view.rs
+msgid "Online translation timed out."
+msgstr "La traducción en línea tardó demasiado."
+
+#: crates/addict-engine/src/view.rs
+msgid "Online · DeepL"
+msgstr "En línea · DeepL"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online · DeepL, offline dictionary"
+msgstr "En línea · DeepL, diccionario sin conexión"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online, this definition in Catalan:"
+msgstr "En línea, esta definición en catalán:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online, this definition in English:"
+msgstr "En línea, esta definición en inglés:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online, this definition in Russian:"
+msgstr "En línea, esta definición en ruso:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Online, this definition in Spanish:"
+msgstr "En línea, esta definición en español:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Play the pronunciation"
+msgstr "Reproducir la pronunciación"
+
+#: crates/addict-engine/src/view.rs
+msgid "Playback failed."
+msgstr "No se pudo reproducir."
+
+#: crates/addict-engine/src/view.rs
+msgid "Pronunciations of the word"
+msgstr "Pronunciaciones de la palabra"
+
+#: crates/addict-engine/src/view.rs
+msgid "Retry"
+msgstr "Reintentar"
+
+#: crates/addict-engine/src/view.rs
+msgid "Russian definitions"
+msgstr "Definiciones en ruso"
+
+#: crates/addict-engine/src/view.rs
+msgid "Russian synonyms of the word"
+msgstr "Sinónimos de la palabra en ruso"
+
+#: crates/addict-engine/src/view.rs
+msgid "Russian, for the word as a whole:"
+msgstr "Ruso, para la palabra en general:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Select the whole sentence, not only the word, to see how it is translated there."
+msgstr "Selecciona la oración entera, no solo la palabra, para ver cómo se traduce en ella."
+
+#: crates/addict-engine/src/view.rs
+msgid "Settings → Download dictionaries"
+msgstr "Ajustes → Descargar diccionarios"
+
+#: crates/addict-engine/src/view.rs
+msgid "Settings → Import file…"
+msgstr "Ajustes → Importar archivo…"
+
+#: crates/addict-engine/src/view.rs
+msgid "Short explanation — the dictionary definition of the sense you chose; it is not checked against the sentence:"
+msgstr "Explicación breve: la definición del diccionario para la acepción elegida; no se ha contrastado con la oración:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Show less"
+msgstr "Mostrar menos"
+
+#: crates/addict-engine/src/view.rs
+msgid "Spanish definitions"
+msgstr "Definiciones en español"
+
+#: crates/addict-engine/src/view.rs
+msgid "Spanish synonyms of the word"
+msgstr "Sinónimos de la palabra en español"
+
+#: crates/addict-engine/src/view.rs
+msgid "Spanish, for the word as a whole:"
+msgstr "Español, para la palabra en general:"
+
+#: crates/addict-engine/src/view.rs
+msgid "Synonyms of this sense:"
+msgstr "Sinónimos de esta acepción:"
+
+#: crates/addict-engine/src/view.rs
+msgid "The DeepL key file must have permissions 0600."
+msgstr "El archivo de la clave de DeepL debe tener los permisos 0600."
+
+#: crates/addict-engine/src/view.rs
+msgid "The DeepL quota is exhausted."
+msgstr "Se agotó la cuota de DeepL."
+
+#: crates/addict-engine/src/view.rs
+msgid "The Russian article is not downloaded."
+msgstr "El artículo en ruso no está descargado."
+
+#: crates/addict-engine/src/view.rs
+msgid "The copied text is too long ({chars} characters; the limit is {limit}). Copy one sentence, or type it."
+msgstr "El texto copiado es demasiado largo ({chars} caracteres; el límite es {limit}). Copia una sola oración o escríbela."
+
+#: crates/addict-engine/src/view.rs
+msgid "The definition is translated online. Add a DeepL key in Settings."
+msgstr "La definición se traduce en línea. Añade una clave de DeepL en Ajustes."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionaries are not imported. Use {download}, or import each downloaded file through {import}: {first} and {second}."
+msgstr "Los diccionarios no están importados. Usa {download} o importa cada archivo descargado con {import}: {first} y {second}."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionaries give no synonyms for this word."
+msgstr "Los diccionarios no dan sinónimos de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary gives no synonyms for this sense."
+msgstr "El diccionario no da sinónimos de esta acepción."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Catalan definitions of this word."
+msgstr "El diccionario no tiene definiciones en catalán de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Catalan translation of this word."
+msgstr "El diccionario no tiene traducción al catalán de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no English definitions of this word."
+msgstr "El diccionario no tiene definiciones en inglés de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no English gloss of this word."
+msgstr "El diccionario no tiene ninguna glosa en inglés de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no English translation of this word."
+msgstr "El diccionario no tiene traducción al inglés de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Russian definitions of this word."
+msgstr "El diccionario no tiene definiciones en ruso de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Russian translation of this word."
+msgstr "El diccionario no tiene traducción al ruso de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Spanish definitions of this word."
+msgstr "El diccionario no tiene definiciones en español de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no Spanish translation of this word."
+msgstr "El diccionario no tiene traducción al español de esta palabra."
+
+#: crates/addict-engine/src/view.rs
+msgid "The dictionary has no entry for “{word}”."
+msgstr "El diccionario no tiene ninguna entrada para «{word}»."
+
+#: crates/addict-engine/src/view.rs
+msgid "The language of the text you read"
+msgstr "El idioma del texto que lees"
+
+#: crates/addict-engine/src/view.rs
+msgid "The lookup did not finish."
+msgstr "La búsqueda no terminó."
+
+#: crates/addict-engine/src/view.rs
+msgid "The selected text is too long ({chars} characters; the limit is {limit}). Select one sentence, or type it."
+msgstr "El texto seleccionado es demasiado largo ({chars} caracteres; el límite es {limit}). Selecciona una sola oración o escríbela."
+
+#: crates/addict-engine/src/view.rs
+msgid "The sentence is not translated offline."
+msgstr "La oración no se traduce sin conexión."
+
+#: crates/addict-engine/src/view.rs
+msgid "The sentence is too long to translate."
+msgstr "La oración es demasiado larga para traducirla."
+
+#: crates/addict-engine/src/view.rs
+msgid "The shortcut is not bound."
+msgstr "El atajo no está registrado."
+
+#: crates/addict-engine/src/view.rs
+msgid "The word as a whole:"
+msgstr "La palabra en general:"
+
+#: crates/addict-engine/src/view.rs
+msgid "The word was not looked up: {reason}"
+msgstr "No se buscó la palabra: {reason}"
+
+#: crates/addict-engine/src/view.rs
+msgid "There is no imported dictionary to look “{word}” up in. {recovery}"
+msgstr "No hay ningún diccionario importado donde buscar «{word}». {recovery}"
+
+#: crates/addict-engine/src/view.rs
+msgid "There is no offline dictionary for Russian."
+msgstr "No hay diccionario sin conexión de ruso."
+
+#: crates/addict-engine/src/view.rs
+msgid "There is no offline dictionary for {language}. {recovery}"
+msgstr "No hay diccionario sin conexión de {language}. {recovery}"
+
+#: crates/addict-engine/src/view.rs
+msgid "This recording needs the network."
+msgstr "Esta grabación necesita conexión a la red."
+
+#: crates/addict-engine/src/view.rs
+msgid "Translate definition into Catalan"
+msgstr "Traducir la definición al catalán"
+
+#: crates/addict-engine/src/view.rs
+msgid "Translate definition into English"
+msgstr "Traducir la definición al inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "Translate definition into Russian"
+msgstr "Traducir la definición al ruso"
+
+#: crates/addict-engine/src/view.rs
+msgid "Translate definition into Spanish"
+msgstr "Traducir la definición al español"
+
+#: crates/addict-engine/src/view.rs
+msgid "Translating online…"
+msgstr "Traduciendo en línea…"
+
+#: crates/addict-engine/src/view.rs
+msgid "Type or paste a word, or a sentence to click a word in"
+msgstr "Escribe o pega una palabra, o una oración para hacer clic en una palabra"
+
+#: crates/addict-engine/src/view.rs
+msgid "Use {download}, or import a downloaded dictionary file through {import}"
+msgstr "Usa {download} o importa un archivo de diccionario descargado con {import}"
+
+#: crates/addict-engine/src/view.rs
+msgid "Whole sentence"
+msgstr "Oración completa"
+
+#: crates/addict-engine/src/view.rs
+msgid "With a DeepL key, the word is translated in its sentence."
+msgstr "Con una clave de DeepL, la palabra se traduce en su oración."
+
+#: crates/addict-engine/src/view.rs
+msgid "Without a sentence"
+msgstr "Sin oración"
+
+#: crates/addict-engine/src/view.rs
+msgid "abbreviation"
+msgstr "abreviatura"
+
+#: crates/addict-engine/src/view.rs
+msgid "acronym"
+msgstr "acrónimo"
+
+#: crates/addict-engine/src/view.rs
+msgid "adjective"
+msgstr "adjetivo"
+
+#: crates/addict-engine/src/view.rs
+msgid "adverb"
+msgstr "adverbio"
+
+#: crates/addict-engine/src/view.rs
+msgid "affix"
+msgstr "afijo"
+
+#: crates/addict-engine/src/view.rs
+msgid "article"
+msgstr "artículo"
+
+#: crates/addict-engine/src/view.rs
+msgid "auxiliary verb"
+msgstr "verbo auxiliar"
+
+#: crates/addict-engine/src/view.rs
+msgid "circumfix"
+msgstr "circunfijo"
+
+#: crates/addict-engine/src/view.rs
+msgid "clipboard"
+msgstr "portapapeles"
+
+#: crates/addict-engine/src/view.rs
+msgid "conditional"
+msgstr "condicional simple"
+
+#: crates/addict-engine/src/view.rs
+msgid "conjunction"
+msgstr "conjunción"
+
+#: crates/addict-engine/src/view.rs
+msgid "contraction"
+msgstr "contracción"
+
+#: crates/addict-engine/src/view.rs
+msgid "determiner"
+msgstr "determinante"
+
+#: crates/addict-engine/src/view.rs
+msgid "form"
+msgstr "forma"
+
+#: crates/addict-engine/src/view.rs
+msgid "formal pl"
+msgstr "formal pl."
+
+#: crates/addict-engine/src/view.rs
+msgid "formal sg"
+msgstr "formal sing."
+
+#: crates/addict-engine/src/view.rs
+msgid "future"
+msgstr "futuro simple"
+
+#: crates/addict-engine/src/view.rs
+msgid "gerund"
+msgstr "gerundio"
+
+#: crates/addict-engine/src/view.rs
+msgid "idiom"
+msgstr "modismo"
+
+#: crates/addict-engine/src/view.rs
+msgid "imperative"
+msgstr "imperativo"
+
+#: crates/addict-engine/src/view.rs
+msgid "imperfect"
+msgstr "pretérito imperfecto"
+
+#: crates/addict-engine/src/view.rs
+msgid "indicative"
+msgstr "de indicativo"
+
+#: crates/addict-engine/src/view.rs
+msgid "infix"
+msgstr "infijo"
+
+#: crates/addict-engine/src/view.rs
+msgid "interjection"
+msgstr "interjección"
+
+#: crates/addict-engine/src/view.rs
+msgid "letter"
+msgstr "letra"
+
+#: crates/addict-engine/src/view.rs
+msgid "manual input"
+msgstr "entrada manual"
+
+#: crates/addict-engine/src/view.rs
+msgid "mid|Catalan"
+msgstr "catalán"
+
+#: crates/addict-engine/src/view.rs
+msgid "mid|English"
+msgstr "inglés"
+
+#: crates/addict-engine/src/view.rs
+msgid "mid|Russian"
+msgstr "ruso"
+
+#: crates/addict-engine/src/view.rs
+msgid "mid|Spanish"
+msgstr "español"
+
+#: crates/addict-engine/src/view.rs
+msgid "noun"
+msgstr "sustantivo"
+
+#: crates/addict-engine/src/view.rs
+msgid "numeral"
+msgstr "numeral"
+
+#: crates/addict-engine/src/view.rs
+msgid "particle"
+msgstr "partícula"
+
+#: crates/addict-engine/src/view.rs
+msgid "past participle"
+msgstr "participio pasado"
+
+#: crates/addict-engine/src/view.rs
+msgid "phrase"
+msgstr "frase"
+
+#: crates/addict-engine/src/view.rs
+msgid "pl"
+msgstr "pl."
+
+#: crates/addict-engine/src/view.rs
+msgid "postposition"
+msgstr "posposición"
+
+#: crates/addict-engine/src/view.rs
+msgid "prefix"
+msgstr "prefijo"
+
+#: crates/addict-engine/src/view.rs
+msgid "preposition"
+msgstr "preposición"
+
+#: crates/addict-engine/src/view.rs
+msgid "present"
+msgstr "presente"
+
+#: crates/addict-engine/src/view.rs
+msgid "preterite"
+msgstr "pretérito perfecto simple"
+
+#: crates/addict-engine/src/view.rs
+msgid "pronoun"
+msgstr "pronombre"
+
+#: crates/addict-engine/src/view.rs
+msgid "proper noun"
+msgstr "nombre propio"
+
+#: crates/addict-engine/src/view.rs
+msgid "proverb"
+msgstr "refrán"
+
+#: crates/addict-engine/src/view.rs
+msgid "punctuation"
+msgstr "puntuación"
+
+#: crates/addict-engine/src/view.rs
+msgid "reading the source…"
+msgstr "leyendo el origen…"
+
+#: crates/addict-engine/src/view.rs
+msgid "screen capture (OCR)"
+msgstr "captura de pantalla (OCR)"
+
+#: crates/addict-engine/src/view.rs
+msgid "selection or clipboard"
+msgstr "selección o portapapeles"
+
+#: crates/addict-engine/src/view.rs
+msgid "sg"
+msgstr "sing."
+
+#: crates/addict-engine/src/view.rs
+msgid "subjunctive"
+msgstr "de subjuntivo"
+
+#: crates/addict-engine/src/view.rs
+msgid "suffix"
+msgstr "sufijo"
+
+#: crates/addict-engine/src/view.rs
+msgid "symbol"
+msgstr "símbolo"
+
+#: crates/addict-engine/src/view.rs
+msgid "the Background portal did not answer in time"
+msgstr "el portal Background no respondió a tiempo"
+
+#: crates/addict-engine/src/view.rs
+msgid "the Background portal is not available"
+msgstr "el portal Background no está disponible"
+
+#: crates/addict-engine/src/view.rs
+msgid "the Background portal refused"
+msgstr "el portal Background rechazó la solicitud"
+
+#: crates/addict-engine/src/view.rs
+msgid "the index {index} cannot be read. Use {download}, or import {file} again through {import}"
+msgstr "no se puede leer el índice {index}. Usa {download} o vuelve a importar {file} con {import}"
+
+#: crates/addict-engine/src/view.rs
+msgid "usted"
+msgstr "usted"
+
+#: crates/addict-engine/src/view.rs
+msgid "ustedes"
+msgstr "ustedes"
+
+#: crates/addict-engine/src/view.rs
+msgid "verb"
+msgstr "verbo"
+
+#: crates/addict-engine/src/view.rs
+msgid "vos"
+msgstr "vos"
+
+#: crates/addict-engine/src/view.rs
+msgid "vostè"
+msgstr "vostè"
+
+#: crates/addict-engine/src/view.rs
+msgid "vostès"
+msgstr "vostès"
+
+#: crates/addict-engine/src/view.rs
+msgid "waiting for input"
+msgstr "esperando texto"
+
+#: crates/addict-engine/src/view.rs
+msgid "word in its sentence"
+msgstr "palabra en su oración"
+
+#: crates/addict-engine/src/view.rs
+msgid "word without context"
+msgstr "palabra sin contexto"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} form"
+msgid_plural "{count} forms"
+msgstr[0] "{count} forma"
+msgstr[1] "{count} formas"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} gloss"
+msgid_plural "{count} glosses"
+msgstr[0] "{count} glosa"
+msgstr[1] "{count} glosas"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} meaning"
+msgid_plural "{count} meanings"
+msgstr[0] "{count} significado"
+msgstr[1] "{count} significados"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} meaning not matched to a sense"
+msgid_plural "{count} meanings not matched to a sense"
+msgstr[0] "{count} significado sin acepción asociada"
+msgstr[1] "{count} significados sin acepción asociada"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} more"
+msgstr "{count} más"
+
+#: crates/addict-engine/src/view.rs
+msgid "{count} synonym"
+msgid_plural "{count} synonyms"
+msgstr[0] "{count} sinónimo"
+msgstr[1] "{count} sinónimos"
+
+#: crates/addict-engine/src/view.rs
+msgid "{line} Key file: {path}"
+msgstr "{line} Archivo de la clave: {path}"
+
+#: crates/addict-engine/src/view/about.rs
+msgid "A contextual dictionary for your desktop."
+msgstr "Un diccionario contextual para tu escritorio."
+
+#: crates/addict-engine/src/view/about.rs
+msgid "About"
+msgstr "Acerca de"
+
+#: crates/addict-engine/src/view/about.rs
+msgid "Credits"
+msgstr "Créditos"
+
+#: crates/addict-engine/src/view/about.rs
+msgid "License"
+msgstr "Licencia"
+
+#: crates/addict-engine/src/view/about.rs
+msgid "Source"
+msgstr "Código fuente"
+
+#: crates/addict-engine/src/view/about.rs
+msgid "Version"
+msgstr "Versión"
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "No area was chosen in time."
+msgstr "No se eligió ninguna zona a tiempo."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "No snapshot was taken."
+msgstr "No se tomó ninguna captura."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "Press Capture to try again."
+msgstr "Pulsa Capturar para volver a intentarlo."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "Screen capture is not available here."
+msgstr "La captura de pantalla no está disponible aquí."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "Screen capture permission was denied."
+msgstr "Se denegó el permiso de captura de pantalla."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "The capture did not finish."
+msgstr "La captura no terminó."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "The capture was cancelled."
+msgstr "Se canceló la captura."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "The screen capture failed: {detail}."
+msgstr "La captura de pantalla falló: {detail}."
+
+#: crates/addict-engine/src/view/capture.rs
+msgid "The snapshot file was not found."
+msgstr "No se encontró el archivo de la captura."
+
+#: crates/addict-engine/src/view/fatal.rs
+msgid "Addict encountered an error"
+msgstr "Addict ha sufrido un error"
+
+#: crates/addict-engine/src/view/fatal.rs
+msgid "Restart"
+msgstr "Reiniciar"
+
+#: crates/addict-engine/src/view/fatal.rs
+msgid "Restart Addict to continue."
+msgstr "Reinicia Addict para continuar."
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Cannot choose a dictionary file: the file chooser is unavailable."
+msgstr "No se puede elegir un archivo de diccionario: el selector de archivos no está disponible."
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Cannot choose a dictionary file: {error}"
+msgstr "No se puede elegir un archivo de diccionario: {error}"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Cannot import a dictionary: no absolute data directory is available."
+msgstr "No se puede importar un diccionario: no hay ningún directorio de datos con ruta absoluta."
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Cannot import this file: the file chooser did not provide a local or document-portal path. Choose a downloaded file on this computer."
+msgstr "No se puede importar este archivo: el selector de archivos no dio una ruta local ni del portal de documentos. Elige un archivo descargado en este equipo."
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Choose a downloaded dictionary file…"
+msgstr "Elige un archivo de diccionario descargado…"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Import a dictionary file"
+msgstr "Importar un archivo de diccionario"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Import a downloaded dictionary"
+msgstr "Importar un diccionario descargado"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Import file…"
+msgstr "Importar archivo…"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Imported {file}: {count} headword ({edition}). If this dictionary was already in use, restart Addict to use the new edition."
+msgid_plural "Imported {file}: {count} headwords ({edition}). If this dictionary was already in use, restart Addict to use the new edition."
+msgstr[0] "{file} importado: {count} entrada ({edition}). Si este diccionario ya estaba en uso, reinicia Addict para usar la nueva edición."
+msgstr[1] "{file} importado: {count} entradas ({edition}). Si este diccionario ya estaba en uso, reinicia Addict para usar la nueva edición."
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "Importing dictionary…"
+msgstr "Importando diccionario…"
+
+#: crates/addict-engine/src/view/file_choice.rs
+msgid "The file was imported, but dictionary readiness could not be refreshed: {message}"
+msgstr "El archivo se importó, pero no se pudo actualizar el estado de los diccionarios: {message}"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Addict looks words up in dictionaries kept on this computer. They come from the releases of Addict on GitHub and install one after another; one that fails does not stop the others."
+msgstr "Addict busca las palabras en diccionarios guardados en este equipo. Proceden de las versiones publicadas de Addict en GitHub y se instalan uno tras otro; si uno falla, los demás continúan."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "All Catalan dictionaries are readable. Nothing to download."
+msgstr "Todos los diccionarios de catalán se pueden leer. No hay nada que descargar."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "All English dictionaries are readable. Nothing to download."
+msgstr "Todos los diccionarios de inglés se pueden leer. No hay nada que descargar."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "All Russian dictionaries are readable. Nothing to download."
+msgstr "Todos los diccionarios de ruso se pueden leer. No hay nada que descargar."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "All Spanish dictionaries are readable. Nothing to download."
+msgstr "Todos los diccionarios de español se pueden leer. No hay nada que descargar."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Back"
+msgstr "Atrás"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Cancel all"
+msgstr "Cancelar todo"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Catalan"
+msgstr "Catalán"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Catalan Wiktionary, via DBnary"
+msgstr "Wikcionario en catalán, a través de DBnary"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Close"
+msgstr "Cerrar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Continue"
+msgstr "Continuar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Dictionaries are ready"
+msgstr "Los diccionarios están listos"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Download"
+msgstr "Descargar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Download dictionaries"
+msgstr "Descargar diccionarios"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Download finished"
+msgstr "Descarga finalizada"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Downloading dictionaries"
+msgstr "Descargando diccionarios"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Each dictionary keeps the license of its source, which is written inside its file. About → Credits names every source."
+msgstr "Cada diccionario conserva la licencia de su fuente, que está escrita en su archivo. Acerca de → Créditos nombra todas las fuentes."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "English"
+msgstr "Inglés"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "English Wiktionary, via Kaikki"
+msgstr "Wikcionario en inglés, a través de Kaikki"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Every missing or unreadable dictionary is restored."
+msgstr "Se restauraron todos los diccionarios que faltaban o no se podían leer."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Failed"
+msgstr "Error"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Fetching the dictionary list and checking installed files…"
+msgstr "Obteniendo la lista de diccionarios y comprobando los archivos instalados…"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "First, the language you want words explained in."
+msgstr "Primero, el idioma en el que quieres que se expliquen las palabras."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "For My language: {language} · about {size} MB in all. After this, lookups need no internet."
+msgstr "Para Mi idioma: {language} · unos {size} MB en total. Después, las búsquedas no necesitan internet."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "FreeDict, English → Russian"
+msgstr "FreeDict, inglés → ruso"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "How it works"
+msgstr "Cómo funciona"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Installed"
+msgstr "Instalado"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Installing {name}…"
+msgstr "Instalando {name}…"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Installing {number} of {total}"
+msgstr "Instalando {number} de {total}"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Installing…"
+msgstr "Instalando…"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Look words up offline"
+msgstr "Busca palabras sin conexión"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "My language"
+msgstr "Mi idioma"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "No dictionary is installed yet"
+msgstr "Aún no hay ningún diccionario instalado"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "No dictionary was installed. The download is offered again at the next start."
+msgstr "No se instaló ningún diccionario. La descarga se ofrecerá de nuevo en el próximo inicio."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Not now"
+msgstr "Ahora no"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "One shortcut"
+msgstr "Un atajo"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "One that fails is offered again at the next start."
+msgstr "Los que fallen se ofrecerán de nuevo en el próximo inicio."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Only the dictionaries for this language are downloaded. Settings can change it later."
+msgstr "Solo se descargan los diccionarios de este idioma. Puedes cambiarlo más adelante en Ajustes."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Open English WordNet"
+msgstr "Open English WordNet"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Other"
+msgstr "Otros"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Press {capture} and draw a rectangle to read text from images, videos or PDFs."
+msgstr "Pulsa {capture} y dibuja un rectángulo para leer texto de imágenes, vídeos o PDF."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Reads text from an area you draw"
+msgstr "Lee el texto de la zona que dibujes"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Reads the selected text, or the copied text"
+msgstr "Lee el texto seleccionado o el texto copiado"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Restore missing or unreadable dictionaries"
+msgstr "Restaurar diccionarios que faltan o no se pueden leer"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Russian"
+msgstr "Ruso"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Russian Wiktionary, via Kaikki"
+msgstr "Wikcionario en ruso, a través de Kaikki"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Select a word or a sentence in any app and press {read}. The article opens here, and your app keeps its focus. Esc hides it."
+msgstr "Selecciona una palabra o una oración en cualquier aplicación y pulsa {read}. El artículo se abre aquí y tu aplicación conserva el foco. Esc lo oculta."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Softcatalà thesaurus"
+msgstr "Tesauro de Softcatalà"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Spanish"
+msgstr "Español"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Spanish Wiktionary, via Kaikki"
+msgstr "Wikcionario en español, a través de Kaikki"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Spanish wordnet, Open Multilingual Wordnet"
+msgstr "WordNet en español, Open Multilingual Wordnet"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Start looking up"
+msgstr "Empezar a buscar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Step {number} of 3"
+msgstr "Paso {number} de 3"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "The dictionary download dialog is open."
+msgstr "El diálogo de descarga de diccionarios está abierto."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "The dictionary is installed."
+msgid_plural "All {count} dictionaries are installed."
+msgstr[0] "El diccionario está instalado."
+msgstr[1] "Los {count} diccionarios están instalados."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "The download failed"
+msgstr "La descarga falló"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "The download failed: {error}. It is offered again at the next start."
+msgstr "La descarga falló: {error}. Se ofrecerá de nuevo en el próximo inicio."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "The download failed: {error}. {retry}"
+msgstr "La descarga falló: {error}. {retry}"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "They install one after another. You can close this window; the download goes on, and the window opens again when it ends."
+msgstr "Se instalan uno tras otro. Puedes cerrar esta ventana: la descarga continúa y la ventana se abre de nuevo cuando termina."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Two shortcuts"
+msgstr "Dos atajos"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Waiting"
+msgstr "En espera"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Welcome to Addict"
+msgstr "Te damos la bienvenida a Addict"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Catalan → English"
+msgstr "WikDict, catalán → inglés"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Catalan → Russian"
+msgstr "WikDict, catalán → ruso"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Catalan → Spanish"
+msgstr "WikDict, catalán → español"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, English → Catalan"
+msgstr "WikDict, inglés → catalán"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, English → Spanish"
+msgstr "WikDict, inglés → español"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Russian → Catalan"
+msgstr "WikDict, ruso → catalán"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Russian → English"
+msgstr "WikDict, ruso → inglés"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Russian → Spanish"
+msgstr "WikDict, ruso → español"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Spanish → Catalan"
+msgstr "WikDict, español → catalán"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Spanish → English"
+msgstr "WikDict, español → inglés"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "WikDict, Spanish → Russian"
+msgstr "WikDict, español → ruso"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "Words can now be looked up offline."
+msgstr "Ya se pueden buscar palabras sin conexión."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "You can change it later in Settings."
+msgstr "Puedes cambiarlo más adelante en Ajustes."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "You can change them later in Settings."
+msgstr "Puedes cambiarlos más adelante en Ajustes."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "You can try again through Settings → Download dictionaries."
+msgstr "Puedes intentarlo de nuevo en Ajustes → Descargar diccionarios."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "cannot find the data directory, or the runner is not there"
+msgstr "no se encuentra el directorio de datos o falta el ejecutor de tareas"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "cannot install {name}: {cause}"
+msgstr "no se puede instalar {name}: {cause}"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "dictionary"
+msgid_plural "dictionaries"
+msgstr[0] "diccionario"
+msgstr[1] "diccionarios"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "it did not finish within {minutes} minutes"
+msgstr "no terminó en {minutes} minutos"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "it stopped"
+msgstr "se detuvo"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "language"
+msgid_plural "languages"
+msgstr[0] "idioma"
+msgstr[1] "idiomas"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "the dictionary check did not finish in time"
+msgstr "la comprobación de los diccionarios no terminó a tiempo"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "to download"
+msgstr "por descargar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} cancelled"
+msgid_plural "{count} cancelled"
+msgstr[0] "{count} cancelado"
+msgstr[1] "{count} cancelados"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} dictionary"
+msgid_plural "{count} dictionaries"
+msgstr[0] "{count} diccionario"
+msgstr[1] "{count} diccionarios"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} dictionary to restore"
+msgid_plural "{count} dictionaries to restore"
+msgstr[0] "{count} diccionario por restaurar"
+msgstr[1] "{count} diccionarios por restaurar"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} con error"
+msgstr[1] "{count} con error"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} installed"
+msgid_plural "{count} installed"
+msgstr[0] "{count} instalado"
+msgstr[1] "{count} instalados"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{count} to go"
+msgid_plural "{count} to go"
+msgstr[0] "{count} pendiente"
+msgstr[1] "{count} pendientes"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{credit}. License: {license}."
+msgstr "{credit}. Licencia: {license}."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{dictionaries} · {size} MB"
+msgstr "{dictionaries} · {size} MB"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{done} of {total} MB"
+msgstr "{done} de {total} MB"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{home} Press {read} on any word to start."
+msgstr "{home} Pulsa {read} sobre cualquier palabra para empezar."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{installed} of {total} dictionaries are installed."
+msgstr "Diccionarios instalados: {installed} de {total}."
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{installed} of {total} missing or unreadable dictionaries are restored. {retry}"
+msgstr "Diccionarios restaurados de los que faltaban o no se podían leer: {installed} de {total}. {retry}"
+
+#: crates/addict-engine/src/view/first_run.rs
+msgid "{size} MB"
+msgstr "{size} MB"
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Catalan OCR data is not installed."
+msgstr "Los datos de OCR de catalán no están instalados."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "English OCR data is not installed."
+msgstr "Los datos de OCR de inglés no están instalados."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "No text was recognized."
+msgstr "No se reconoció ningún texto."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Russian OCR data is not installed."
+msgstr "Los datos de OCR de ruso no están instalados."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Spanish OCR data is not installed."
+msgstr "Los datos de OCR de español no están instalados."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Tesseract is not installed."
+msgstr "Tesseract no está instalado."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Text recognition failed: {detail}"
+msgstr "El reconocimiento de texto falló: {detail}"
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Text recognition is not available here."
+msgstr "El reconocimiento de texto no está disponible aquí."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Text recognition took too long."
+msgstr "El reconocimiento de texto tardó demasiado."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "Text recognition was cancelled."
+msgstr "Se canceló el reconocimiento de texto."
+
+#: crates/addict-engine/src/view/recognize.rs
+msgid "{line} Install it with: {hint}"
+msgstr "{line} Instálalo con: {hint}"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "A DeepL key of the Free plan is set."
+msgstr "Hay una clave de DeepL del plan Free."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "A DeepL key of the Pro plan is set."
+msgstr "Hay una clave de DeepL del plan Pro."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "A sentence read by the shortcut is translated online without a click on a word."
+msgstr "Una oración leída con el atajo se traduce en línea sin hacer clic en ninguna palabra."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "An older login entry is active and may open the window at login. Turn this off and on again to replace it."
+msgstr "Hay una entrada de inicio de sesión antigua activa que puede abrir la ventana al iniciar sesión. Desactiva esta opción y vuelve a activarla para reemplazarla."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Binding the shortcut…"
+msgstr "Registrando el atajo…"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "British"
+msgstr "Británica"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Cache"
+msgstr "Caché"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Checking the cache…"
+msgstr "Comprobando la caché…"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Checking…"
+msgstr "Comprobando…"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Choose the keys in the system's dialog."
+msgstr "Elige las teclas en el diálogo del sistema."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Clear cache"
+msgstr "Vaciar caché"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "DeepL key"
+msgstr "Clave de DeepL"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "English spelling"
+msgstr "Ortografía inglesa"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Interface language"
+msgstr "Idioma de la interfaz"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "No place for the key file: set an absolute XDG_CONFIG_HOME or HOME."
+msgstr "No hay lugar para el archivo de la clave: define una ruta absoluta en XDG_CONFIG_HOME o HOME."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Not bound: {detail}"
+msgstr "No registrado: {detail}"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Paste a DeepL key"
+msgstr "Pega una clave de DeepL"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Paste a new key to replace it"
+msgstr "Pega una clave nueva para reemplazarla"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Remove key"
+msgstr "Eliminar clave"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Save key"
+msgstr "Guardar clave"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Saved in {path}"
+msgstr "Guardada en {path}"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Screen region (OCR)"
+msgstr "Región de la pantalla (OCR)"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Selection or clipboard"
+msgstr "Selección o portapapeles"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Shortcut configuration needs a portal session. Retry the connection first."
+msgstr "Para configurar los atajos se necesita una sesión del portal. Primero reintenta la conexión."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Start at login"
+msgstr "Abrir al iniciar sesión"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Startup cannot be changed: the runner is not available."
+msgstr "No se puede cambiar el inicio automático: el ejecutor de tareas no está disponible."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Startup could not be saved ({save}) and could not be turned back off ({revoke}): addict may still start at login. Turn this on and off again to repair it."
+msgstr "No se pudo guardar el inicio automático ({save}) ni volver a desactivarlo ({revoke}): puede que addict siga abriéndose al iniciar sesión. Activa y desactiva de nuevo esta opción para repararlo."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Startup was not changed: {reason}."
+msgstr "No se cambió el inicio automático: {reason}."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Startup was turned back off, as its state could not be saved: {save}."
+msgstr "El inicio automático se volvió a desactivar porque no se pudo guardar su estado: {save}."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "System language"
+msgstr "Idioma del sistema"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The Background portal did not answer in time, and the change may still take effect. Turn this off and on again to repair it."
+msgstr "El portal Background no respondió a tiempo y el cambio aún puede tener efecto. Desactiva esta opción y vuelve a activarla para repararlo."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The DeepL key could not be read from the Keychain."
+msgstr "No se pudo leer la clave de DeepL del llavero."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The cache holds {size}."
+msgstr "La caché ocupa {size}."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The cache is empty."
+msgstr "La caché está vacía."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The cache was not cleared: {reason}"
+msgstr "No se vació la caché: {reason}"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key file cannot be read."
+msgstr "No se puede leer el archivo de la clave."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key file holds no key."
+msgstr "El archivo de la clave no contiene ninguna clave."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key file must have permissions 0600; it was not read."
+msgstr "El archivo de la clave debe tener los permisos 0600; no se ha leído."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key is never shown back here."
+msgstr "La clave nunca se vuelve a mostrar aquí."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key was not removed: {reason}."
+msgstr "No se eliminó la clave: {reason}."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The key was not saved: {reason}."
+msgstr "No se guardó la clave: {reason}."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The new keys are set."
+msgstr "Las nuevas teclas están definidas."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The new language shows after a restart."
+msgstr "El nuevo idioma se mostrará después de reiniciar."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The removal did not answer in time; the line above shows the active key state."
+msgstr "La eliminación no respondió a tiempo; la línea de arriba muestra el estado de la clave activa."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The save did not answer in time; the line above shows the active key state."
+msgstr "El guardado no respondió a tiempo; la línea de arriba muestra el estado de la clave activa."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The saved startup state could not be read."
+msgstr "No se pudo leer el estado guardado del inicio automático."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The shortcut cannot be changed from here: {message}"
+msgstr "El atajo no se puede cambiar desde aquí: {message}"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The size of the cache could not be read."
+msgstr "No se pudo leer el tamaño de la caché."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "The system's dialog configures both shortcuts. Assignments update here immediately."
+msgstr "El diálogo del sistema configura ambos atajos. Las asignaciones se actualizan aquí al instante."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "There is no DeepL key."
+msgstr "No hay ninguna clave de DeepL."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "There is no key file."
+msgstr "No hay archivo de la clave."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "There is no place to save the key."
+msgstr "No hay dónde guardar la clave."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "This shortcut is already used by Addict."
+msgstr "Addict ya usa este atajo."
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Translate sentence at once"
+msgstr "Traducir la oración al instante"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "US"
+msgstr "Estadounidense"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "Unassigned. Choose a key in Configure shortcuts…"
+msgstr "Sin asignar. Elige una tecla en Configurar atajos…"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "the removal did not run"
+msgstr "la eliminación no se ejecutó"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "the request was invalid"
+msgstr "la solicitud no era válida"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "the runner is not available"
+msgstr "el ejecutor de tareas no está disponible"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "the write did not run"
+msgstr "la escritura no se ejecutó"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "there is no place for the key file: set an absolute XDG_CONFIG_HOME or HOME"
+msgstr "no hay lugar para el archivo de la clave: define una ruta absoluta en XDG_CONFIG_HOME o HOME"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "{bytes} bytes"
+msgstr "{bytes} bytes"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "{whole}.{tenth} MB"
+msgstr "{whole},{tenth} MB"
+
+#: crates/addict-engine/src/view/settings.rs
+msgid "{whole}.{tenth} kB"
+msgstr "{whole},{tenth} kB"
+
+#: crates/addict-ffi/src/about.rs
+msgid "Software"
+msgstr "Software"
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "Hyprland sets these keys in its configuration, not through a dialog."
+msgstr "Hyprland define estas teclas en su configuración, no mediante un diálogo."
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "No new keys were chosen. The keys are unchanged."
+msgstr "No se eligieron teclas nuevas. Las teclas no han cambiado."
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "The desktop portal restarted. The keys are unchanged."
+msgstr "El portal del escritorio se reinició. Las teclas no han cambiado."
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "The keys are unchanged."
+msgstr "Las teclas no han cambiado."
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "The keys are unchanged: {message}"
+msgstr "Las teclas no han cambiado: {message}"
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "The new keys work, but they could not be remembered, so the system's dialog returns at the next start: {reason}"
+msgstr "Las nuevas teclas funcionan, pero no se pudieron recordar, así que el diálogo del sistema volverá a aparecer en el próximo inicio: {reason}"
+
+#: crates/addict-platform/src/shortcut.rs
+msgid "there is no configuration directory"
+msgstr "no hay ningún directorio de configuración"
+
+#: crates/addict-platform/src/startup.rs
+msgid "Start Addict silently when you log in"
+msgstr "Abrir Addict en segundo plano al iniciar sesión"
+
+#: crates/addict-platform/src/tray.rs
+msgid "Show"
+msgstr "Mostrar"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Addict, update available"
+msgstr "Addict, actualización disponible"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Check for Updates…"
+msgstr "Buscar actualizaciones…"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Cut"
+msgstr "Cortar"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Edit"
+msgstr "Edición"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Paste"
+msgstr "Pegar"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Quit Addict"
+msgstr "Salir de Addict"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Redo"
+msgstr "Rehacer"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Settings…"
+msgstr "Ajustes…"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Undo"
+msgstr "Deshacer"
+
+#: macos/Addict/AppDelegate.swift
+msgid "Update available…"
+msgstr "Actualización disponible…"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Allow Accessibility…"
+msgstr "Permitir Accesibilidad…"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Allow Screen Recording…"
+msgstr "Permitir Grabación de pantalla…"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "It's in the list that opens."
+msgstr "Está en la lista que se abre."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "It's in the list that opens. Then press {shortcut} again on your selection."
+msgstr "Está en la lista que se abre. Después, pulsa {shortcut} otra vez sobre tu selección."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Let Addict read an area of the screen"
+msgstr "Permite que Addict lea una zona de la pantalla"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Let Addict read what you select"
+msgstr "Permite que Addict lea lo que seleccionas"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Look up copied text"
+msgstr "Buscar el texto copiado"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Open System Settings"
+msgstr "Abrir Ajustes del Sistema"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Restart Addict"
+msgstr "Reiniciar Addict"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Screen Recording is on. Restart Addict once so macOS lets it read the screen."
+msgstr "Grabación de pantalla está activada. Reinicia Addict una vez para que macOS le permita leer la pantalla."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "The Addict row with its switch turned on"
+msgstr "La fila de Addict con su interruptor activado"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture."
+msgstr "Para leer el texto de la zona que dibujas, macOS necesita que des permiso a Addict una vez en Grabación de pantalla. Addict mira solo esa zona, en este Mac, y no guarda ninguna imagen."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut."
+msgstr "Para leer la palabra que seleccionaste en otra aplicación, macOS necesita que des permiso a Addict una vez en Accesibilidad. Addict lee solo la selección, y solo cuando pulsas el atajo."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Turn on the switch next to Addict"
+msgstr "Activa el interruptor junto a Addict"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Until then, copy the text with ⌘C and look it up from the clipboard."
+msgstr "Mientras tanto, copia el texto con ⌘C y búscalo desde el portapapeles."
+
+#: macos/Addict/Profile.swift
+msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
+msgstr "Addict pide cada permiso, con una explicación, la primera vez que usas Leer o Capturar: Accesibilidad para leer la selección y Grabación de pantalla para leer una zona. Addict lee solo lo que seleccionas o dibujas, en este Mac."
+
+#: macos/Addict/Profile.swift
+msgid "Addict lives in the menu bar."
+msgstr "Addict está en la barra de menús."
+
+#: macos/Addict/Profile.swift
+msgid "Click a shortcut and press new keys. They work in every app."
+msgstr "Haz clic en un atajo y pulsa las teclas nuevas. Funcionan en todas las aplicaciones."
+
+#: macos/Addict/Profile.swift
+msgid "Saved in the Keychain."
+msgstr "Guardada en el llavero."
+
+#: macos/Addict/Profile.swift
+msgid "They work in every app. Keep these or click one and press new keys."
+msgstr "Funcionan en todas las aplicaciones. Consérvalos o haz clic en uno y pulsa las teclas nuevas."
+
+#: macos/Addict/SettingsWindow.swift
+msgid "Check Now"
+msgstr "Buscar ahora"
+
+#: macos/Addict/SettingsWindow.swift
+msgid "Check for updates automatically"
+msgstr "Buscar actualizaciones automáticamente"
+
+#: macos/Addict/SettingsWindow.swift
+msgid "Updates"
+msgstr "Actualizaciones"
+
+#: macos/Addict/SettingsWindow.swift
+msgid "When a new version is out, a dot appears on the menu-bar icon. Nothing opens on its own."
+msgstr "Cuando hay una versión nueva, aparece un punto en el icono de la barra de menús. Nada se abre por sí solo."
+
+#: macos/Addict/Shortcuts.swift
+msgid "Could not register {shortcuts}."
+msgstr "No se pudo registrar {shortcuts}."
+
+#: macos/Addict/Updater.swift
+msgid "Version {version} · Last checked today at {time}"
+msgstr "Versión {version} · Última comprobación: hoy, {time}"
+
+#: macos/Addict/Updater.swift
+msgid "Version {version} · Last checked yesterday at {time}"
+msgstr "Versión {version} · Última comprobación: ayer, {time}"
+
+#: macos/Addict/Updater.swift
+msgid "Version {version} · Last checked {date} at {time}"
+msgstr "Versión {version} · Última comprobación: {date}, {time}"
+
+#: macos/Addict/Updater.swift
+msgid "Version {version} · Not checked yet"
+msgstr "Versión {version} · Sin comprobar todavía"

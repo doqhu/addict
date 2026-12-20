@@ -697,7 +697,8 @@ final class LookupBridgeTests: XCTestCase {
             ),
             facts: StartupFacts(
                 accessibility: .denied, screenRecording: .denied, key: .failed(failure: .missing),
-                recording: false, release: "fixture-release", loginItem: nil, bindings: nil
+                recording: false, release: "fixture-release", loginItem: nil, bindings: nil,
+                interface: Interface(choice: .system, system: .en)
             ),
             renderer: renderer
         )

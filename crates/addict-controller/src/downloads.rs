@@ -3,6 +3,7 @@
 mod first_run;
 pub use first_run::path as first_run_choice_path;
 
+use addict_core::tr;
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 
 use addict_core::dirs::Dirs;
@@ -366,12 +367,13 @@ impl Model {
             Outcome::Finished(Ok(indexes)) => (Ok(()), self.observe_indexes(generation, indexes)),
             Outcome::Finished(Err(error)) => (Err(error), false),
             Outcome::TimedOut => (
-                Err("The dictionary check did not finish in time.".to_owned()),
+                Err(tr!("The dictionary check did not finish in time.").to_owned()),
                 false,
             ),
-            Outcome::Cancelled | Outcome::Panicked => {
-                (Err("The dictionary refresh stopped.".to_owned()), false)
-            }
+            Outcome::Cancelled | Outcome::Panicked => (
+                Err(tr!("The dictionary refresh stopped.").to_owned()),
+                false,
+            ),
         };
         for refresh in std::mem::take(&mut self.downloads.awaiting_refresh) {
             match refresh {
@@ -513,14 +515,14 @@ impl Model {
             let read = current.bindings.clipboard.as_deref();
             let capture = current.bindings.screenshot.as_deref();
             let mut shortcuts = vec![FirstRunShortcut {
-                title: settings::READ_SHORTCUT,
-                description: view::READ_DESCRIPTION,
+                title: settings::READ_SHORTCUT.tr(),
+                description: view::READ_DESCRIPTION.tr(),
                 binding: settings::trigger_text(&current.binding, read),
             }];
             if self.platform.has_capture {
                 shortcuts.push(FirstRunShortcut {
-                    title: settings::CAPTURE_SHORTCUT,
-                    description: view::CAPTURE_DESCRIPTION,
+                    title: settings::CAPTURE_SHORTCUT.tr(),
+                    description: view::CAPTURE_DESCRIPTION.tr(),
                     binding: settings::trigger_text(&current.binding, capture),
                 });
             }
@@ -577,7 +579,7 @@ impl Model {
             presented: recovery,
         };
         if recovery {
-            self.downloads.settings_line(false, view::DIALOG_OPEN);
+            self.downloads.settings_line(false, view::DIALOG_OPEN.tr());
         }
     }
 
@@ -641,7 +643,7 @@ impl Model {
         }
         let Some(dir) = self.downloads.dirs.data.clone() else {
             self.downloads
-                .settings_line(false, view::recovery_failed_text(view::NO_PLACE));
+                .settings_line(false, view::recovery_failed_text(view::NO_PLACE.tr()));
             return true;
         };
         let id = self.next_request();
@@ -661,7 +663,7 @@ impl Model {
         );
         self.downloads.view.offer = None;
         self.downloads.first_run = FirstRun::Recovering(crate::Active { id, _job: job });
-        self.downloads.settings_line(true, view::FETCHING);
+        self.downloads.settings_line(true, view::FETCHING.tr());
         true
     }
 
@@ -682,8 +684,10 @@ impl Model {
             }
             Outcome::Finished(Ok(_)) => view::nothing_text(self.settings.my_language),
             Outcome::Finished(Err(error)) => view::recovery_failed_text(&error),
-            Outcome::TimedOut => view::recovery_failed_text(view::RECOVERY_TIMEOUT),
-            Outcome::Cancelled | Outcome::Panicked => view::recovery_failed_text(view::STOPPED),
+            Outcome::TimedOut => view::recovery_failed_text(view::RECOVERY_TIMEOUT.tr()),
+            Outcome::Cancelled | Outcome::Panicked => {
+                view::recovery_failed_text(view::STOPPED.tr())
+            }
         };
         self.downloads.settings_line(false, line);
         true
@@ -759,12 +763,15 @@ impl Model {
         }
         let mut queue = view::Queue::new(offer.listed.clone());
         let failure = self.downloads.dirs.data.is_none().then(|| {
-            eprintln!("addict: the dictionary download failed: {}", view::NO_PLACE);
+            eprintln!(
+                "addict: the dictionary download failed: {}",
+                view::NO_PLACE.tr()
+            );
             queue.cancel_all();
             if offer.recovery {
-                view::recovery_failed_text(view::NO_PLACE)
+                view::recovery_failed_text(view::NO_PLACE.tr())
             } else {
-                view::failed_text(view::NO_PLACE)
+                view::failed_text(view::NO_PLACE.tr())
             }
         });
         offer.phase = OfferPhase::Installing(queue);
@@ -830,7 +837,7 @@ impl Model {
                     .map_err(|error| error.to_string())?;
                 refreshed
                     .await
-                    .map_err(|_| "The dictionary refresh stopped.".to_owned())??;
+                    .map_err(|_| tr!("The dictionary refresh stopped.").to_owned())??;
                 Ok(path)
             },
             move |outcome| {
@@ -852,7 +859,7 @@ impl Model {
             unreachable!()
         };
         let (heading, text, complete) = if let Some(text) = failure {
-            (view::FAILED_HEADING, text, false)
+            (view::FAILED_HEADING.tr(), text, false)
         } else {
             let text = if offer.recovery {
                 view::recovery_summary_text(&queue)
@@ -936,7 +943,7 @@ impl Model {
         let result = match outcome {
             Outcome::Finished(result) => result.map(drop),
             Outcome::TimedOut => Err(view::late_text(self.downloads.limits.download)),
-            Outcome::Cancelled | Outcome::Panicked => Err(view::STOPPED.to_owned()),
+            Outcome::Cancelled | Outcome::Panicked => Err(view::STOPPED.tr().to_owned()),
         };
         if let Err(error) = &result {
             eprintln!(

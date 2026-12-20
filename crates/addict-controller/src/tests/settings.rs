@@ -297,13 +297,13 @@ fn a_key_save_deadline_cancels_then_a_late_result_is_ignored() {
     let (view, effects) = shell.next();
     assert_eq!(effects, [Effect::Cancel(id)]);
     assert_eq!(view.settings.key, KeyState::Free);
-    assert_eq!(view.settings.key_line, SAVE_UNANSWERED);
+    assert_eq!(view.settings.key_line, SAVE_UNANSWERED.tr());
     assert_eq!(view.settings.key, KeyState::Free);
     shell.dispatch(Event::KeyStored {
         id,
         result: Err(Ended::Shell(KeyStoreFailure::Cancelled)),
     });
-    assert_eq!(marker(&mut shell).settings.key_line, SAVE_UNANSWERED);
+    assert_eq!(marker(&mut shell).settings.key_line, SAVE_UNANSWERED.tr());
 }
 
 #[test]
@@ -354,14 +354,17 @@ fn a_login_deadline_cancels_and_an_unfinished_change_says_so() {
     let id = *id;
     let (view, effects) = shell.next();
     assert_eq!(effects, [Effect::Cancel(id)]);
-    assert_eq!(view.settings.login_line, STARTUP_TIMED_OUT);
+    assert_eq!(view.settings.login_line, STARTUP_TIMED_OUT.tr());
     assert!(view.settings.login_sensitive);
     shell.dispatch(Event::LoginItemSet {
         id,
         result: Ok(StartupEnd::Done(false)),
         runner_missing: false,
     });
-    assert_eq!(marker(&mut shell).settings.login_line, STARTUP_TIMED_OUT);
+    assert_eq!(
+        marker(&mut shell).settings.login_line,
+        STARTUP_TIMED_OUT.tr()
+    );
 
     shell.dispatch(Event::LoginItemToggled(true));
     let (_, effects) = shell.next();
@@ -418,7 +421,7 @@ fn opening_settings_reads_the_login_item_and_the_cache_again() {
     assert!(view.settings.login_on && view.settings.login_sensitive);
     assert_eq!(
         view.settings.login_line,
-        addict_engine::view::STARTUP_LEGACY
+        addict_engine::view::STARTUP_LEGACY.tr()
     );
     assert!(view.settings.cache_line.is_empty());
 
@@ -472,14 +475,20 @@ fn shortcut_changes_move_the_binding_and_the_line() {
     assert_eq!(view.settings.binding, Binding::Bound);
     assert_eq!(view.settings.bindings, bindings);
     assert!(view.settings.rebinding);
-    assert_eq!(view.settings.status_line, addict_engine::view::REBINDING);
+    assert_eq!(
+        view.settings.status_line,
+        addict_engine::view::REBINDING.tr()
+    );
 
     let (view, _) = step(
         &mut shell,
         Event::ShortcutChanged(ShortcutState::Bound(bindings.clone())),
     );
     assert_eq!(view.settings.bindings, bindings);
-    assert_eq!(view.settings.status_line, addict_engine::view::REBINDING);
+    assert_eq!(
+        view.settings.status_line,
+        addict_engine::view::REBINDING.tr()
+    );
 
     let (view, _) = step(
         &mut shell,
@@ -582,7 +591,7 @@ fn reopening_settings_keeps_a_pending_login_change_and_the_rebind_line() {
     assert!(!view.settings.login_sensitive);
     assert!(view.settings.login_on);
     assert!(!effects.contains(&Effect::ReadLoginItem));
-    assert_eq!(view.settings.status_line, REBINDING);
+    assert_eq!(view.settings.status_line, REBINDING.tr());
     assert_eq!(view.settings.key_entry_clears, 1);
     // Once the rebind ends, a reopening has no line to keep.
     step(
@@ -607,7 +616,7 @@ fn a_missing_runner_is_said_on_both_login_events() {
     .0;
     assert!(view.settings.runner_missing);
     assert!(!view.settings.login_sensitive);
-    assert_eq!(view.settings.login_line, STARTUP_NO_RUNNER);
+    assert_eq!(view.settings.login_line, STARTUP_NO_RUNNER.tr());
 
     let (_, effects) = step(&mut shell, Event::LoginItemToggled(true));
     let [Effect::SetLoginItem { id, .. }] = effects.as_slice() else {
@@ -624,7 +633,7 @@ fn a_missing_runner_is_said_on_both_login_events() {
     )
     .0;
     assert!(!view.settings.login_on, "the switch keeps its old state");
-    assert_eq!(view.settings.login_line, STARTUP_NO_RUNNER);
+    assert_eq!(view.settings.login_line, STARTUP_NO_RUNNER.tr());
 }
 
 #[test]
@@ -639,7 +648,7 @@ fn an_unreadable_login_item_says_so() {
         },
     )
     .0;
-    assert_eq!(view.settings.login_line, STARTUP_UNREAD);
+    assert_eq!(view.settings.login_line, STARTUP_UNREAD.tr());
     assert!(view.settings.login_sensitive);
 }
 
@@ -666,7 +675,7 @@ fn retry_and_configure_only_run_in_the_right_binding_state() {
     let view = step(&mut shell, Event::ConfigurePressed).0;
     assert_eq!(
         view.settings.status_line,
-        addict_engine::view::CHANGE_UNBOUND
+        addict_engine::view::CHANGE_UNBOUND.tr()
     );
 
     let view = step(
@@ -681,7 +690,7 @@ fn retry_and_configure_only_run_in_the_right_binding_state() {
     let (view, _) = step(&mut shell, Event::ConfigurePressed);
     assert_eq!(
         view.settings.status_line,
-        addict_engine::view::CHANGE_UNBOUND
+        addict_engine::view::CHANGE_UNBOUND.tr()
     );
 
     step(
@@ -831,7 +840,7 @@ fn every_login_end_restores_the_state_confirmed_before_the_toggle() {
         (
             Err(Ended::DeadlinePassed),
             false,
-            STARTUP_TIMED_OUT.to_owned(),
+            STARTUP_TIMED_OUT.tr().to_owned(),
         ),
         (Err(Ended::Unfinished), false, startup_unfinished_text()),
     ];
@@ -901,14 +910,17 @@ fn a_controller_login_deadline_cancels_and_restores_the_switch() {
     let id = *id;
     let (view, effects) = shell.next();
     assert_eq!(effects, [Effect::Cancel(id)]);
-    assert_eq!(view.settings.login_line, STARTUP_TIMED_OUT);
+    assert_eq!(view.settings.login_line, STARTUP_TIMED_OUT.tr());
     assert!(!view.settings.login_on, "no change was confirmed");
     shell.dispatch(Event::LoginItemSet {
         id,
         result: Ok(StartupEnd::Done(true)),
         runner_missing: false,
     });
-    assert_eq!(marker(&mut shell).settings.login_line, STARTUP_TIMED_OUT);
+    assert_eq!(
+        marker(&mut shell).settings.login_line,
+        STARTUP_TIMED_OUT.tr()
+    );
 }
 
 #[test]
@@ -917,7 +929,7 @@ fn a_no_place_key_save_ignores_the_invalid_key() {
     ready(&mut shell);
     let (view, effects) = step(&mut shell, Event::SaveKey(Err(WriteError::Invalid)));
     assert!(effects.is_empty());
-    assert_eq!(view.settings.key_line, save_text(Err(NO_KEY_PLACE)));
+    assert_eq!(view.settings.key_line, save_text(Err(NO_KEY_PLACE.tr())));
 }
 
 #[test]
@@ -973,7 +985,7 @@ fn a_stale_login_read_after_a_change_is_ignored_until_settings_opens_again() {
     // The cache refresh from opening Settings can render before the login read.
     let view = shell.wait_for(|view| view.settings.login_sensitive);
     assert!(view.settings.login_on);
-    assert_eq!(view.settings.login_line, STARTUP_LEGACY);
+    assert_eq!(view.settings.login_line, STARTUP_LEGACY.tr());
 }
 
 #[test]
@@ -1292,9 +1304,9 @@ fn a_remove_deadline_cancels_and_ignores_its_late_answer() {
     let id = remove_key(&mut shell);
     let (view, effects) = shell.next();
     assert_eq!(effects, [Effect::Cancel(id)]);
-    assert_eq!(view.settings.key_line, REMOVE_UNANSWERED);
+    assert_eq!(view.settings.key_line, REMOVE_UNANSWERED.tr());
     shell.dispatch(Event::KeyRemoved { id, result: Ok(()) });
-    assert_eq!(marker(&mut shell).settings.key_line, REMOVE_UNANSWERED);
+    assert_eq!(marker(&mut shell).settings.key_line, REMOVE_UNANSWERED.tr());
 }
 
 #[test]

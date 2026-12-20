@@ -80,6 +80,7 @@ pub(super) fn linux_facts() -> StartFacts {
         },
         login_item: None,
         bindings: None,
+        interface: Default::default(),
     }
 }
 

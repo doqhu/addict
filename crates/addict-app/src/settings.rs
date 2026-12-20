@@ -15,6 +15,8 @@
 //! showing the window calls no portal. The texts are plain functions of the
 //! state, so that they can be tested without a display.
 
+use addict_core::{i18n::Msg, msg, tr};
+use addict_engine::{ui_language::InterfaceChoice, view::fatal};
 use std::{cell::Cell, future::Future, path::Path, rc::Rc};
 
 use addict_controller::SettingsView;
@@ -81,14 +83,14 @@ where
 }
 
 /// The line beside Configure shortcuts.
-const CONFIGURE_HINT: &str = "The desktop\u{2019}s dialog sets both.";
+const CONFIGURE_HINT: Msg = msg!("The desktop’s dialog sets both.");
 
 /// The line beside Copy Hyprland lines.
-const HYPRLAND_HINT: &str = "Hyprland sets both in hyprland.lua.";
+const HYPRLAND_HINT: Msg = msg!("Hyprland sets both in hyprland.lua.");
 
 /// The line once the Hyprland lines are on the clipboard.
-pub const HYPRLAND_COPIED: &str =
-    "Copied. Paste the lines into ~/.config/hypr/hyprland.lua; Hyprland reloads it on save.";
+pub const HYPRLAND_COPIED: Msg =
+    msg!("Copied. Paste the lines into ~/.config/hypr/hyprland.lua; Hyprland reloads it on save.");
 
 /// What Hyprland's `global` dispatcher names for the shortcut `id`.
 pub fn hyprland_target(id: &str) -> String {
@@ -106,8 +108,8 @@ pub fn hyprland_texts(
     let described = trigger.is_some_and(|trigger| !trigger.trim().is_empty());
     (matches!(binding, Binding::Bound) && !described).then(|| {
         (
-            format!("Bind in Hyprland: {}", hyprland_target(id)),
-            ("In Hyprland", "pending"),
+            tr!("Bind in Hyprland: {target}", target = hyprland_target(id)),
+            (tr!("In Hyprland"), "pending"),
         )
     })
 }
@@ -188,11 +190,11 @@ fn accelerator_keys(accelerator: &str) -> Option<Vec<String>> {
 pub fn badge(binding: &Binding, trigger: Option<&str>) -> (&'static str, &'static str) {
     match binding {
         Binding::Bound if trigger.is_some_and(|trigger| !trigger.trim().is_empty()) => {
-            ("Assigned", "good")
+            (tr!("Assigned"), "good")
         }
-        Binding::Bound => ("Unassigned", "pending"),
-        Binding::Attempting => ("Binding…", "pending"),
-        Binding::NotBound { .. } => ("Not bound", "bad"),
+        Binding::Bound => (tr!("Unassigned"), "pending"),
+        Binding::Attempting => (tr!("Binding…"), "pending"),
+        Binding::NotBound { .. } => (tr!("Not bound"), "bad"),
     }
 }
 
@@ -335,6 +337,12 @@ pub struct Settings {
     my_language: gtk::DropDown,
     /// Set while the code, not the user, moves the choice.
     my_language_rendering: Rc<Cell<bool>>,
+    /// The Interface language choice.
+    interface: gtk::DropDown,
+    /// Set while the code, not the user, moves the choice.
+    interface_rendering: Rc<Cell<bool>>,
+    /// The offer to restart, shown while another language is chosen.
+    interface_restart: gtk::Box,
     /// The English spelling row, shown only while English is my language.
     english_row: gtk::Box,
     /// The English spelling choice.
@@ -414,18 +422,18 @@ pub(crate) fn shortcut_configuration(
     let hyprland = owner == KeyOwner::Hyprland;
     let change = gtk::Button::builder()
         .label(if hyprland {
-            "Copy Hyprland lines"
+            tr!("Copy Hyprland lines")
         } else {
-            "Configure shortcuts…"
+            tr!("Configure shortcuts…")
         })
         .valign(gtk::Align::Center)
         .css_classes(["settings-button"])
         .build();
     let configure_hint = label(
         if hyprland {
-            HYPRLAND_HINT
+            HYPRLAND_HINT.tr()
         } else {
-            CONFIGURE_HINT
+            CONFIGURE_HINT.tr()
         },
         &["hint"],
     );
@@ -440,7 +448,7 @@ pub(crate) fn shortcut_configuration(
         let copied = status.clone();
         change.connect_clicked(move |button| {
             button.clipboard().set_text(&hyprland_snippet());
-            say_in(&copied, HYPRLAND_COPIED);
+            say_in(&copied, HYPRLAND_COPIED.tr());
         });
     } else {
         change.connect_clicked(move |_| on_change());
@@ -466,6 +474,8 @@ impl Settings {
     /// `on_english` with the spelling the user chooses in English spelling;
     /// `on_at_once` with the state the user moves Translate sentence at once
     /// to.
+    /// `on_interface` with the language the user chooses for the interface,
+    /// and `on_restart` when they accept to restart for it.
     /// `on_import` and `on_download` send the dictionary actions.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -479,11 +489,13 @@ impl Settings {
         on_my_language: impl Fn(Source) + 'static,
         on_english: impl Fn(English) + 'static,
         on_at_once: impl Fn(bool) + 'static,
+        on_interface: impl Fn(InterfaceChoice) + 'static,
+        on_restart: impl Fn() + 'static,
         on_import: impl Fn() + 'static,
         on_download: impl Fn() + 'static,
     ) -> Self {
-        let clipboard = ShortcutRow::new(READ_SHORTCUT, SHORTCUT_ID, owner);
-        let screenshot = ShortcutRow::new(CAPTURE_SHORTCUT, SCREENSHOT_ID, owner);
+        let clipboard = ShortcutRow::new(READ_SHORTCUT.tr(), SHORTCUT_ID, owner);
+        let screenshot = ShortcutRow::new(CAPTURE_SHORTCUT.tr(), SCREENSHOT_ID, owner);
         let (configure_line, change, status) = shortcut_configuration(owner, on_change);
 
         let key_icon = gtk::Image::builder().valign(gtk::Align::Center).build();
@@ -503,7 +515,7 @@ impl Settings {
             .css_classes(["key"])
             .build();
         let save = gtk::Button::builder()
-            .label(SAVE_KEY)
+            .label(SAVE_KEY.tr())
             .sensitive(false)
             .css_classes(["save"])
             .build();
@@ -544,7 +556,7 @@ impl Settings {
             .build();
         match key_file {
             Some(path) => {
-                key_file_row.append(&label("Saved in", &["hint"]));
+                key_file_row.append(&label(tr!("Saved in"), &["hint"]));
                 let path = label(&path.display().to_string(), &["path"]);
                 path.set_selectable(true);
                 path.set_wrap_mode(gtk::pango::WrapMode::Char);
@@ -558,7 +570,7 @@ impl Settings {
         cache_size.set_hexpand(true);
         cache_size.set_valign(gtk::Align::Center);
         let clear = gtk::Button::builder()
-            .label(CLEAR_CACHE)
+            .label(CLEAR_CACHE.tr())
             .valign(gtk::Align::Center)
             .css_classes(["settings-button"])
             .build();
@@ -577,7 +589,7 @@ impl Settings {
             .valign(gtk::Align::Center)
             .sensitive(false)
             .build();
-        startup.update_property(&[gtk::accessible::Property::Label(START_AT_LOGIN)]);
+        startup.update_property(&[gtk::accessible::Property::Label(START_AT_LOGIN.tr())]);
         let startup_rendering = Rc::new(Cell::new(false));
         let rendering = startup_rendering.clone();
         startup.connect_state_set(move |_, wanted| {
@@ -586,7 +598,7 @@ impl Settings {
             }
             glib::Propagation::Stop
         });
-        let startup_name = label(START_AT_LOGIN, &[]);
+        let startup_name = label(START_AT_LOGIN.tr(), &[]);
         startup_name.set_hexpand(true);
         startup_name.set_valign(gtk::Align::Center);
         let startup_row = gtk::Box::builder()
@@ -603,7 +615,7 @@ impl Settings {
             .valign(gtk::Align::Center)
             .active(addict_engine::at_once::DEFAULT)
             .build();
-        at_once.update_property(&[gtk::accessible::Property::Label(AT_ONCE_NAME)]);
+        at_once.update_property(&[gtk::accessible::Property::Label(AT_ONCE_NAME.tr())]);
         let at_once_rendering = Rc::new(Cell::new(false));
         let rendering = at_once_rendering.clone();
         at_once.connect_active_notify(move |switch| {
@@ -611,7 +623,7 @@ impl Settings {
                 on_at_once(switch.is_active());
             }
         });
-        let at_once_name = label(AT_ONCE_NAME, &[]);
+        let at_once_name = label(AT_ONCE_NAME.tr(), &[]);
         at_once_name.set_hexpand(true);
         at_once_name.set_valign(gtk::Align::Center);
         let at_once_line = gtk::Box::builder()
@@ -620,11 +632,11 @@ impl Settings {
             .build();
         at_once_line.append(&at_once_name);
         at_once_line.append(&at_once);
-        let at_once_hint = label(AT_ONCE_HINT, &["hint"]);
+        let at_once_hint = label(AT_ONCE_HINT.tr(), &["hint"]);
 
         let my_language = gtk::DropDown::from_strings(&my_language_names());
         my_language.set_valign(gtk::Align::Center);
-        my_language.update_property(&[gtk::accessible::Property::Label(MY_LANGUAGE)]);
+        my_language.update_property(&[gtk::accessible::Property::Label(MY_LANGUAGE.tr())]);
         // Before the handler is connected: the start is not a choice.
         my_language.set_selected(
             Source::ALL
@@ -641,7 +653,7 @@ impl Settings {
                 on_my_language(*chosen);
             }
         });
-        let my_language_name = label(MY_LANGUAGE, &[]);
+        let my_language_name = label(MY_LANGUAGE.tr(), &[]);
         my_language_name.set_hexpand(true);
         my_language_name.set_valign(gtk::Align::Center);
         let my_language_row = gtk::Box::builder()
@@ -651,9 +663,41 @@ impl Settings {
         my_language_row.append(&my_language_name);
         my_language_row.append(&my_language);
 
+        let interface = gtk::DropDown::from_strings(&interface_names());
+        interface.set_valign(gtk::Align::Center);
+        interface.update_property(&[gtk::accessible::Property::Label(INTERFACE_LANGUAGE.tr())]);
+        let interface_rendering = Rc::new(Cell::new(false));
+        let rendering = interface_rendering.clone();
+        interface.connect_selected_notify(move |dropdown| {
+            if !rendering.get()
+                && let Some(chosen) = InterfaceChoice::ALL.get(dropdown.selected() as usize)
+            {
+                on_interface(*chosen);
+            }
+        });
+        let interface_name = label(INTERFACE_LANGUAGE.tr(), &[]);
+        interface_name.set_hexpand(true);
+        interface_name.set_valign(gtk::Align::Center);
+        let interface_line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        interface_line.append(&interface_name);
+        interface_line.append(&interface);
+        let interface_hint = label(INTERFACE_HINT.tr(), &["hint"]);
+        interface_hint.set_hexpand(true);
+        interface_hint.set_valign(gtk::Align::Center);
+        let restart = gtk::Button::builder()
+            .label(fatal::RESTART.tr())
+            .valign(gtk::Align::Center)
+            .css_classes(["settings-button"])
+            .build();
+        restart.connect_clicked(move |_| on_restart());
+        let interface_restart = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        interface_restart.append(&interface_hint);
+        interface_restart.append(&restart);
+        interface_restart.set_visible(false);
+
         let english = gtk::DropDown::from_strings(&english_names());
         english.set_valign(gtk::Align::Center);
-        english.update_property(&[gtk::accessible::Property::Label(ENGLISH_SPELLING)]);
+        english.update_property(&[gtk::accessible::Property::Label(ENGLISH_SPELLING.tr())]);
         // Before the handler is connected: the start is not a choice.
         english.set_selected(
             English::ALL
@@ -670,7 +714,7 @@ impl Settings {
                 on_english(*chosen);
             }
         });
-        let english_name = label(ENGLISH_SPELLING, &[]);
+        let english_name = label(ENGLISH_SPELLING.tr(), &[]);
         english_name.set_hexpand(true);
         english_name.set_valign(gtk::Align::Center);
         let english_line = gtk::Box::builder()
@@ -684,10 +728,10 @@ impl Settings {
         let english_row = row(&[english_line.upcast_ref()]);
         english_row.set_visible(false);
 
-        let key_note = label(KEY_NOTE, &["hint"]);
+        let key_note = label(KEY_NOTE.tr(), &["hint"]);
         let import_file = file_import::Row::new();
         let download = gtk::Button::builder()
-            .label(DOWNLOAD_DICTIONARIES)
+            .label(DOWNLOAD_DICTIONARIES.tr())
             .halign(gtk::Align::Start)
             .css_classes(["settings-button"])
             .build();
@@ -704,7 +748,7 @@ impl Settings {
             .margin_end(16)
             .build();
         content.append(&list_section(
-            "Shortcuts",
+            tr!("Shortcuts"),
             &[
                 &clipboard.root,
                 &screenshot.root,
@@ -712,7 +756,7 @@ impl Settings {
             ],
         ));
         content.append(&section(
-            DEEP_L_KEY,
+            DEEP_L_KEY.tr(),
             &[
                 key_block.upcast_ref(),
                 key_row.upcast_ref(),
@@ -722,20 +766,21 @@ impl Settings {
             ],
         ));
         content.append(&list_section(
-            "Dictionaries",
+            tr!("Dictionaries"),
             &[
                 &row(&[download.upcast_ref(), download_status.upcast_ref()]),
                 &row(&[import_file.root.upcast_ref()]),
             ],
         ));
         content.append(&list_section(
-            "General",
+            tr!("General"),
             &[
                 &row(&[cache_row.upcast_ref(), cache_status.upcast_ref()]),
                 &row(&[startup_row.upcast_ref(), startup_status.upcast_ref()]),
                 &row(&[at_once_line.upcast_ref(), at_once_hint.upcast_ref()]),
                 &row(&[my_language_row.upcast_ref()]),
                 &english_row,
+                &row(&[interface_line.upcast_ref(), interface_restart.upcast_ref()]),
             ],
         ));
 
@@ -749,11 +794,11 @@ impl Settings {
             .child(&content)
             .build();
         let window = gtk::Window::builder()
-            .title("Addict settings")
+            .title(tr!("Addict settings"))
             .transient_for(parent)
             .default_width(520)
             .hide_on_close(true)
-            .titlebar(&crate::resident::header_bar("Addict settings"))
+            .titlebar(&crate::resident::header_bar(tr!("Addict settings")))
             .child(&scroll)
             .css_classes(["addict", "settings"])
             .build();
@@ -796,6 +841,9 @@ impl Settings {
             at_once_rendering,
             my_language,
             my_language_rendering,
+            interface,
+            interface_rendering,
+            interface_restart,
             english_row,
             english,
             english_rendering,
@@ -846,6 +894,7 @@ impl Settings {
         self.render_english(view.english);
         self.show_english(view.english_shown);
         self.render_at_once(view.at_once);
+        self.render_interface(view.interface, view.interface_restart);
     }
 
     pub fn present(&self) {
@@ -966,6 +1015,30 @@ impl Settings {
         self.my_language_rendering.set(false);
     }
 
+    /// Shows `choice` in the Interface language row without asking anything,
+    /// and the offer to restart when `restart`.
+    pub fn render_interface(&self, choice: InterfaceChoice, restart: bool) {
+        let Some(index) = InterfaceChoice::ALL.iter().position(|one| *one == choice) else {
+            return;
+        };
+        self.interface_rendering.set(true);
+        self.interface.set_selected(index as u32);
+        self.interface_rendering.set(false);
+        self.interface_restart.set_visible(restart);
+    }
+
+    /// The choice the Interface language row shows, and whether it offers a
+    /// restart.
+    #[cfg(test)]
+    pub(crate) fn interface_row(&self) -> (Option<InterfaceChoice>, bool) {
+        (
+            InterfaceChoice::ALL
+                .get(self.interface.selected() as usize)
+                .copied(),
+            self.interface_restart.get_visible(),
+        )
+    }
+
     /// Shows `english` in the English spelling row without asking anything.
     pub fn render_english(&self, english: English) {
         let Some(index) = English::ALL.iter().position(|one| *one == english) else {
@@ -1077,6 +1150,8 @@ mod tests {
             |_| {},
             |_| {},
             |_| {},
+            |_| {},
+            || {},
             || {},
             move || pressed.set(pressed.get() + 1),
         );
@@ -1087,12 +1162,12 @@ mod tests {
         );
         settings.download.emit_clicked();
         assert_eq!(presses.get(), 1);
-        settings.render_download(true, addict_engine::view::first_run::FETCHING);
+        settings.render_download(true, addict_engine::view::first_run::FETCHING.tr());
         assert!(!settings.download.is_sensitive());
         assert!(settings.download_status.is_visible());
         assert_eq!(
             settings.download_status.label(),
-            addict_engine::view::first_run::FETCHING
+            addict_engine::view::first_run::FETCHING.tr()
         );
         for status in [
             addict_engine::view::first_run::nothing_text(super::Source::Ru),
@@ -1149,6 +1224,8 @@ mod tests {
             move |chosen| told.borrow_mut().push(chosen),
             |_| {},
             |_| {},
+            |_| {},
+            || {},
             || {},
             || {},
         );
@@ -1185,6 +1262,8 @@ mod tests {
             |_| {},
             move |chosen| told.borrow_mut().push(chosen),
             |_| {},
+            |_| {},
+            || {},
             || {},
             || {},
         );
@@ -1229,6 +1308,8 @@ mod tests {
             |_| {},
             |_| {},
             |_| {},
+            |_| {},
+            || {},
             || {},
             || {},
         );
@@ -1271,6 +1352,8 @@ mod tests {
             |_| {},
             |_| {},
             |_| {},
+            |_| {},
+            || {},
             || {},
             || {},
         );
@@ -1285,7 +1368,7 @@ mod tests {
 
         fn import_button(widget: &gtk::Widget) -> Option<gtk::Button> {
             if let Some(button) = widget.downcast_ref::<gtk::Button>()
-                && button.label().as_deref() == Some(crate::file_import::LABEL)
+                && button.label().as_deref() == Some(crate::file_import::LABEL.tr())
             {
                 return Some(button.clone());
             }
@@ -1457,9 +1540,9 @@ mod tests {
             assert!(!line.is_empty());
             assert!(line.contains("not changed"), "{line}");
         }
-        assert!(STARTUP_TIMED_OUT.contains("did not answer in time"));
-        assert!(STARTUP_TIMED_OUT.contains("may still take effect"));
-        assert!(STARTUP_TIMED_OUT.contains("off and on"));
+        assert!(STARTUP_TIMED_OUT.tr().contains("did not answer in time"));
+        assert!(STARTUP_TIMED_OUT.tr().contains("may still take effect"));
+        assert!(STARTUP_TIMED_OUT.tr().contains("off and on"));
         let line = startup_unfinished_text();
         assert!(line.contains("did not run"), "{line}");
         assert_eq!(
@@ -1680,7 +1763,7 @@ mod tests {
     fn unassigned_actions_and_a_new_binding_explain_configuration_without_resetting_keys() {
         assert!(trigger_text(&Binding::Bound, None).starts_with("Unassigned"));
         assert!(trigger_text(&Binding::Bound, Some("")).starts_with("Unassigned"));
-        assert!(REBINDING.contains("dialog"));
+        assert!(REBINDING.tr().contains("dialog"));
         assert!(!rebind_text(None).contains("unchanged"));
         assert_eq!(
             rebind_text(Some("The keys are unchanged.")),
@@ -1717,7 +1800,7 @@ mod tests {
 
     #[test]
     fn a_save_without_a_directory_says_what_to_set() {
-        let line = save_text(Err(NO_KEY_PLACE));
+        let line = save_text(Err(NO_KEY_PLACE.tr()));
         assert!(line.starts_with("The key was not saved"), "{line}");
         assert!(
             line.contains("XDG_CONFIG_HOME") && line.contains("HOME"),
@@ -1727,7 +1810,7 @@ mod tests {
 
     #[test]
     fn reopening_keeps_only_the_line_of_a_running_new_binding() {
-        assert_eq!(reopened_status(true), REBINDING);
+        assert_eq!(reopened_status(true), REBINDING.tr());
         assert_eq!(reopened_status(false), "");
     }
 
@@ -1777,5 +1860,113 @@ mod tests {
         assert_eq!(key_tone(KeyState::Pro), "good");
         assert_eq!(key_tone(KeyState::Free), "good");
         assert_eq!(key_tone(KeyState::Refused(KeyError::TooOpen)), "bad");
+    }
+
+    #[test]
+    #[ignore = "needs a display; run alone"]
+    fn the_interface_language_row_tells_choices_and_offers_the_restart() {
+        use std::{cell::Cell, rc::Rc};
+
+        use addict_core::translation::Source;
+        use addict_engine::ui_language::InterfaceChoice;
+        use gtk::prelude::*;
+        gtk::init().expect("a display");
+        let parent = gtk::Window::new();
+        let asked = Rc::new(RefCell::new(Vec::new()));
+        let restarts = Rc::new(Cell::new(0));
+        let (told, pressed) = (asked.clone(), restarts.clone());
+        let settings = super::Settings::new(
+            &parent,
+            None,
+            super::KeyOwner::Portal,
+            || {},
+            |_| {},
+            || {},
+            |_| {},
+            |_| {},
+            |_| {},
+            |_| {},
+            move |chosen| told.borrow_mut().push(chosen),
+            move || pressed.set(pressed.get() + 1),
+            || {},
+            || {},
+        );
+        assert_eq!(
+            settings.interface_row(),
+            (Some(InterfaceChoice::System), false)
+        );
+        let catalan = InterfaceChoice::Language(Source::Ca);
+        settings.render_interface(catalan, true);
+        assert!(asked.borrow().is_empty(), "a render asks nothing");
+        assert_eq!(settings.interface_row(), (Some(catalan), true));
+        settings.interface.set_selected(4);
+        assert_eq!(*asked.borrow(), [InterfaceChoice::Language(Source::Ru)]);
+        let button = settings.interface_restart.last_child().expect("a button");
+        button
+            .downcast::<gtk::Button>()
+            .expect("a button")
+            .emit_clicked();
+        assert_eq!(restarts.get(), 1);
+    }
+
+    /// Draws the Settings window, tall enough for every row, into the PNG
+    /// file `ADDICT_SHOT` names, with the restart offer shown.
+    /// `ADDICT_SHOT_LANGUAGE=es`, `ca` or `ru` draws it in that language.
+    #[test]
+    #[ignore = "opens a window; run alone with ADDICT_SHOT=<file.png>"]
+    fn draws_the_settings_into_a_png() {
+        use addict_core::translation::{English, Source};
+        use addict_engine::ui_language::InterfaceChoice;
+        use gtk::{glib, prelude::*};
+        let path = std::env::var("ADDICT_SHOT").expect("ADDICT_SHOT");
+        crate::locale::set_for_shot();
+        gtk::init().expect("a display");
+        crate::style::install();
+        let parent = gtk::Window::new();
+        let settings = super::Settings::new(
+            &parent,
+            None,
+            super::KeyOwner::Portal,
+            || {},
+            |_| {},
+            || {},
+            |_| {},
+            |_| {},
+            |_| {},
+            |_| {},
+            |_| {},
+            || {},
+            || {},
+            || {},
+        );
+        settings.render_my_language(Source::En);
+        settings.render_english(English::Gb);
+        settings.render_interface(InterfaceChoice::Language(Source::Es), true);
+        let window = &settings.window;
+        window.set_size_request(-1, 1300);
+        settings.present();
+        let context = glib::MainContext::default();
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        while std::time::Instant::now() < until {
+            context.iteration(false);
+        }
+        let paintable = gtk::WidgetPaintable::new(Some(window));
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(
+            &snapshot,
+            f64::from(window.width()),
+            f64::from(window.height()),
+        );
+        let node = snapshot.to_node().expect("something drawn");
+        let renderer = window
+            .native()
+            .and_then(|native| native.renderer())
+            .expect("a renderer");
+        renderer
+            .render_texture(&node, None)
+            .save_to_png(&path)
+            .expect("the PNG");
+        window.destroy();
+        parent.destroy();
     }
 }

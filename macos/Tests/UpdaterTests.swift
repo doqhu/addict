@@ -187,7 +187,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(line(try date(9, 9, 30)), "Version 0.6.0 · Last checked yesterday at 09:30")
         XCTAssertEqual(line(try date(1, 14, 2)), "Version 0.6.0 · Last checked 1 Dec 2026 at 14:02")
         XCTAssertEqual(line(nil), "Version 0.6.0 · Not checked yet")
-        XCTAssertEqual(Updater.englishCalendar.locale?.language.languageCode, .english)
+        XCTAssertEqual(Updater.interfaceCalendar.locale?.language.languageCode, .english)
     }
 
     func testCreditsListSparkleWithItsLicence() throws {
@@ -239,5 +239,28 @@ final class UpdaterTests: XCTestCase {
             if let match = find(in: child, matching: predicate) { return match }
         }
         return nil
+    }
+
+    /// The chosen language reaches the Swift texts; the other tests read
+    /// English ones, so English comes back at the end.
+    @MainActor
+    func testTheInterfaceLanguageReachesTheSwiftTexts() throws {
+        let config = FileManager.default.temporaryDirectory.appending(path: "addict-interface-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        defer {
+            _ = startInterface(config: nil, locales: ["en"])
+            try? FileManager.default.removeItem(at: config)
+        }
+        let system = startInterface(config: config.path, locales: ["fr-FR", "es-ES"])
+        XCTAssertEqual(system, Interface(choice: .system, system: .es))
+        XCTAssertEqual(tr("Shortcuts"), "Atajos")
+
+        try "ru\n".write(to: config.appending(path: "interface-language"), atomically: true, encoding: .utf8)
+        let chosen = startInterface(config: config.path, locales: ["es-ES"])
+        XCTAssertEqual(chosen, Interface(choice: .chosen(language: .ru), system: .es))
+        XCTAssertEqual(interfaceCode(), "ru")
+        XCTAssertEqual(SettingsTab.dictionaries.title, "Словари")
+        XCTAssertEqual(tr("Version {version} · Not checked yet", ["version": "1.2"]).contains("1.2"), true)
+        XCTAssertEqual(Updater.interfaceCalendar.locale?.language.languageCode, .russian)
     }
 }

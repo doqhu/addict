@@ -6,6 +6,7 @@
 //! file of the caller's choice, read with [`read_saved`] and written with
 //! [`save`].
 
+use addict_core::{i18n::Msg, msg};
 use std::{
     ffi::CString,
     io,
@@ -20,7 +21,7 @@ use ashpd::desktop::background::{BackgroundProxy, BackgroundRequestOptions};
 use crate::portal::{self, PortalFailure};
 
 /// What the user is told the request is for, when the portal asks them.
-const REASON: &str = "Start Addict silently when you log in";
+const REASON: Msg = msg!("Start Addict silently when you log in");
 
 /// The flag that starts addict without its window.
 const BACKGROUND_FLAG: &str = "--background";
@@ -59,7 +60,7 @@ pub async fn request(
         .await
         .map_err(|e| portal::classify("Background portal", &e))?;
     let options = BackgroundRequestOptions::default()
-        .set_reason(REASON)
+        .set_reason(REASON.tr())
         .set_auto_start(enable);
     let options = if enable {
         options.set_command(command)

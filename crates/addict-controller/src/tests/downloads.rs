@@ -232,7 +232,7 @@ fn recover(shell: &mut FakeShell) -> OfferId {
             .wait_for(|view| view.downloads.settings_busy)
             .downloads
             .settings_line,
-        first_run::FETCHING
+        first_run::FETCHING.tr()
     );
     let view = listing(shell);
     assert!(!view.downloads.settings_busy);
@@ -778,7 +778,7 @@ fn recovery_failure_and_timeout_are_visible_and_retryable() {
     unavailable.dispatch(Event::DownloadPressed);
     assert_eq!(
         unavailable.next().0.downloads.settings_line,
-        first_run::recovery_failed_text(first_run::NO_PLACE)
+        first_run::recovery_failed_text(first_run::NO_PLACE.tr())
     );
 
     let temp = TestDir::new();
@@ -867,7 +867,7 @@ fn choosing_a_missing_set_after_an_empty_relist_fetches_recovery_again() {
     let chosen = choose(&mut shell, Language::Ru);
     assert!(chosen.downloads.offer.is_none());
     assert!(chosen.downloads.settings_busy);
-    assert_eq!(chosen.downloads.settings_line, first_run::FETCHING);
+    assert_eq!(chosen.downloads.settings_line, first_run::FETCHING.tr());
 
     let checked = shell.wait_for(|view| !view.downloads.settings_busy);
     assert!(checked.downloads.offer.is_none());

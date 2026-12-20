@@ -197,7 +197,7 @@ impl Model {
         );
         effects.push(Effect::Cancel(active.id));
         self.manual.set_reading(None);
-        self.selection.source_failure = Some(NOTHING_SELECTED_TEXT.to_owned());
+        self.selection.source_failure = Some(NOTHING_SELECTED_TEXT.tr().to_owned());
         if self.platform.read_before_show {
             effects.push(Effect::ShowPanel {
                 read_sequence: Some(self.read_sequence),
@@ -255,7 +255,7 @@ pub(crate) fn missed_line(
     clipboard: Option<(Held, usize)>,
 ) -> String {
     selection.or(clipboard).map_or_else(
-        || NOTHING_SELECTED_TEXT.to_owned(),
+        || NOTHING_SELECTED_TEXT.tr().to_owned(),
         |(held, chars)| too_long_text(held, chars, CLIPBOARD_MAX_CHARS),
     )
 }
