@@ -2,6 +2,9 @@
 Type=Application
 Name=Addict
 Comment=Translate the selected text or a part of the screen
+Comment[ca]=Traduïu el text seleccionat o una part de la pantalla
+Comment[es]=Traduce el texto seleccionado o una parte de la pantalla
+Comment[ru]=Перевод выделенного текста или части экрана
 Icon=io.github.doqhu.Addict
 Exec=addict
 Terminal=false

@@ -63,6 +63,7 @@ use addict_engine::{
     language,
     manual::{self, Edit, Manual},
     recording::Credit,
+    ui_language::{Interface, InterfaceChoice},
     view::{Choice, Lookup, OnlineRow, Shown},
     work::{Job, Outcome, Work},
 };
@@ -182,6 +183,8 @@ pub struct StartFacts {
     pub permissions: Permissions,
     pub login_item: Option<LoginItemShown>,
     pub bindings: Option<Bindings>,
+    /// What the shell found with `Interface::start`, before its first window.
+    pub interface: Interface,
 }
 
 /// Identity of a controller request, issued in increasing order.
@@ -273,6 +276,8 @@ pub enum Event {
     PanelClosed,
     /// The user asked to leave the application.
     QuitRequested,
+    /// The user asked to restart, for a new language of the interface.
+    RestartPressed,
     /// The field holds `text`, which the shell put there itself. `replaced`
     /// is true when a new text was put in rather than typed: a paste, a
     /// read selection or clipboard, a capture. `source` names where a
@@ -366,6 +371,8 @@ pub enum Event {
     EnglishChosen(English),
     /// Translate eligible sentences read from the clipboard from now on.
     AtOnceChosen(bool),
+    /// The language of the interface was chosen in Settings.
+    InterfaceChosen(InterfaceChoice),
     /// Settings was opened: read the login item and the cache again.
     SettingsOpened,
     /// Clear cache was pressed.
@@ -475,6 +482,8 @@ pub enum Effect {
     Play { id: RequestId, path: PathBuf },
     /// Quit once the pending writes have ended.
     Quit,
+    /// Start the application again once the pending writes have ended.
+    Restart,
     /// Restore the capture window, with retry focus after a failure.
     PresentCapture { read_sequence: u64, retry: bool },
     /// Record an OCR outcome after the effect has cleaned up.
@@ -598,6 +607,8 @@ impl Default for ViewState {
                 english: English::Us,
                 english_shown: false,
                 at_once: addict_engine::at_once::DEFAULT,
+                interface: InterfaceChoice::System,
+                interface_restart: false,
                 languages_read: false,
                 my_chosen: 0,
                 key: addict_engine::view::KeyState::Checking,
@@ -740,6 +751,7 @@ pub fn start_with_translator(
         permissions: Permissions::default(),
         login_item: None,
         bindings: None,
+        interface: Interface::default(),
     };
     start_with_key_source(dirs, platform, facts, translator, source, renderer)
 }
@@ -789,6 +801,7 @@ fn start_with_capture(
     let mut settings = settings::Settings::with_limits(&dirs, source, settings_limits);
     settings.set_read_gate(read_gate);
     settings.set_platform(&platform);
+    settings.set_interface(facts.interface);
     let dictionaries = Arc::new(Dictionaries::new(dirs.data.clone()));
     let translator = cache::Cached::new(translator, dirs.cache.clone());
     let cache = translator.store();
@@ -990,7 +1003,7 @@ impl Model {
             Message::CreditReady(id, outcome) => self.credit_ready(id, outcome),
             Message::SettingWritten(id) => {
                 self.lifecycle.writes.remove(&id);
-                false
+                self.interface_written(id)
             }
             #[cfg(test)]
             Message::CreditEndpoint(endpoint) => {
@@ -1117,6 +1130,10 @@ impl Model {
                 self.quit_requested();
                 false
             }
+            Event::RestartPressed => {
+                self.restart_pressed();
+                false
+            }
             Event::FieldEdited {
                 text,
                 replaced,
@@ -1219,6 +1236,7 @@ impl Model {
                 self.choose_english(english, effects)
             }
             Event::AtOnceChosen(at_once) => self.choose_at_once(at_once),
+            Event::InterfaceChosen(choice) => self.choose_interface(choice),
             Event::SettingsOpened => self.settings_opened(effects),
             Event::ClearCachePressed => self.clear_cache_pressed(),
             Event::SaveKey(key) => self.save_key(key, effects),

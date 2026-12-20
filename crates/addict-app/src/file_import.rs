@@ -8,7 +8,7 @@ use gtk::{gio, prelude::*};
 
 use crate::settings::label;
 
-pub const LABEL: &str = addict_engine::view::file_choice::IMPORT_BUTTON;
+pub use addict_engine::view::file_choice::IMPORT_BUTTON as LABEL;
 
 fn selected_path(file: gio::File) -> Result<PathBuf, FileChoiceFailure> {
     file.path().ok_or(FileChoiceFailure::NotLocal)
@@ -16,8 +16,8 @@ fn selected_path(file: gio::File) -> Result<PathBuf, FileChoiceFailure> {
 
 pub async fn choose(parent: &gtk::Window) -> Result<PathBuf, FileChoiceFailure> {
     let dialog = gtk::FileDialog::builder()
-        .title(addict_engine::view::file_choice::IMPORT_TITLE)
-        .accept_label(LABEL)
+        .title(addict_engine::view::file_choice::IMPORT_TITLE.tr())
+        .accept_label(LABEL.tr())
         .modal(true)
         .build();
     match dialog.open_future(Some(parent)).await {
@@ -40,11 +40,11 @@ pub struct Row {
 
 impl Row {
     pub fn new() -> Self {
-        let name = label(addict_engine::view::file_choice::IMPORT_LABEL, &[]);
+        let name = label(addict_engine::view::file_choice::IMPORT_LABEL.tr(), &[]);
         name.set_hexpand(true);
         name.set_valign(gtk::Align::Center);
         let button = gtk::Button::builder()
-            .label(LABEL)
+            .label(LABEL.tr())
             .valign(gtk::Align::Center)
             .css_classes(["settings-button"])
             .build();

@@ -18,6 +18,7 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `Reopened` | A foreground launch or the tray asks to present the existing panel. |
 | `PanelClosed` | The shell hid the panel in response to dismissal or a window close, or before showing a normal window the floating panel would cover (Settings, About, first run) or handing a permission request to macOS (a system dialog or System Settings). |
 | `QuitRequested` | The user asked to quit. The controller finishes pending writes before emitting `Quit`. |
+| `RestartPressed` | The user accepted the restart that Settings offers after a new interface language. The controller finishes pending writes before emitting `Restart`. |
 | `FieldEdited` | `text`, `replaced` for a full replacement, and optional `source` of the replacement. |
 | `CapturePressed` | Optional `activation_token` for the capture request. |
 | `PickerStarted` | `id` of the area picker that has begun after the panel is hidden. |
@@ -38,6 +39,7 @@ Each result-bearing request carries a `RequestId`. Return the same ID once, even
 | `SetPressed` | Reading `Language` pressed in the switch for rendering only. Linux never sends it. |
 | `SetReadingSource` | Optional `Source` being read now. |
 | `EnglishChosen` | `English` spelling chosen in Settings. |
+| `InterfaceChosen` | The `InterfaceChoice` for the language of the texts: `System` or one `Language`. It is written at once and applies at the next start. |
 | `AtOnceChosen` | Whether eligible clipboard sentences translate immediately. |
 | `SettingsOpened` | Refreshes the login item and cache status. |
 | `ClearCachePressed` | Clears the translation cache. |
@@ -79,6 +81,7 @@ The two read intents share the one-second deadline, supersede the active request
 | `ShowPanel` | Optional `read_sequence` of the Read that requested presentation | Fire-and-forget. |
 | `Play` | `id`, local `path` | Result-bearing. Send one `Played`. |
 | `Quit` | — | Fire-and-forget. Exit the process. |
+| `Restart` | — | Fire-and-forget. Start Addict again and exit this process. Emitted in place of `Quit`. |
 | `PresentCapture` | `read_sequence`, `retry` | Fire-and-forget. Restore the capture window and focus the retry control if requested. |
 | `RecordCapture` | `read` outcome, `timing` | Fire-and-forget. Linux evidence. |
 | `ChooseFile` | `id` | Result-bearing. Send one `FileChosen`. |
@@ -119,7 +122,7 @@ The Mac shell shows the Capture explainer when `PresentCapture` presents a captu
 | `playback` | Optional `PlaybackView` with `id`, `url` and `state` (`Fetching`, `Playing`, `Ended { credit }`, `Failed` with display text). Replacing or clearing the shown result retires its playback. |
 | `fatal` | Optional `FatalView` with `heading`, `text` and `restart` for the fatal screen. |
 
-`SettingsView` includes `my_language`, `reading`, `english`, `english_shown`, `at_once`, `languages_read` and `my_chosen` for language choices. Key and cache controls receive `key`, `key_line`, `key_entry_clears`, `cache` and `cache_line`. Login controls receive `login_on`, `login_confirmed`, `login_sensitive`, `login_line` and `runner_missing`. Shortcut controls receive `binding`, `bindings`, `rebinding` and `status_line`.
+`SettingsView` includes `my_language`, `reading`, `english`, `english_shown`, `at_once`, `languages_read` and `my_chosen` for language choices. `interface` is the chosen language of the texts, and `interface_restart` is true once a choice that differs from the language in use has been written, so a shell can offer the restart. Key and cache controls receive `key`, `key_line`, `key_entry_clears`, `cache` and `cache_line`. Login controls receive `login_on`, `login_confirmed`, `login_sensitive`, `login_line` and `runner_missing`. Shortcut controls receive `binding`, `bindings`, `rebinding` and `status_line`.
 
 An `OfferView` supplies `id`, `recovery`, `my_language`, `listed` and `phase` (`Listing { step }`, `Installing` with the queue, or `Ended { heading, text, complete }`). Its `queue()` method provides the per-source outcomes when available.
 
@@ -146,6 +149,7 @@ The Swift bridge exports the same phases and first-run text, with typed Read and
 | `key` | Optional key read result. Linux starts with `None` and sends `KeyChanged` after its asynchronous read. |
 | `recording` | Whether to emit evidence effects. Linux sets it for `--evidence`. |
 | `release` | Base URL for the dictionary release. |
+| `interface` | `Interface` with the kept `choice` and the `system` language. The shell calls `Interface::start` with the configuration directory and the desktop's locales before it builds any text; that call sets the language of the process. |
 | `permissions` | `Permissions.accessibility` and `Permissions.screen_recording`, each `Granted`, `Denied` or `NotDetermined`. Linux always starts with both `Granted`. |
 | `login_item` | Optional `LoginItemShown` with `on` and `legacy`. Linux always starts with `None` and reads it when Settings opens. |
 | `bindings` | Optional `Bindings` with optional `clipboard` and `screenshot` names. Linux always starts with `None` and reports its asynchronous binding through `ShortcutChanged`. |

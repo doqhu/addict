@@ -5,6 +5,7 @@
 //! before its content is read. [`write`] replaces the file with one of mode
 //! `0600` that holds a key.
 
+use addict_core::tr;
 use std::{
     ffi::OsString,
     fmt,
@@ -201,11 +202,10 @@ pub enum WriteError {
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid => write!(
-                f,
-                "a DeepL key is one word of printable ASCII, at most {} characters",
-                KEY_LIMIT - 1
-            ),
+            Self::Invalid => f.write_str(&tr!(
+                "a DeepL key is one word of printable ASCII, at most {limit} characters",
+                limit = KEY_LIMIT - 1
+            )),
             Self::Io(kind) => write!(f, "{kind}"),
         }
     }

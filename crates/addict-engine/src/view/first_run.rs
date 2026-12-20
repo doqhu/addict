@@ -1,5 +1,6 @@
 //! Download offer texts and the display state of the install queue.
 
+use addict_core::{i18n, i18n::Msg, msg, tr, trn};
 use std::time::Duration;
 
 use addict_core::translation::Source as Language;
@@ -8,133 +9,148 @@ use addict_dictionary::{
     sources,
 };
 
-pub const WINDOW_TITLE: &str = "Welcome to Addict";
-pub const LANGUAGE_BODY: &str = "First, the language you want words explained in.";
-pub const SHORTCUTS_HEADING: &str = "Two shortcuts";
+pub const WINDOW_TITLE: Msg = msg!("Welcome to Addict");
+pub const LANGUAGE_BODY: Msg = msg!("First, the language you want words explained in.");
+pub const SHORTCUTS_HEADING: Msg = msg!("Two shortcuts");
 /// The heading of the shortcuts step when the platform offers only Read.
-pub const SHORTCUT_HEADING: &str = "One shortcut";
-pub const READ_DESCRIPTION: &str = "Reads the selected text, or the copied text";
-pub const CAPTURE_DESCRIPTION: &str = "Reads text from an area you draw";
-pub const SHORTCUTS_NOTE: &str = "You can change them later in Settings.";
+pub const SHORTCUT_HEADING: Msg = msg!("One shortcut");
+pub const READ_DESCRIPTION: Msg = msg!("Reads the selected text, or the copied text");
+pub const CAPTURE_DESCRIPTION: Msg = msg!("Reads text from an area you draw");
+pub const SHORTCUTS_NOTE: Msg = msg!("You can change them later in Settings.");
 /// The note under the shortcuts step when the platform offers only Read.
-pub const SHORTCUT_NOTE: &str = "You can change it later in Settings.";
-pub const HOW_IT_WORKS: &str = "How it works";
-pub const CONTINUE: &str = "Continue";
-pub const BACK: &str = "Back";
+pub const SHORTCUT_NOTE: Msg = msg!("You can change it later in Settings.");
+pub const HOW_IT_WORKS: Msg = msg!("How it works");
+pub const CONTINUE: Msg = msg!("Continue");
+pub const BACK: Msg = msg!("Back");
 
 /// The title of the dialog.
-pub const TITLE: &str = "Download dictionaries";
+pub const TITLE: Msg = msg!("Download dictionaries");
 
 /// The heading of the dialog while it offers the download.
-pub const HEADING: &str = "Look words up offline";
+pub const HEADING: Msg = msg!("Look words up offline");
 
 /// The small line above the heading of the first-run offer: the state that
 /// the offer answers.
-pub const EYEBROW: &str = "No dictionary is installed yet";
+pub const EYEBROW: Msg = msg!("No dictionary is installed yet");
 
 /// The heading while the installs run.
-pub const INSTALLING_HEADING: &str = "Downloading dictionaries";
+pub const INSTALLING_HEADING: Msg = msg!("Downloading dictionaries");
 
 /// The heading once every source is installed.
-pub const READY_HEADING: &str = "Dictionaries are ready";
+pub const READY_HEADING: Msg = msg!("Dictionaries are ready");
 
 /// The heading once some sources, not all, are installed.
-pub const PARTIAL_HEADING: &str = "Download finished";
+pub const PARTIAL_HEADING: Msg = msg!("Download finished");
 
 /// The heading once nothing was installed, or the install could not start.
-pub const FAILED_HEADING: &str = "The download failed";
+pub const FAILED_HEADING: Msg = msg!("The download failed");
 
 /// What the dialog offers.
-pub const BODY: &str = "Addict looks words up in dictionaries kept on this computer. They come \
+pub const BODY: Msg = msg!(
+    "Addict looks words up in dictionaries kept on this computer. They come \
                         from the releases of Addict on GitHub and install one after another; \
-                        one that fails does not stop the others.";
+                        one that fails does not stop the others."
+);
 
 /// The name of the my-language choice of the first-run offer.
-pub const MY_LANGUAGE: &str = "My language";
+pub const MY_LANGUAGE: Msg = msg!("My language");
 
 /// What the my-language choice of the first-run offer decides.
-pub const MY_LANGUAGE_HINT: &str = "Only the dictionaries for this language are downloaded. \
-                                    Settings can change it later.";
+pub const MY_LANGUAGE_HINT: Msg = msg!(
+    "Only the dictionaries for this language are downloaded. \
+                                    Settings can change it later."
+);
 
 /// What the dialog says while the installs run.
-pub const INSTALLING_BODY: &str = "They install one after another. You can close this window; \
-                                   the download goes on, and the window opens again when it ends.";
+pub const INSTALLING_BODY: Msg = msg!(
+    "They install one after another. You can close this window; \
+                                   the download goes on, and the window opens again when it ends."
+);
 
 /// What follows the summary once every source of the first-run offer is
 /// installed.
-pub const READY_BODY: &str = "Words can now be looked up offline.";
+pub const READY_BODY: Msg = msg!("Words can now be looked up offline.");
 
 /// The note beside Cancel all of the first-run offer.
-pub const AFTER_FAILURE: &str = "One that fails is offered again at the next start.";
+pub const AFTER_FAILURE: Msg = msg!("One that fails is offered again at the next start.");
 
 /// The button that closes the dialog once every source is installed.
-pub const START: &str = "Start looking up";
+pub const START: Msg = msg!("Start looking up");
 
 /// The status of a row whose source failed; the reason is under its name.
-pub const FAILED: &str = "Failed";
+pub const FAILED: Msg = msg!("Failed");
 
 /// Where the credits of the dictionaries are.
-pub const CREDIT: &str = "Each dictionary keeps the license of its source, which is written \
-                          inside its file. About → Credits names every source.";
+pub const CREDIT: Msg = msg!(
+    "Each dictionary keeps the license of its source, which is written \
+                          inside its file. About → Credits names every source."
+);
 
 /// The button that downloads.
-pub const DOWNLOAD: &str = "Download";
+pub const DOWNLOAD: Msg = msg!("Download");
 
 /// The button that declines, for good.
-pub const NOT_NOW: &str = "Not now";
+pub const NOT_NOW: Msg = msg!("Not now");
 
 /// The button that closes the dialog once the install ended.
-pub const CLOSE: &str = "Close";
+pub const CLOSE: Msg = msg!("Close");
 
 /// The button of a row, and of the dialog, that stops installing.
-pub const CANCEL: &str = "Cancel";
+pub const CANCEL: Msg = msg!("Cancel");
 
 /// The button of the dialog that stops every install.
-pub const CANCEL_ALL: &str = "Cancel all";
+pub const CANCEL_ALL: Msg = msg!("Cancel all");
 
 /// The row of a source whose download has come whole and is checked and
 /// unpacked.
-pub const INSTALLING: &str = "Installing…";
+pub const INSTALLING: Msg = msg!("Installing…");
 
 /// The row of a source that waits for its turn.
-pub const WAITING: &str = "Waiting";
+pub const WAITING: Msg = msg!("Waiting");
 
 /// The row of a source that is installed.
-pub const INSTALLED: &str = "Installed";
+pub const INSTALLED: Msg = msg!("Installed");
 
 /// The row of a source that was cancelled.
-pub const CANCELLED: &str = "Cancelled";
+pub const CANCELLED: Msg = msg!("Cancelled");
 
 /// Why Download could not start: no data directory, or no runner.
-pub const NO_PLACE: &str = "cannot find the data directory, or the runner is not there";
+pub const NO_PLACE: Msg = msg!("cannot find the data directory, or the runner is not there");
 
 /// Why an install that was given up or panicked failed.
-pub const STOPPED: &str = "it stopped";
+pub const STOPPED: Msg = msg!("it stopped");
 
 /// Why an install failed that did not end within `limit`.
 pub fn late_text(limit: Duration) -> String {
-    format!("it did not finish within {} minutes", limit.as_secs() / 60)
+    tr!(
+        "it did not finish within {minutes} minutes",
+        minutes = limit.as_secs() / 60
+    )
 }
 
 /// A recovery offer must not claim that every dictionary is absent.
-pub const RECOVERY_HEADING: &str = "Restore missing or unreadable dictionaries";
-pub const FETCHING: &str = "Fetching the dictionary list and checking installed files…";
-pub const DIALOG_OPEN: &str = "The dictionary download dialog is open.";
-pub const RECOVERY_TIMEOUT: &str = "the dictionary check did not finish in time";
+pub const RECOVERY_HEADING: Msg = msg!("Restore missing or unreadable dictionaries");
+pub const FETCHING: Msg = msg!("Fetching the dictionary list and checking installed files…");
+pub const DIALOG_OPEN: Msg = msg!("The dictionary download dialog is open.");
+pub const RECOVERY_TIMEOUT: Msg = msg!("the dictionary check did not finish in time");
 
 /// Settings recovery found every dictionary of my language readable.
 pub fn nothing_text(my: Language) -> String {
-    format!(
-        "All {} dictionaries are readable. Nothing to download.",
-        super::settings::my_language_name(my)
-    )
+    match my {
+        Language::En => tr!("All English dictionaries are readable. Nothing to download."),
+        Language::Es => tr!("All Spanish dictionaries are readable. Nothing to download."),
+        Language::Ca => tr!("All Catalan dictionaries are readable. Nothing to download."),
+        Language::Ru => tr!("All Russian dictionaries are readable. Nothing to download."),
+    }
+    .to_owned()
 }
-pub const RETRY: &str = "You can try again through Settings → Download dictionaries.";
+pub const RETRY: Msg = msg!("You can try again through Settings → Download dictionaries.");
 
 pub fn recovery_failed_text(error: &str) -> String {
-    format!(
-        "The download failed: {}. {RETRY}",
-        error.trim_end_matches('.')
+    tr!(
+        "The download failed: {error}. {retry}",
+        error = error.trim_end_matches('.'),
+        retry = RETRY.tr()
     )
 }
 
@@ -149,12 +165,14 @@ pub fn recovery_summary_text(queue: &Queue) -> String {
             .iter()
             .filter(|(_, state)| *state == RowState::Installed)
             .count();
-        format!(
-            "{installed} of {} missing or unreadable dictionaries are restored. {RETRY}",
-            queue.rows().len()
+        tr!(
+            "{installed} of {total} missing or unreadable dictionaries are restored. {retry}",
+            installed = installed,
+            total = queue.rows().len(),
+            retry = RETRY.tr()
         )
     } else {
-        "Every missing or unreadable dictionary is restored.".to_owned()
+        tr!("Every missing or unreadable dictionary is restored.").to_owned()
     }
 }
 
@@ -164,30 +182,34 @@ fn megabytes(bytes: u64) -> u64 {
 }
 
 pub fn step_text(number: u8) -> String {
-    format!("Step {number} of 3")
+    tr!("Step {number} of 3", number = number)
 }
 
 pub fn total_text(language: Language, indexes: &[Published]) -> String {
     if indexes.is_empty() {
         return nothing_text(language);
     }
-    let language = super::settings::my_language_name(language);
+    let language = super::language_in_text(language);
     let total = indexes
         .iter()
         .fold(0_u64, |total, index| total.saturating_add(index.size));
     let size = megabytes(total);
-    format!(
-        "For My language: {language} · about {size} MB in all. After this, lookups need no internet."
+    tr!(
+        "For My language: {language} · about {size} MB in all. After this, lookups need no internet.",
+        language = language,
+        size = size
     )
 }
 
 pub fn how_it_works(read: &str, capture: Option<&str>, note: Option<&str>) -> Vec<String> {
-    let mut points = vec![format!(
-        "Select a word or a sentence in any app and press {read}. The article opens here, and your app keeps its focus. Esc hides it."
+    let mut points = vec![tr!(
+        "Select a word or a sentence in any app and press {read}. The article opens here, and your app keeps its focus. Esc hides it.",
+        read = read
     )];
     if let Some(capture) = capture {
-        points.push(format!(
-            "Press {capture} and draw a rectangle to read text from images, videos or PDFs."
+        points.push(tr!(
+            "Press {capture} and draw a rectangle to read text from images, videos or PDFs.",
+            capture = capture
         ));
     }
     points.extend(note.map(str::to_owned));
@@ -195,19 +217,27 @@ pub fn how_it_works(read: &str, capture: Option<&str>, note: Option<&str>) -> Ve
 }
 
 pub fn ready_text(home: &str, read: &str) -> String {
-    format!("{home} Press {read} on any word to start.")
+    tr!(
+        "{home} Press {read} on any word to start.",
+        home = home,
+        read = read
+    )
 }
 
 /// The row of `published` before Download: its size.
 pub fn offered_text(published: &Published) -> String {
-    format!("{} MB", megabytes(published.size))
+    tr!("{size} MB", size = megabytes(published.size))
 }
 
 /// The tooltip of the row of the index `name`: its credit and license, from
 /// the table of sources; `None` for a name this build does not know.
 pub fn row_credit_text(name: &str) -> Option<String> {
     let row = sources::row(release::source_of(name)?);
-    Some(format!("{}. License: {}.", row.credit, row.license))
+    Some(tr!(
+        "{credit}. License: {license}.",
+        credit = row.credit,
+        license = row.license
+    ))
 }
 
 /// The message of the source `name` that failed for `error`, on one line
@@ -217,17 +247,22 @@ pub fn failure_text(name: &str, error: &str) -> String {
     if error.contains(name) {
         error
     } else {
-        format!("cannot install {name}: {error}")
+        tr!("cannot install {name}: {cause}", name = name, cause = error)
     }
 }
 
 /// Why the source `name` failed, under its name in its row: `message`
 /// without the part that names it again.
 pub fn reason_text(name: &str, message: &str) -> String {
-    let reason = ["cannot download", "cannot install"]
-        .iter()
-        .find_map(|verb| message.strip_prefix(&format!("{verb} {name}: ")))
-        .unwrap_or(message);
+    // Every translation ends with the cause, so the start of one without a
+    // cause is the start of the message.
+    let reason = [
+        tr!("cannot download {name}: {cause}", name = name, cause = ""),
+        tr!("cannot install {name}: {cause}", name = name, cause = ""),
+    ]
+    .iter()
+    .find_map(|start| message.strip_prefix(start.as_str()))
+    .unwrap_or(message);
     let mut letters = reason.chars();
     letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(letters).collect()
@@ -236,9 +271,9 @@ pub fn reason_text(name: &str, message: &str) -> String {
 
 /// The line of an install that could not start, `error` being why.
 pub fn failed_text(error: &str) -> String {
-    format!(
-        "The download failed: {}. It is offered again at the next start.",
-        error.trim_end_matches('.')
+    tr!(
+        "The download failed: {error}. It is offered again at the next start.",
+        error = error.trim_end_matches('.')
     )
 }
 
@@ -259,20 +294,22 @@ pub fn ended_heading(queue: &Queue) -> &'static str {
         .filter(|(_, state)| *state == RowState::Installed)
         .count();
     if is_complete(queue) {
-        READY_HEADING
+        READY_HEADING.tr()
     } else if installed > 0 {
-        PARTIAL_HEADING
+        PARTIAL_HEADING.tr()
     } else {
-        FAILED_HEADING
+        FAILED_HEADING.tr()
     }
 }
 
 /// The languages the dialog groups the sources by, in their order: the
 /// language of the words each one looks up.
-pub const LANGUAGES: [&str; 4] = ["English", "Spanish", "Catalan", "Russian"];
+pub fn languages() -> [&'static str; 4] {
+    Language::ALL.map(super::settings::my_language_name)
+}
 
 /// The group of the sources this build does not know.
-pub const OTHER: &str = "Other";
+pub const OTHER: Msg = msg!("Other");
 
 /// The language of the words of the index `name`, as the dialog groups it,
 /// and a short title of its source; `None` for a name this build does not
@@ -280,26 +317,29 @@ pub const OTHER: &str = "Other";
 pub fn describe(name: &str) -> Option<(&'static str, &'static str)> {
     use addict_dictionary::import::Source;
     Some(match release::source_of(name)? {
-        Source::Oewn => ("English", "Open English WordNet"),
-        Source::Freedict => ("English", "FreeDict, English → Russian"),
-        Source::KaikkiEs => ("Spanish", "Spanish Wiktionary, via Kaikki"),
-        Source::WikdictEsRu => ("Spanish", "WikDict, Spanish → Russian"),
-        Source::OmwEs => ("Spanish", "Spanish wordnet, Open Multilingual Wordnet"),
-        Source::KaikkiEnSpanish => ("Spanish", "English Wiktionary, via Kaikki"),
-        Source::WikdictCaRu => ("Catalan", "WikDict, Catalan → Russian"),
-        Source::DbnaryCa => ("Catalan", "Catalan Wiktionary, via DBnary"),
-        Source::SinonimsCat => ("Catalan", "Softcatalà thesaurus"),
-        Source::KaikkiEnCatalan => ("Catalan", "English Wiktionary, via Kaikki"),
-        Source::KaikkiRu => ("Russian", "Russian Wiktionary, via Kaikki"),
-        Source::WikdictRuEn => ("Russian", "WikDict, Russian → English"),
-        Source::WikdictRuEs => ("Russian", "WikDict, Russian → Spanish"),
-        Source::WikdictRuCa => ("Russian", "WikDict, Russian → Catalan"),
-        Source::WikdictEsCa => ("Spanish", "WikDict, Spanish → Catalan"),
-        Source::WikdictEnEs => ("English", "WikDict, English → Spanish"),
-        Source::WikdictEnCa => ("English", "WikDict, English → Catalan"),
-        Source::WikdictEsEn => ("Spanish", "WikDict, Spanish → English"),
-        Source::WikdictCaEn => ("Catalan", "WikDict, Catalan → English"),
-        Source::WikdictCaEs => ("Catalan", "WikDict, Catalan → Spanish"),
+        Source::Oewn => (tr!("English"), tr!("Open English WordNet")),
+        Source::Freedict => (tr!("English"), tr!("FreeDict, English → Russian")),
+        Source::KaikkiEs => (tr!("Spanish"), tr!("Spanish Wiktionary, via Kaikki")),
+        Source::WikdictEsRu => (tr!("Spanish"), tr!("WikDict, Spanish → Russian")),
+        Source::OmwEs => (
+            tr!("Spanish"),
+            tr!("Spanish wordnet, Open Multilingual Wordnet"),
+        ),
+        Source::KaikkiEnSpanish => (tr!("Spanish"), tr!("English Wiktionary, via Kaikki")),
+        Source::WikdictCaRu => (tr!("Catalan"), tr!("WikDict, Catalan → Russian")),
+        Source::DbnaryCa => (tr!("Catalan"), tr!("Catalan Wiktionary, via DBnary")),
+        Source::SinonimsCat => (tr!("Catalan"), tr!("Softcatalà thesaurus")),
+        Source::KaikkiEnCatalan => (tr!("Catalan"), tr!("English Wiktionary, via Kaikki")),
+        Source::KaikkiRu => (tr!("Russian"), tr!("Russian Wiktionary, via Kaikki")),
+        Source::WikdictRuEn => (tr!("Russian"), tr!("WikDict, Russian → English")),
+        Source::WikdictRuEs => (tr!("Russian"), tr!("WikDict, Russian → Spanish")),
+        Source::WikdictRuCa => (tr!("Russian"), tr!("WikDict, Russian → Catalan")),
+        Source::WikdictEsCa => (tr!("Spanish"), tr!("WikDict, Spanish → Catalan")),
+        Source::WikdictEnEs => (tr!("English"), tr!("WikDict, English → Spanish")),
+        Source::WikdictEnCa => (tr!("English"), tr!("WikDict, English → Catalan")),
+        Source::WikdictEsEn => (tr!("Spanish"), tr!("WikDict, Spanish → English")),
+        Source::WikdictCaEn => (tr!("Catalan"), tr!("WikDict, Catalan → English")),
+        Source::WikdictCaEs => (tr!("Catalan"), tr!("WikDict, Catalan → Spanish")),
     })
 }
 
@@ -313,14 +353,14 @@ pub struct Group {
 /// `indexes` grouped by language, in the order of [`LANGUAGES`], then the
 /// unknown ones; a language with no index has no group.
 pub fn groups(indexes: &[Published]) -> Vec<Group> {
-    LANGUAGES
-        .iter()
-        .chain(std::iter::once(&OTHER))
-        .filter_map(|&language| {
+    languages()
+        .into_iter()
+        .chain(std::iter::once(OTHER.tr()))
+        .filter_map(|language| {
             let indexes: Vec<Published> = indexes
                 .iter()
                 .filter(|published| {
-                    describe(&published.name).map_or(OTHER, |(group, _)| group) == language
+                    describe(&published.name).map_or(OTHER.tr(), |(group, _)| group) == language
                 })
                 .cloned()
                 .collect();
@@ -334,17 +374,17 @@ pub fn groups(indexes: &[Published]) -> Vec<Group> {
 
 /// `count` dictionaries, in words.
 fn dictionaries(count: usize) -> String {
-    if count == 1 {
-        "1 dictionary".to_owned()
-    } else {
-        format!("{count} dictionaries")
-    }
+    trn!(count, "{count} dictionary", "{count} dictionaries")
 }
 
 /// The line beside the name of a group: how many dictionaries, how big.
 pub fn group_text(indexes: &[Published]) -> String {
     let total = indexes.iter().map(|published| published.size).sum();
-    format!("{} · {} MB", dictionaries(indexes.len()), megabytes(total))
+    tr!(
+        "{dictionaries} · {size} MB",
+        dictionaries = dictionaries(indexes.len()),
+        size = megabytes(total)
+    )
 }
 
 /// The three figures of the offer, each a value and its caption: how many
@@ -353,35 +393,34 @@ pub fn figures(indexes: &[Published]) -> [(String, &'static str); 3] {
     let total = indexes.iter().map(|published| published.size).sum();
     let languages = groups(indexes)
         .iter()
-        .filter(|group| group.name != OTHER)
+        .filter(|group| group.name != OTHER.tr())
         .count();
     [
         (
             indexes.len().to_string(),
-            if indexes.len() == 1 {
-                "dictionary"
-            } else {
-                "dictionaries"
-            },
+            i18n::trn("dictionary", "dictionaries", indexes.len() as u64),
         ),
         (
             languages.to_string(),
-            if languages == 1 {
-                "language"
-            } else {
-                "languages"
-            },
+            i18n::trn("language", "languages", languages as u64),
         ),
-        (format!("{} MB", megabytes(total)), "to download"),
+        (
+            tr!("{size} MB", size = megabytes(total)),
+            tr!("to download"),
+        ),
     ]
 }
 
 /// The small line above the heading of an offer of `count` indexes.
 pub fn eyebrow_text(recovery: bool, count: usize) -> String {
     if recovery {
-        format!("{} to restore", dictionaries(count))
+        trn!(
+            count,
+            "{count} dictionary to restore",
+            "{count} dictionaries to restore"
+        )
     } else {
-        EYEBROW.to_owned()
+        EYEBROW.tr().to_owned()
     }
 }
 
@@ -431,18 +470,24 @@ pub fn progress(queue: &Queue) -> Progress {
         .iter()
         .find(|(_, state)| matches!(state, RowState::Running { .. }))
         .map_or_else(
-            || INSTALLING.to_owned(),
-            |(published, _)| format!("Installing {}…", published.name),
+            || INSTALLING.tr().to_owned(),
+            |(published, _)| tr!("Installing {name}…", name = published.name),
         );
     let counts = [
-        (installed, "installed"),
-        (failed, "failed"),
-        (cancelled, "cancelled"),
-        (open, "to go"),
+        (
+            installed,
+            trn!(installed, "{count} installed", "{count} installed"),
+        ),
+        (failed, trn!(failed, "{count} failed", "{count} failed")),
+        (
+            cancelled,
+            trn!(cancelled, "{count} cancelled", "{count} cancelled"),
+        ),
+        (open, trn!(open, "{count} to go", "{count} to go")),
     ]
-    .iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(n, what)| format!("{n} {what}"))
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(_, text)| text)
     .collect::<Vec<_>>()
     .join(" · ");
     Progress {
@@ -452,9 +497,19 @@ pub fn progress(queue: &Queue) -> Progress {
             done as f64 / total as f64
         },
         current,
-        bytes: format!("{} of {} MB", done / 1_000_000, megabytes(total)),
+        bytes: tr!(
+            "{done} of {total} MB",
+            done = done / 1_000_000,
+            total = megabytes(total)
+        ),
         counts,
-        step: (open > 0).then(|| format!("Installing {} of {}", rows.len() - open + 1, rows.len())),
+        step: (open > 0).then(|| {
+            tr!(
+                "Installing {number} of {total}",
+                number = rows.len() - open + 1,
+                total = rows.len()
+            )
+        }),
     }
 }
 
@@ -467,15 +522,20 @@ pub fn summary_text(queue: &Queue) -> String {
         .filter(|(_, state)| *state == RowState::Installed)
         .count();
     if installed == 0 {
-        "No dictionary was installed. The download is offered again at the next start.".to_owned()
+        tr!("No dictionary was installed. The download is offered again at the next start.")
+            .to_owned()
     } else if installed == total {
-        if total == 1 {
-            "The dictionary is installed.".to_owned()
-        } else {
-            format!("All {total} dictionaries are installed.")
-        }
+        trn!(
+            total,
+            "The dictionary is installed.",
+            "All {count} dictionaries are installed."
+        )
     } else {
-        format!("{installed} of {total} dictionaries are installed.")
+        tr!(
+            "{installed} of {total} dictionaries are installed.",
+            installed = installed,
+            total = total
+        )
     }
 }
 
@@ -499,12 +559,14 @@ impl RowState {
     /// failure says why under the name of its source.
     pub fn text(&self, size: u64) -> String {
         match self {
-            Self::Queued => WAITING.to_owned(),
-            Self::Running { received } if size > 0 && *received >= size => INSTALLING.to_owned(),
+            Self::Queued => WAITING.tr().to_owned(),
+            Self::Running { received } if size > 0 && *received >= size => {
+                INSTALLING.tr().to_owned()
+            }
             Self::Running { received } => format!("{}%", percent(*received, size)),
-            Self::Installed => INSTALLED.to_owned(),
-            Self::Failed(_) => FAILED.to_owned(),
-            Self::Cancelled => CANCELLED.to_owned(),
+            Self::Installed => INSTALLED.tr().to_owned(),
+            Self::Failed(_) => FAILED.tr().to_owned(),
+            Self::Cancelled => CANCELLED.tr().to_owned(),
         }
     }
 
@@ -646,24 +708,27 @@ mod tests {
 
     #[test]
     fn first_run_approved_copy() {
-        assert_eq!(WINDOW_TITLE, "Welcome to Addict");
+        assert_eq!(WINDOW_TITLE.tr(), "Welcome to Addict");
         assert_eq!(
-            LANGUAGE_BODY,
+            LANGUAGE_BODY.tr(),
             "First, the language you want words explained in."
         );
-        assert_eq!(SHORTCUTS_HEADING, "Two shortcuts");
-        assert_eq!(SHORTCUT_HEADING, "One shortcut");
+        assert_eq!(SHORTCUTS_HEADING.tr(), "Two shortcuts");
+        assert_eq!(SHORTCUT_HEADING.tr(), "One shortcut");
         assert_eq!(
-            READ_DESCRIPTION,
+            READ_DESCRIPTION.tr(),
             "Reads the selected text, or the copied text"
         );
-        assert_eq!(CAPTURE_DESCRIPTION, "Reads text from an area you draw");
-        assert_eq!(SHORTCUTS_NOTE, "You can change them later in Settings.");
-        assert_eq!(SHORTCUT_NOTE, "You can change it later in Settings.");
-        assert_eq!(HOW_IT_WORKS, "How it works");
-        assert_eq!(CONTINUE, "Continue");
-        assert_eq!(BACK, "Back");
-        assert_eq!(TITLE, "Download dictionaries");
+        assert_eq!(CAPTURE_DESCRIPTION.tr(), "Reads text from an area you draw");
+        assert_eq!(
+            SHORTCUTS_NOTE.tr(),
+            "You can change them later in Settings."
+        );
+        assert_eq!(SHORTCUT_NOTE.tr(), "You can change it later in Settings.");
+        assert_eq!(HOW_IT_WORKS.tr(), "How it works");
+        assert_eq!(CONTINUE.tr(), "Continue");
+        assert_eq!(BACK.tr(), "Back");
+        assert_eq!(TITLE.tr(), "Download dictionaries");
         assert_eq!(
             [1, 2, 3].map(step_text),
             ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3"]
@@ -773,7 +838,7 @@ mod tests {
         more.push(entry("tessdata", 10));
         let groups = groups(&more);
         let names: Vec<_> = groups.iter().map(|group| group.name).collect();
-        assert_eq!(names, ["English", "Spanish", "Russian", OTHER]);
+        assert_eq!(names, ["English", "Spanish", "Russian", OTHER.tr()]);
         let english: Vec<_> = groups[0].indexes.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(english, ["oewn", "freedict"]);
         assert_eq!(group_text(&groups[0].indexes), "2 dictionaries · 6 MB");
@@ -788,7 +853,7 @@ mod tests {
             Some(("Russian", "Russian Wiktionary, via Kaikki"))
         );
         assert_eq!(describe("tessdata"), None);
-        assert_eq!(eyebrow_text(false, 13), EYEBROW);
+        assert_eq!(eyebrow_text(false, 13), EYEBROW.tr());
         assert_eq!(eyebrow_text(true, 1), "1 dictionary to restore");
         assert_eq!(eyebrow_text(true, 3), "3 dictionaries to restore");
         assert_eq!(offered_text(&indexes[0]), "6 MB");
@@ -801,10 +866,10 @@ mod tests {
 
     #[test]
     fn the_texts_are_english_and_name_the_source() {
-        assert_eq!(DOWNLOAD, "Download");
-        assert_eq!(NOT_NOW, "Not now");
-        assert_eq!(CANCEL, "Cancel");
-        assert_eq!(INSTALLING, "Installing…");
+        assert_eq!(DOWNLOAD.tr(), "Download");
+        assert_eq!(NOT_NOW.tr(), "Not now");
+        assert_eq!(CANCEL.tr(), "Cancel");
+        assert_eq!(INSTALLING.tr(), "Installing…");
         assert_eq!(percent(0, 1000), 0);
         assert_eq!(percent(421, 1000), 42);
         assert_eq!(percent(2000, 1000), 100);
@@ -837,35 +902,35 @@ mod tests {
             "it did not finish within 30 minutes"
         );
         for text in [
-            TITLE,
-            HEADING,
-            EYEBROW,
-            INSTALLING_HEADING,
-            READY_HEADING,
-            PARTIAL_HEADING,
-            FAILED_HEADING,
-            BODY,
-            INSTALLING_BODY,
-            AFTER_FAILURE,
-            START,
-            READY_BODY,
-            FAILED,
-            CANCEL_ALL,
-            DOWNLOAD,
-            NOT_NOW,
-            CLOSE,
-            CANCEL,
-            WAITING,
-            INSTALLED,
-            CANCELLED,
-            NO_PLACE,
-            STOPPED,
+            TITLE.tr(),
+            HEADING.tr(),
+            EYEBROW.tr(),
+            INSTALLING_HEADING.tr(),
+            READY_HEADING.tr(),
+            PARTIAL_HEADING.tr(),
+            FAILED_HEADING.tr(),
+            BODY.tr(),
+            INSTALLING_BODY.tr(),
+            AFTER_FAILURE.tr(),
+            START.tr(),
+            READY_BODY.tr(),
+            FAILED.tr(),
+            CANCEL_ALL.tr(),
+            DOWNLOAD.tr(),
+            NOT_NOW.tr(),
+            CLOSE.tr(),
+            CANCEL.tr(),
+            WAITING.tr(),
+            INSTALLED.tr(),
+            CANCELLED.tr(),
+            NO_PLACE.tr(),
+            STOPPED.tr(),
             &late_text(Duration::from_secs(60)),
         ] {
             assert!(text.is_ascii(), "{text}");
             assert!(!text.trim().is_empty());
         }
-        for text in [CREDIT, INSTALLING] {
+        for text in [CREDIT.tr(), INSTALLING.tr()] {
             assert!(!text.trim().is_empty());
         }
     }
@@ -873,14 +938,17 @@ mod tests {
     #[test]
     fn each_row_says_where_its_source_stands() {
         let size = 2_000;
-        assert_eq!(RowState::Queued.text(size), WAITING);
+        assert_eq!(RowState::Queued.text(size), WAITING.tr());
         assert_eq!(RowState::Running { received: 500 }.text(size), "25%");
-        assert_eq!(RowState::Running { received: size }.text(size), INSTALLING);
-        assert_eq!(RowState::Installed.text(size), INSTALLED);
-        assert_eq!(RowState::Cancelled.text(size), CANCELLED);
+        assert_eq!(
+            RowState::Running { received: size }.text(size),
+            INSTALLING.tr()
+        );
+        assert_eq!(RowState::Installed.text(size), INSTALLED.tr());
+        assert_eq!(RowState::Cancelled.text(size), CANCELLED.tr());
         assert_eq!(
             RowState::Failed("cannot install oewn: x".to_owned()).text(size),
-            FAILED
+            FAILED.tr()
         );
         assert!(RowState::Queued.is_open());
         assert!(RowState::Running { received: 0 }.is_open());
@@ -962,13 +1030,13 @@ mod tests {
             "No dictionary was installed. The download is offered again at the next start."
         );
         // Nothing came: the heading says the download failed.
-        assert_eq!(ended_heading(&queue), FAILED_HEADING);
+        assert_eq!(ended_heading(&queue), FAILED_HEADING.tr());
         assert!(!is_complete(&queue));
         let mut one = Queue::new(vec![entry("a", 10)]);
         one.next();
         one.finished("a", Ok(()));
         assert_eq!(summary_text(&one), "The dictionary is installed.");
-        assert_eq!(ended_heading(&one), READY_HEADING);
+        assert_eq!(ended_heading(&one), READY_HEADING.tr());
         assert!(is_complete(&one));
         let mut two = Queue::new(vec![entry("a", 10), entry("b", 10)]);
         while let Some(published) = two.next() {
@@ -997,7 +1065,7 @@ mod tests {
         let end = progress(&three);
         assert_eq!(end.counts, "2 installed · 1 failed");
         assert_eq!(end.step, None);
-        assert_eq!(ended_heading(&three), PARTIAL_HEADING);
+        assert_eq!(ended_heading(&three), PARTIAL_HEADING.tr());
         assert!(Queue::new(Vec::new()).is_done());
     }
 

@@ -5,7 +5,7 @@ use addict_ffi::{about_info, shell_quit_limit_ms};
 #[test]
 fn about_uses_the_same_text_and_every_credit_row_as_gtk_then_the_mac_software() {
     let info = about_info();
-    assert_eq!(info.summary, about::SUMMARY);
+    assert_eq!(info.summary, about::SUMMARY.tr());
     assert_eq!(info.summary, "A contextual dictionary for your desktop.");
     assert_eq!(info.name, about::NAME);
     assert_eq!(info.version, about::version());
@@ -15,7 +15,7 @@ fn about_uses_the_same_text_and_every_credit_row_as_gtk_then_the_mac_software() 
     // The shared sections, then the Mac-only software.
     assert_eq!(info.sections.len(), sources::SECTIONS.len() + 1);
     for (section, (title, rows)) in info.sections.iter().zip(sources::SECTIONS) {
-        assert_eq!(section.title, title);
+        assert_eq!(section.title, title.tr());
         assert_eq!(section.rows.len(), rows.len());
         for (credit, row) in section.rows.iter().zip(rows) {
             assert_eq!(credit.name, row.index);

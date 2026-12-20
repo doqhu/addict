@@ -411,6 +411,10 @@ login item and Keychain even when launched with a fixture profile.
    sentence at once**, then relaunch. Check all three settings persisted.
    Turn **Start at login** on in Addict. Turn it off in macOS Login Items,
    close and reopen Settings, and check the switch is off.
+   Set **Interface language** to each language in turn and press the restart
+   button. Check that Addict comes back by itself with the menu-bar menu, the
+   panel, every Settings tab, About and the first-run window in that language,
+   with no text cut off. Set it back to the system language at the end.
 3. Rebind one shortcut and confirm the new key works from another app. In
    Dictionaries, cancel an import, then import a downloaded dictionary from
    a path with spaces. Check the import state and the download status line.

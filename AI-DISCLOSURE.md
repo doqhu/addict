@@ -22,6 +22,11 @@ use. The maintainer did not review every line of the AI-written code.
 The README, CONTRIBUTING and this disclosure are drafted by AI and edited by
 the maintainer. Code comments were written by AI along with the code.
 
+### Interface translations
+
+The Spanish, Catalan and Russian texts of the interface
+(`crates/addict-core/locale`) were translated from English by AI (Claude).
+
 ### Packaging, CI and project configuration
 
 - **Flathub manifest:** written by the maintainer, with no AI-generated or

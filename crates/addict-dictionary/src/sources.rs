@@ -19,6 +19,7 @@
 //! carries an OCR or recordings row.
 
 use crate::import::Source;
+use addict_core::{i18n::Msg, msg, translation::Source as Language};
 
 /// One source in the credits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,10 +328,10 @@ const RECORDINGS: &[Row] = &[Row {
 
 /// The sections of the credits, in `CREDITS` and in the application: their
 /// headings and their rows, the indexes first.
-pub const SECTIONS: [(&str, &[Row]); 3] = [
-    ("Dictionary indexes", ROWS),
-    ("OCR", OCR),
-    ("Recordings", RECORDINGS),
+pub const SECTIONS: [(Msg, &[Row]); 3] = [
+    (msg!("Dictionary indexes"), ROWS),
+    (msg!("OCR"), OCR),
+    (msg!("Recordings"), RECORDINGS),
 ];
 
 /// The command that writes `CREDITS` anew from the tables.
@@ -351,6 +352,8 @@ pub fn credits() -> String {
         "do not edit it, regenerate it with `{WRITE_CREDITS}`.\n"
     ));
     for (heading, rows) in SECTIONS {
+        // The file is in English.
+        let heading = heading.tr_in(Language::En);
         text.push_str(&format!("\n\n{heading}\n{}\n", "-".repeat(heading.len())));
         for row in rows {
             text.push_str(&format!(

@@ -12,6 +12,7 @@
 //! gets the item then. A bus that cannot be reached ends the worker with an
 //! `Unavailable`; the application goes on without a tray either way.
 
+use addict_core::{i18n::Msg, msg};
 use std::{
     sync::{
         Arc,
@@ -46,11 +47,11 @@ pub enum TrayEvent {
 
 /// The entries of the menu, in order: what the user reads and what each one
 /// tells.
-pub const ENTRIES: [(&str, TrayEvent); 4] = [
-    ("Show", TrayEvent::Show),
-    ("Settings", TrayEvent::Settings),
-    ("About", TrayEvent::About),
-    ("Exit", TrayEvent::Exit),
+pub const ENTRIES: [(Msg, TrayEvent); 4] = [
+    (msg!("Show"), TrayEvent::Show),
+    (msg!("Settings"), TrayEvent::Settings),
+    (msg!("About"), TrayEvent::About),
+    (msg!("Exit"), TrayEvent::Exit),
 ];
 
 /// How long registering the item and removing it may each take. A host that
@@ -113,7 +114,7 @@ impl Tray for Item {
             .map(|(label, event)| {
                 let event = event.clone();
                 StandardItem {
-                    label: (*label).to_owned(),
+                    label: label.tr().to_owned(),
                     activate: Box::new(move |item: &mut Self| (item.on_event)(event.clone())),
                     ..Default::default()
                 }

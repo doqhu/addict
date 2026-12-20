@@ -32,6 +32,7 @@ mod recognize;
 mod selection;
 pub mod settings;
 
+use addict_core::{i18n::Msg, msg, tr, trn};
 #[cfg(test)]
 use capture::CAPTURE_RETRY;
 pub use capture::capture_failure_text;
@@ -74,29 +75,29 @@ pub fn texts(state: WindowState, source: Source) -> Texts {
         // Nothing is being read, so the window waits for the user.
         WindowState::Empty => Texts {
             source: source_label(source),
-            status: "waiting for input",
+            status: tr!("waiting for input"),
         },
         WindowState::Waiting { source } => Texts {
             source: source_label(source),
-            status: "reading the source…",
+            status: tr!("reading the source…"),
         },
         WindowState::Dictionary { source } => Texts {
             source: source_label(source),
-            status: "word without context",
+            status: tr!("word without context"),
         },
         WindowState::Contextual { source } => Texts {
             source: source_label(source),
-            status: "word in its sentence",
+            status: tr!("word in its sentence"),
         },
     }
 }
 
 fn source_label(source: Source) -> &'static str {
     match source {
-        Source::Manual => "manual input",
-        Source::Ocr => "screen capture (OCR)",
-        Source::Clipboard => "selection or clipboard",
-        Source::Copied => "clipboard",
+        Source::Manual => tr!("manual input"),
+        Source::Ocr => tr!("screen capture (OCR)"),
+        Source::Clipboard => tr!("selection or clipboard"),
+        Source::Copied => tr!("clipboard"),
     }
 }
 
@@ -129,12 +130,12 @@ pub fn binding_texts(binding: &Binding) -> Option<BindingTexts<'_>> {
     match binding {
         Binding::Bound => None,
         Binding::Attempting => Some(BindingTexts {
-            text: "Binding the shortcut…",
+            text: tr!("Binding the shortcut…"),
             detail: None,
             retry: false,
         }),
         Binding::NotBound { detail } => Some(BindingTexts {
-            text: "The shortcut is not bound.",
+            text: tr!("The shortcut is not bound."),
             detail: Some(detail.as_str()).filter(|detail| !detail.trim().is_empty()),
             retry: true,
         }),
@@ -142,19 +143,12 @@ pub fn binding_texts(binding: &Binding) -> Option<BindingTexts<'_>> {
 }
 
 /// What the button of the binding row says.
-pub const RETRY_LABEL: &str = "Retry";
+pub const RETRY_LABEL: Msg = msg!("Retry");
 
 /// Reinstalls only the published indexes that are missing or unreadable.
-const DOWNLOAD_ACTION: &str = "Settings → Download dictionaries";
+const DOWNLOAD_ACTION: Msg = msg!("Settings → Download dictionaries");
 /// The in-app route works through the file chooser portal in Flatpak too.
-const IMPORT_ACTION: &str = "Settings → Import file…";
-
-/// The start of the line of the indexes when neither is imported.
-const NOT_IMPORTED: &str = "The dictionaries are not imported.";
-
-/// What the index of the definitions and the index of the translations
-/// give, in the order of [`Indexes::files`].
-const INDEX_GIVES: [&str; 2] = ["English definitions and synonyms", "Russian translations"];
+const IMPORT_ACTION: Msg = msg!("Settings → Import file…");
 
 /// The line of the indexes: what is said about every index that is missing
 /// or cannot be read, one line for each, with the action that imports its
@@ -180,20 +174,38 @@ pub fn indexes_text(indexes: Indexes, my: Language) -> String {
         (translations, State::Missing),
     ] = files
     {
-        return format!(
-            "{NOT_IMPORTED} Use {DOWNLOAD_ACTION}, or import each downloaded file through {IMPORT_ACTION}: {} and {}.",
-            definitions.published, translations.published
+        return tr!(
+            "The dictionaries are not imported. Use {download}, or import each downloaded file through {import}: {first} and {second}.",
+            download = DOWNLOAD_ACTION.tr(),
+            import = IMPORT_ACTION.tr(),
+            first = definitions.published,
+            second = translations.published
         );
     }
     let mut text = String::new();
-    for ((file, state), gives) in files.into_iter().zip(INDEX_GIVES) {
-        let line = match state {
-            State::Open => continue,
-            State::Missing => format!(
-                "No {gives}: {} is not imported. Use {DOWNLOAD_ACTION}, or import it through {IMPORT_ACTION}",
-                file.published
+    for (index, (file, state)) in files.into_iter().enumerate() {
+        let line = match (state, index) {
+            (State::Open, _) => continue,
+            (State::Missing, 0) => tr!(
+                "No English definitions and synonyms: {file} is not imported. Use {download}, or import it through {import}",
+                file = file.published,
+                download = DOWNLOAD_ACTION.tr(),
+                import = IMPORT_ACTION.tr()
             ),
-            State::Unreadable => format!("No {gives}: {}", unreadable_text(file)),
+            (State::Missing, _) => tr!(
+                "No Russian translations: {file} is not imported. Use {download}, or import it through {import}",
+                file = file.published,
+                download = DOWNLOAD_ACTION.tr(),
+                import = IMPORT_ACTION.tr()
+            ),
+            (State::Unreadable, 0) => tr!(
+                "No English definitions and synonyms: {reason}",
+                reason = unreadable_text(file)
+            ),
+            (State::Unreadable, _) => tr!(
+                "No Russian translations: {reason}",
+                reason = unreadable_text(file)
+            ),
         };
         if !text.is_empty() {
             text.push('\n');
@@ -206,14 +218,17 @@ pub fn indexes_text(indexes: Indexes, my: Language) -> String {
 /// What is said about an index that cannot be read: its file and the
 /// dictionary file to import again.
 fn unreadable_text(file: IndexFile) -> String {
-    format!(
-        "the index {} cannot be read. Use {DOWNLOAD_ACTION}, or import {} again through {IMPORT_ACTION}",
-        file.index, file.published
+    tr!(
+        "the index {index} cannot be read. Use {download}, or import {file} again through {import}",
+        index = file.index,
+        file = file.published,
+        download = DOWNLOAD_ACTION.tr(),
+        import = IMPORT_ACTION.tr()
     )
 }
 
 /// What the empty field says.
-pub const FIELD_PLACEHOLDER: &str = "Type or paste a word, or a sentence to click a word in";
+pub const FIELD_PLACEHOLDER: Msg = msg!("Type or paste a word, or a sentence to click a word in");
 
 /// What the button of `language` in the switch beside the field says. No
 /// wildcard arm: a new language does not compile until it is given its
@@ -228,35 +243,35 @@ pub fn language_label(language: Language) -> &'static str {
 }
 
 /// The tooltip of the switch of the reading language.
-pub const LANGUAGE_TOOLTIP: &str = "The language of the text you read";
+pub const LANGUAGE_TOOLTIP: Msg = msg!("The language of the text you read");
 
 /// What the button beside the field says: it takes a screen capture and
 /// puts the text recognized in it into the field.
-pub const CAPTURE_LABEL: &str = "Capture";
+pub const CAPTURE_LABEL: Msg = msg!("Capture");
 
 /// The tooltip of the button left of the field that puts the text before
 /// into it, naming its hotkey.
 pub fn back_tooltip(key: &str) -> String {
-    format!("Back ({key})")
+    tr!("Back ({key})", key = key)
 }
 
 /// The tooltip of the button left of the field that puts the text after
 /// into it, naming its hotkey.
 pub fn forward_tooltip(key: &str) -> String {
-    format!("Forward ({key})")
+    tr!("Forward ({key})", key = key)
 }
 
 /// What the source line says when neither the primary selection nor the
 /// clipboard gave a line at a press: the cause, then the manual path.
-pub const NOTHING_SELECTED_TEXT: &str =
-    "Nothing is selected or copied. Type or paste the sentence.";
+pub const NOTHING_SELECTED_TEXT: Msg =
+    msg!("Nothing is selected or copied. Type or paste the sentence.");
 
 /// What the button beside a source line that names a command says: it puts
 /// that command on the clipboard.
-pub const COPY_LABEL: &str = "Copy";
+pub const COPY_LABEL: Msg = msg!("Copy");
 
 /// What that button says once pressed, until the line changes.
-pub const COPIED_LABEL: &str = "Copied";
+pub const COPIED_LABEL: Msg = msg!("Copied");
 
 /// Where a text too long to take was held at a press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,14 +285,20 @@ pub enum Held {
 /// The source line for a text that was `held` and has `chars` characters as
 /// one line, more than `limit`: what was too long, and how to give less.
 pub fn too_long_text(held: Held, chars: usize, limit: usize) -> String {
-    let (what, verb) = match held {
-        Held::Selection => ("selected", "Select"),
-        Held::Clipboard => ("copied", "Copy"),
-    };
-    format!(
-        "The {what} text is too long ({chars} characters; the limit is {limit}). \
-         {verb} one sentence, or type it."
-    )
+    match held {
+        Held::Selection => tr!(
+            "The selected text is too long ({chars} characters; the limit is {limit}). \
+             Select one sentence, or type it.",
+            chars = chars,
+            limit = limit
+        ),
+        Held::Clipboard => tr!(
+            "The copied text is too long ({chars} characters; the limit is {limit}). \
+             Copy one sentence, or type it.",
+            chars = chars,
+            limit = limit
+        ),
+    }
 }
 
 /// The sentence as Pango markup: the text as given, with each of `words` (byte
@@ -359,80 +380,72 @@ pub enum Lookup {
 }
 
 /// The line of a lookup that still runs.
-const PENDING: &str = "Looking up…";
+const PENDING: Msg = msg!("Looking up…");
 
 /// The line of a lookup that ended without an answer. It names no cause.
-const UNFINISHED: &str = "The lookup did not finish.";
-
-/// The line of a word the dictionary has no entry for: what stands before the
-/// word and what stands after it.
-const NO_ENTRY_BEFORE: &str = "The dictionary has no entry for “";
-const NO_ENTRY_AFTER: &str = "”.";
-
-/// The line of a reading language without an offline dictionary: what
-/// stands before the name of the language and what stands after it.
-const NO_DICTIONARY_BEFORE: &str = "There is no offline dictionary for ";
-const NO_DICTIONARY_AFTER: &str = ".";
+const UNFINISHED: Msg = msg!("The lookup did not finish.");
 
 /// The name of `language` in the line of a missing dictionary. No wildcard arm: a new language does not compile until it is
 /// given its name.
 pub fn dictionary_language(language: Language) -> &'static str {
     match language {
-        Language::En => "English",
-        Language::Es => "Spanish",
-        Language::Ca => "Catalan",
-        Language::Ru => "Russian",
+        Language::En => tr!("English"),
+        Language::Es => tr!("Spanish"),
+        Language::Ca => tr!("Catalan"),
+        Language::Ru => tr!("Russian"),
     }
 }
 
-/// The line above an article of another language than the chosen one,
-/// which had no entry for the word: what stands before the chosen
-/// language, between it and the language that answered, and after that.
-const ELSEWHERE_BEFORE: &str = "Not in the ";
-const ELSEWHERE_BETWEEN: &str = " dictionaries: the ";
-const ELSEWHERE_AFTER: &str = " article.";
+/// The name of `language` inside a sentence, where Spanish, Catalan and
+/// Russian write it in lowercase.
+pub(super) fn language_in_text(language: Language) -> &'static str {
+    match language {
+        Language::En => tr!("mid|English"),
+        Language::Es => tr!("mid|Spanish"),
+        Language::Ca => tr!("mid|Catalan"),
+        Language::Ru => tr!("mid|Russian"),
+    }
+}
 
 /// The line above an article that `found` gave for a word the `chosen`
 /// language had no entry for.
 fn elsewhere_text(chosen: Language, found: Language) -> String {
-    format!(
-        "{ELSEWHERE_BEFORE}{}{ELSEWHERE_BETWEEN}{}{ELSEWHERE_AFTER}",
-        dictionary_language(chosen),
-        dictionary_language(found)
+    tr!(
+        "Not in the {chosen} dictionaries: the {found} article.",
+        chosen = language_in_text(chosen),
+        found = language_in_text(found)
     )
 }
-
-/// The line of a word that no imported dictionary could be asked about: what
-/// stands before the word and what stands after it.
-const NOT_IMPORTED_BEFORE: &str = "There is no imported dictionary to look “";
-const NOT_IMPORTED_AFTER: &str = "” up in.";
 
 /// What a lookup line of a missing dictionary says after its first
 /// sentence: the two actions that install one. No final period, as the
 /// other lines that end in [`IMPORT_ACTION`].
 fn recovery_text() -> String {
-    format!("Use {DOWNLOAD_ACTION}, or import a downloaded dictionary file through {IMPORT_ACTION}")
+    tr!(
+        "Use {download}, or import a downloaded dictionary file through {import}",
+        download = DOWNLOAD_ACTION.tr(),
+        import = IMPORT_ACTION.tr()
+    )
 }
 
-/// What stands before the line of an index that cannot be read.
-const UNREADABLE_BEFORE: &str = "The word was not looked up: ";
-
 /// What stands below the list while no sense is chosen.
-const CHOOSE_SENSE: &str = "Click a sense to see its short explanation and its synonyms.";
+const CHOOSE_SENSE: Msg = msg!("Click a sense to see its short explanation and its synonyms.");
 
 /// The mark above the definition of the chosen sense. It says what the text
 /// is and claims no fit to the sentence.
-const EXPLANATION_MARK: &str = "Short explanation — the dictionary definition of the sense you chose; \
-     it is not checked against the sentence:";
+const EXPLANATION_MARK: Msg = msg!(
+    "Short explanation — the dictionary definition of the sense you chose; \
+     it is not checked against the sentence:"
+);
 
 /// What the button that sends the definition of the chosen sense into `my`
 /// language says. No wildcard arm.
 pub fn definition_action_label(my: Language) -> &'static str {
     match my {
-        Language::En => "Translate definition into English",
-        Language::Es => "Translate definition into Spanish",
-        Language::Ca => "Translate definition into Catalan",
-        Language::Ru => "Translate definition into Russian",
+        Language::En => tr!("Translate definition into English"),
+        Language::Es => tr!("Translate definition into Spanish"),
+        Language::Ca => tr!("Translate definition into Catalan"),
+        Language::Ru => tr!("Translate definition into Russian"),
     }
 }
 
@@ -440,28 +453,28 @@ pub fn definition_action_label(my: Language) -> &'static str {
 /// sense or gloss into `my` language. No wildcard arm.
 fn definition_label(my: Language) -> &'static str {
     match my {
-        Language::En => "Online, this definition in English:",
-        Language::Es => "Online, this definition in Spanish:",
-        Language::Ca => "Online, this definition in Catalan:",
-        Language::Ru => "Online, this definition in Russian:",
+        Language::En => tr!("Online, this definition in English:"),
+        Language::Es => tr!("Online, this definition in Spanish:"),
+        Language::Ca => tr!("Online, this definition in Catalan:"),
+        Language::Ru => tr!("Online, this definition in Russian:"),
     }
 }
 
 /// What stands before the synonyms of the chosen sense.
-const SYNONYMS_LABEL: &str = "Synonyms of this sense:";
+const SYNONYMS_LABEL: Msg = msg!("Synonyms of this sense:");
 
 /// The line of a chosen sense without synonyms.
-const NO_SYNONYMS: &str = "The dictionary gives no synonyms for this sense.";
+const NO_SYNONYMS: Msg = msg!("The dictionary gives no synonyms for this sense.");
 
 /// What stands before the translations of a word into `target`, whether
 /// the word is Russian or read in another language. They belong to the
 /// word, not to a sense. No wildcard arm, as in [`definitions_label`].
 fn translations_label(target: Language) -> &'static str {
     match target {
-        Language::En => "English, for the word as a whole:",
-        Language::Es => "Spanish, for the word as a whole:",
-        Language::Ca => "Catalan, for the word as a whole:",
-        Language::Ru => "Russian, for the word as a whole:",
+        Language::En => tr!("English, for the word as a whole:"),
+        Language::Es => tr!("Spanish, for the word as a whole:"),
+        Language::Ca => tr!("Catalan, for the word as a whole:"),
+        Language::Ru => tr!("Russian, for the word as a whole:"),
     }
 }
 
@@ -471,10 +484,10 @@ fn translations_label(target: Language) -> &'static str {
 /// as in [`definitions_label`].
 fn missing_from_russian(language: Language) -> &'static str {
     match language {
-        Language::En => "No Russian-English dictionary is imported.",
-        Language::Es => "No Russian-Spanish dictionary is imported.",
-        Language::Ca => "No Russian-Catalan dictionary is imported.",
-        Language::Ru => "There is no offline dictionary for Russian.",
+        Language::En => tr!("No Russian-English dictionary is imported."),
+        Language::Es => tr!("No Russian-Spanish dictionary is imported."),
+        Language::Ca => tr!("No Russian-Catalan dictionary is imported."),
+        Language::Ru => tr!("There is no offline dictionary for Russian."),
     }
 }
 
@@ -482,28 +495,28 @@ fn missing_from_russian(language: Language) -> &'static str {
 /// arm, as in [`definitions_label`].
 fn no_translation(target: Language) -> &'static str {
     match target {
-        Language::En => "The dictionary has no English translation of this word.",
-        Language::Es => "The dictionary has no Spanish translation of this word.",
-        Language::Ca => "The dictionary has no Catalan translation of this word.",
-        Language::Ru => "The dictionary has no Russian translation of this word.",
+        Language::En => tr!("The dictionary has no English translation of this word."),
+        Language::Es => tr!("The dictionary has no Spanish translation of this word."),
+        Language::Ca => tr!("The dictionary has no Catalan translation of this word."),
+        Language::Ru => tr!("The dictionary has no Russian translation of this word."),
     }
 }
 
 /// The line of an article without senses.
-const NO_DEFINITIONS: &str = "The dictionary has no English definitions of this word.";
+const NO_DEFINITIONS: Msg = msg!("The dictionary has no English definitions of this word.");
 
 /// What stands above the list of senses.
-pub const SENSES_LABEL: &str = "English definitions";
+pub const SENSES_LABEL: Msg = msg!("English definitions");
 
 /// What stands above the list of senses of an article from the definitions
 /// index of `language`: the kind and the language. No wildcard arm: a new
 /// language does not compile until it is given its label.
 fn definitions_label(language: Language) -> &'static str {
     match language {
-        Language::En => SENSES_LABEL,
-        Language::Es => "Spanish definitions",
-        Language::Ca => "Catalan definitions",
-        Language::Ru => "Russian definitions",
+        Language::En => SENSES_LABEL.tr(),
+        Language::Es => tr!("Spanish definitions"),
+        Language::Ca => tr!("Catalan definitions"),
+        Language::Ru => tr!("Russian definitions"),
     }
 }
 
@@ -511,10 +524,10 @@ fn definitions_label(language: Language) -> &'static str {
 /// senses. No wildcard arm, as in [`definitions_label`].
 fn no_definitions(language: Language) -> &'static str {
     match language {
-        Language::En => NO_DEFINITIONS,
-        Language::Es => "The dictionary has no Spanish definitions of this word.",
-        Language::Ca => "The dictionary has no Catalan definitions of this word.",
-        Language::Ru => "The dictionary has no Russian definitions of this word.",
+        Language::En => NO_DEFINITIONS.tr(),
+        Language::Es => tr!("The dictionary has no Spanish definitions of this word."),
+        Language::Ca => tr!("The dictionary has no Catalan definitions of this word."),
+        Language::Ru => tr!("The dictionary has no Russian definitions of this word."),
     }
 }
 
@@ -523,28 +536,23 @@ fn no_definitions(language: Language) -> &'static str {
 /// language with itself needs none, and has no line of its own. No
 /// wildcard arm, as in [`definitions_label`].
 fn missing_pair(reading: Language, target: Language) -> &'static str {
-    macro_rules! line {
-        ($reading:literal, $target:literal) => {
-            concat!("No ", $reading, "-", $target, " dictionary is imported.")
-        };
-    }
     match (reading, target) {
         (Language::En, Language::Es) => {
-            "No English-Spanish dictionary is imported (wikdict-en-es.index)."
+            tr!("No English-Spanish dictionary is imported (wikdict-en-es.index).")
         }
         (Language::En, Language::Ca) => {
-            "No English-Catalan dictionary is imported (wikdict-en-ca.index)."
+            tr!("No English-Catalan dictionary is imported (wikdict-en-ca.index).")
         }
-        (Language::En, Language::Ru) => line!("English", "Russian"),
-        (Language::Es, Language::En) => line!("Spanish", "English"),
-        (Language::Es, Language::Ca) => line!("Spanish", "Catalan"),
-        (Language::Es, Language::Ru) => line!("Spanish", "Russian"),
-        (Language::Ca, Language::En) => line!("Catalan", "English"),
-        (Language::Ca, Language::Es) => line!("Catalan", "Spanish"),
-        (Language::Ca, Language::Ru) => line!("Catalan", "Russian"),
-        (Language::Ru, Language::En) => line!("Russian", "English"),
-        (Language::Ru, Language::Es) => line!("Russian", "Spanish"),
-        (Language::Ru, Language::Ca) => line!("Russian", "Catalan"),
+        (Language::En, Language::Ru) => tr!("No English-Russian dictionary is imported."),
+        (Language::Es, Language::En) => tr!("No Spanish-English dictionary is imported."),
+        (Language::Es, Language::Ca) => tr!("No Spanish-Catalan dictionary is imported."),
+        (Language::Es, Language::Ru) => tr!("No Spanish-Russian dictionary is imported."),
+        (Language::Ca, Language::En) => tr!("No Catalan-English dictionary is imported."),
+        (Language::Ca, Language::Es) => tr!("No Catalan-Spanish dictionary is imported."),
+        (Language::Ca, Language::Ru) => tr!("No Catalan-Russian dictionary is imported."),
+        (Language::Ru, Language::En) => tr!("No Russian-English dictionary is imported."),
+        (Language::Ru, Language::Es) => tr!("No Russian-Spanish dictionary is imported."),
+        (Language::Ru, Language::Ca) => tr!("No Russian-Catalan dictionary is imported."),
         (Language::En, Language::En)
         | (Language::Es, Language::Es)
         | (Language::Ca, Language::Ca)
@@ -638,10 +646,10 @@ impl Translating {
 /// arm, as in [`definitions_label`].
 fn missing_definitions(language: Language) -> &'static str {
     match language {
-        Language::En => "No dictionary of English definitions is imported.",
-        Language::Es => "No dictionary of Spanish definitions is imported.",
-        Language::Ca => "No dictionary of Catalan definitions is imported.",
-        Language::Ru => "The Russian article is not downloaded.",
+        Language::En => tr!("No dictionary of English definitions is imported."),
+        Language::Es => tr!("No dictionary of Spanish definitions is imported."),
+        Language::Ca => tr!("No dictionary of Catalan definitions is imported."),
+        Language::Ru => tr!("The Russian article is not downloaded."),
     }
 }
 
@@ -649,10 +657,10 @@ fn missing_definitions(language: Language) -> &'static str {
 /// index of `language`. No wildcard arm, as in [`definitions_label`].
 fn word_synonyms_label(language: Language) -> &'static str {
     match language {
-        Language::En => "English synonyms of the word",
-        Language::Es => "Spanish synonyms of the word",
-        Language::Ca => "Catalan synonyms of the word",
-        Language::Ru => "Russian synonyms of the word",
+        Language::En => tr!("English synonyms of the word"),
+        Language::Es => tr!("Spanish synonyms of the word"),
+        Language::Ca => tr!("Catalan synonyms of the word"),
+        Language::Ru => tr!("Russian synonyms of the word"),
     }
 }
 
@@ -661,10 +669,10 @@ fn word_synonyms_label(language: Language) -> &'static str {
 /// [`definitions_label`].
 fn more_synonyms_label(language: Language) -> &'static str {
     match language {
-        Language::En => "More English synonyms",
-        Language::Es => "More Spanish synonyms",
-        Language::Ca => "More Catalan synonyms",
-        Language::Ru => "More Russian synonyms",
+        Language::En => tr!("More English synonyms"),
+        Language::Es => tr!("More Spanish synonyms"),
+        Language::Ca => tr!("More Catalan synonyms"),
+        Language::Ru => tr!("More Russian synonyms"),
     }
 }
 
@@ -672,34 +680,29 @@ fn more_synonyms_label(language: Language) -> &'static str {
 /// as in [`definitions_label`].
 fn missing_synonyms(language: Language) -> &'static str {
     match language {
-        Language::En => "No dictionary of English synonyms is imported.",
-        Language::Es => "No dictionary of Spanish synonyms is imported.",
-        Language::Ca => "No dictionary of Catalan synonyms is imported.",
-        Language::Ru => "No dictionary of Russian synonyms is imported.",
+        Language::En => tr!("No dictionary of English synonyms is imported."),
+        Language::Es => tr!("No dictionary of Spanish synonyms is imported."),
+        Language::Ca => tr!("No dictionary of Catalan synonyms is imported."),
+        Language::Ru => tr!("No dictionary of Russian synonyms is imported."),
     }
 }
 
 /// The line of a word that neither its senses nor a synonyms index give a
 /// synonym for.
-const NO_WORD_SYNONYMS: &str = "The dictionaries give no synonyms for this word.";
+const NO_WORD_SYNONYMS: Msg = msg!("The dictionaries give no synonyms for this word.");
 
 /// What stands above the English glosses of a word of another language. They
 /// are English, whatever the language of the word.
-const ENGLISH_LABEL: &str = "English glosses";
+const ENGLISH_LABEL: Msg = msg!("English glosses");
 
 /// The line of a word the English glosses index has no gloss for.
-const NO_GLOSS: &str = "The dictionary has no English gloss of this word.";
+const NO_GLOSS: Msg = msg!("The dictionary has no English gloss of this word.");
 
 /// Between the lemma of an analysis line and its groups.
 pub const ANALYSIS_DASH: &str = "—";
 
 /// Between the groups of one analysis line.
 pub const ANALYSIS_SEPARATOR: &str = "·";
-
-/// The line under the analysis of a Catalan form of `anar` that is also the
-/// auxiliary of the periphrastic past, around the word as picked.
-const PERIPHRASTIC_BEFORE: &str = "Also the auxiliary of the periphrastic past: ";
-const PERIPHRASTIC_AFTER: &str = " + infinitive = past.";
 
 /// What opens the article of a verb form: a line per lemma of its analyses,
 /// then, for a Catalan auxiliary of the periphrastic past, the note that
@@ -770,10 +773,12 @@ fn analysis(language: Language, grouped: &Grouped) -> Analysis {
             .iter()
             .map(|analyses| analysis_line(language, analyses))
             .collect(),
-        note: verb
-            .periphrastic
-            .as_ref()
-            .map(|word| format!("{PERIPHRASTIC_BEFORE}{word}{PERIPHRASTIC_AFTER}")),
+        note: verb.periphrastic.as_ref().map(|word| {
+            tr!(
+                "Also the auxiliary of the periphrastic past: {word} + infinitive = past.",
+                word = word
+            )
+        }),
     }
 }
 
@@ -848,8 +853,8 @@ fn persons_text(language: Language, persons: &[(Number, Person)]) -> String {
         {
             chunk.push(' ');
             chunk.push_str(match number {
-                Number::Singular => "sg",
-                Number::Plural => "pl",
+                Number::Singular => tr!("sg"),
+                Number::Plural => tr!("pl"),
             });
         }
         chunks.push(chunk);
@@ -862,18 +867,18 @@ fn persons_text(language: Language, persons: &[(Number, Person)]) -> String {
 /// until it is given its pronouns.
 fn person_text(language: Language, person: Person, number: Number) -> &'static str {
     match person {
-        Person::First => "1st",
-        Person::Second => "2nd",
-        Person::Third => "3rd",
-        Person::Vos => "vos",
+        Person::First => tr!("1st"),
+        Person::Second => tr!("2nd"),
+        Person::Third => tr!("3rd"),
+        Person::Vos => tr!("vos"),
         Person::Formal => match (language, number) {
-            (Language::Es, Number::Singular) => "usted",
-            (Language::Es, Number::Plural) => "ustedes",
-            (Language::Ca, Number::Singular) => "vostè",
-            (Language::Ca, Number::Plural) => "vostès",
+            (Language::Es, Number::Singular) => tr!("usted"),
+            (Language::Es, Number::Plural) => tr!("ustedes"),
+            (Language::Ca, Number::Singular) => tr!("vostè"),
+            (Language::Ca, Number::Plural) => tr!("vostès"),
             // English and Russian have no analyses: the words of the tags.
-            (Language::En | Language::Ru, Number::Singular) => "formal sg",
-            (Language::En | Language::Ru, Number::Plural) => "formal pl",
+            (Language::En | Language::Ru, Number::Singular) => tr!("formal sg"),
+            (Language::En | Language::Ru, Number::Plural) => tr!("formal pl"),
         },
     }
 }
@@ -881,18 +886,18 @@ fn person_text(language: Language, person: Person, number: Number) -> &'static s
 /// A tense and mood as the analysis line names them: the tense, then the
 /// mood, each when it has a word of its own.
 fn tense_mood_text(tense_mood: TenseMood) -> (Option<&'static str>, Option<&'static str>) {
-    const INDICATIVE: Option<&str> = Some("indicative");
-    const SUBJUNCTIVE: Option<&str> = Some("subjunctive");
+    let indicative = Some(tr!("indicative"));
+    let subjunctive = Some(tr!("subjunctive"));
     match tense_mood {
-        TenseMood::PresentIndicative => (Some("present"), INDICATIVE),
-        TenseMood::PreteriteIndicative => (Some("preterite"), INDICATIVE),
-        TenseMood::ImperfectIndicative => (Some("imperfect"), INDICATIVE),
-        TenseMood::FutureIndicative => (Some("future"), INDICATIVE),
-        TenseMood::Conditional => (Some("conditional"), None),
-        TenseMood::PresentSubjunctive => (Some("present"), SUBJUNCTIVE),
-        TenseMood::ImperfectSubjunctive => (Some("imperfect"), SUBJUNCTIVE),
-        TenseMood::FutureSubjunctive => (Some("future"), SUBJUNCTIVE),
-        TenseMood::Imperative => (None, Some("imperative")),
+        TenseMood::PresentIndicative => (Some(tr!("present")), indicative),
+        TenseMood::PreteriteIndicative => (Some(tr!("preterite")), indicative),
+        TenseMood::ImperfectIndicative => (Some(tr!("imperfect")), indicative),
+        TenseMood::FutureIndicative => (Some(tr!("future")), indicative),
+        TenseMood::Conditional => (Some(tr!("conditional")), None),
+        TenseMood::PresentSubjunctive => (Some(tr!("present")), subjunctive),
+        TenseMood::ImperfectSubjunctive => (Some(tr!("imperfect")), subjunctive),
+        TenseMood::FutureSubjunctive => (Some(tr!("future")), subjunctive),
+        TenseMood::Imperative => (None, Some(tr!("imperative"))),
     }
 }
 
@@ -900,8 +905,8 @@ fn tense_mood_text(tense_mood: TenseMood) -> (Option<&'static str>, Option<&'sta
 /// has its group instead.
 fn nonfinite_text(shape: Shape) -> &'static str {
     match shape {
-        Shape::PastParticiple => "past participle",
-        Shape::Gerund => "gerund",
+        Shape::PastParticiple => tr!("past participle"),
+        Shape::Gerund => tr!("gerund"),
         Shape::Finite { .. } => "",
     }
 }
@@ -910,10 +915,10 @@ fn nonfinite_text(shape: Shape) -> &'static str {
 /// imported. No wildcard arm, as in [`definitions_label`].
 fn missing_english(language: Language) -> &'static str {
     match language {
-        Language::En => "No dictionary of English glosses is imported.",
-        Language::Es => "No Spanish-English dictionary is imported.",
-        Language::Ca => "No Catalan-English dictionary is imported.",
-        Language::Ru => "No Russian-English dictionary is imported.",
+        Language::En => tr!("No dictionary of English glosses is imported."),
+        Language::Es => tr!("No Spanish-English dictionary is imported."),
+        Language::Ca => tr!("No Catalan-English dictionary is imported."),
+        Language::Ru => tr!("No Russian-English dictionary is imported."),
     }
 }
 
@@ -989,33 +994,30 @@ impl SynonymTexts<'_> {
 }
 
 pub const SYNONYM_PREVIEW: usize = 6;
-pub const SHOW_LESS: &str = "Show less";
+pub const SHOW_LESS: Msg = msg!("Show less");
 
 /// What the toggle says while `hidden` items stand behind it.
 pub fn show_more(hidden: usize) -> String {
-    format!("{hidden} more")
+    tr!("{count} more", count = hidden)
 }
 
 /// How many synonyms a sense or a synonym meaning has, as its row or card
 /// says.
 pub fn synonyms_count(count: usize) -> String {
-    match count {
-        1 => "1 synonym".to_owned(),
-        _ => format!("{count} synonyms"),
-    }
+    trn!(count, "{count} synonym", "{count} synonyms")
 }
 
 /// How many synonym meanings stand under the word's own disclosure; those
 /// of a word with senses are the ones no sense took.
 fn meanings_count(count: usize, beside_senses: bool) -> String {
-    let meanings = match count {
-        1 => "1 meaning".to_owned(),
-        _ => format!("{count} meanings"),
-    };
     if beside_senses {
-        format!("{meanings} not matched to a sense")
+        trn!(
+            count,
+            "{count} meaning not matched to a sense",
+            "{count} meanings not matched to a sense"
+        )
     } else {
-        meanings
+        trn!(count, "{count} meaning", "{count} meanings")
     }
 }
 
@@ -1024,10 +1026,10 @@ fn meanings_count(count: usize, beside_senses: bool) -> String {
 pub fn synonym_class(group: &addict_dictionary::index::SynonymGroup) -> Option<&'static str> {
     use addict_dictionary::format::GrammaticalClass;
     match group.metadata.as_ref()?.class()? {
-        GrammaticalClass::Verb => Some("verb"),
-        GrammaticalClass::Adjective => Some("adjective"),
-        GrammaticalClass::Noun => Some("noun"),
-        GrammaticalClass::Adverb => Some("adverb"),
+        GrammaticalClass::Verb => Some(tr!("verb")),
+        GrammaticalClass::Adjective => Some(tr!("adjective")),
+        GrammaticalClass::Noun => Some(tr!("noun")),
+        GrammaticalClass::Adverb => Some(tr!("adverb")),
     }
 }
 
@@ -1164,20 +1166,20 @@ pub const PRONUNCIATION_PREVIEW: usize = 1;
 
 /// The tooltip of the toggle that shows the pronunciations past
 /// [`PRONUNCIATION_PREVIEW`].
-pub const MORE_PRONUNCIATIONS: &str = "Pronunciations of the word";
+pub const MORE_PRONUNCIATIONS: Msg = msg!("Pronunciations of the word");
 
 /// What the play button of a pronunciation says when hovered.
-pub const PLAY_TOOLTIP: &str = "Play the pronunciation";
+pub const PLAY_TOOLTIP: Msg = msg!("Play the pronunciation");
 
 /// The tooltip of a play button whose playback failed. It names no cause:
 /// the media backend's message may be translated.
-pub const PLAYBACK_FAILED: &str = "Playback failed.";
+pub const PLAYBACK_FAILED: Msg = msg!("Playback failed.");
 
 /// The tooltip of an HTTP(S) recording when the network is unavailable.
-pub const RECORDING_NEEDS_NETWORK: &str = "This recording needs the network.";
+pub const RECORDING_NEEDS_NETWORK: Msg = msg!("This recording needs the network.");
 
 /// The link to the played recording's file and licence.
-pub const COMMONS_FILE_LABEL: &str = "Commons file";
+pub const COMMONS_FILE_LABEL: Msg = msg!("Commons file");
 
 pub fn recording_credit_text(credit: &crate::recording::Credit) -> Option<String> {
     match (credit.author.as_deref(), credit.license.as_deref()) {
@@ -1362,35 +1364,35 @@ pub fn pos_label(pos: &PartOfSpeech) -> &str {
         return &pos.label;
     };
     match category {
-        Pos::Noun => "noun",
-        Pos::Verb => "verb",
-        Pos::Adjective | Pos::AdjectiveSatellite => "adjective",
-        Pos::Adverb => "adverb",
-        Pos::Pronoun => "pronoun",
-        Pos::Determiner => "determiner",
-        Pos::Article => "article",
-        Pos::Preposition => "preposition",
-        Pos::Postposition => "postposition",
-        Pos::Conjunction => "conjunction",
-        Pos::Interjection => "interjection",
-        Pos::Numeral => "numeral",
-        Pos::Particle => "particle",
-        Pos::ProperNoun => "proper noun",
-        Pos::Auxiliary => "auxiliary verb",
-        Pos::Affix => "affix",
-        Pos::Prefix => "prefix",
-        Pos::Suffix => "suffix",
-        Pos::Infix => "infix",
-        Pos::Circumfix => "circumfix",
-        Pos::Contraction => "contraction",
-        Pos::Abbreviation => "abbreviation",
-        Pos::Acronym => "acronym",
-        Pos::Symbol => "symbol",
-        Pos::Letter => "letter",
-        Pos::Phrase => "phrase",
-        Pos::Proverb => "proverb",
-        Pos::Idiom => "idiom",
-        Pos::Punctuation => "punctuation",
+        Pos::Noun => tr!("noun"),
+        Pos::Verb => tr!("verb"),
+        Pos::Adjective | Pos::AdjectiveSatellite => tr!("adjective"),
+        Pos::Adverb => tr!("adverb"),
+        Pos::Pronoun => tr!("pronoun"),
+        Pos::Determiner => tr!("determiner"),
+        Pos::Article => tr!("article"),
+        Pos::Preposition => tr!("preposition"),
+        Pos::Postposition => tr!("postposition"),
+        Pos::Conjunction => tr!("conjunction"),
+        Pos::Interjection => tr!("interjection"),
+        Pos::Numeral => tr!("numeral"),
+        Pos::Particle => tr!("particle"),
+        Pos::ProperNoun => tr!("proper noun"),
+        Pos::Auxiliary => tr!("auxiliary verb"),
+        Pos::Affix => tr!("affix"),
+        Pos::Prefix => tr!("prefix"),
+        Pos::Suffix => tr!("suffix"),
+        Pos::Infix => tr!("infix"),
+        Pos::Circumfix => tr!("circumfix"),
+        Pos::Contraction => tr!("contraction"),
+        Pos::Abbreviation => tr!("abbreviation"),
+        Pos::Acronym => tr!("acronym"),
+        Pos::Symbol => tr!("symbol"),
+        Pos::Letter => tr!("letter"),
+        Pos::Phrase => tr!("phrase"),
+        Pos::Proverb => tr!("proverb"),
+        Pos::Idiom => tr!("idiom"),
+        Pos::Punctuation => tr!("punctuation"),
     }
 }
 
@@ -1427,26 +1429,27 @@ pub struct ChosenGloss<'a> {
 /// offer it. No wildcard arm.
 fn gloss_hint(my: Language) -> &'static str {
     match my {
-        Language::En => "Click a gloss to look the English word up.",
-        Language::Es => "Click a gloss to see it in Spanish and look the English word up.",
-        Language::Ca => "Click a gloss to see it in Catalan and look the English word up.",
-        Language::Ru => "Click a gloss to see it in Russian and look the English word up.",
+        Language::En => tr!("Click a gloss to look the English word up."),
+        Language::Es => tr!("Click a gloss to see it in Spanish and look the English word up."),
+        Language::Ca => tr!("Click a gloss to see it in Catalan and look the English word up."),
+        Language::Ru => tr!("Click a gloss to see it in Russian and look the English word up."),
     }
 }
 
 /// What stands under the chosen gloss when it cannot be translated for want
 /// of a DeepL key.
-pub const GLOSS_NO_KEY: &str = "The definition is translated online. Add a DeepL key in Settings.";
+pub const GLOSS_NO_KEY: Msg =
+    msg!("The definition is translated online. Add a DeepL key in Settings.");
 
 /// What stands before the English word of the chosen gloss.
-pub const LOOK_UP_ENGLISH: &str = "Look up in English:";
+pub const LOOK_UP_ENGLISH: Msg = msg!("Look up in English:");
 
 /// What stands before the lemma of a gloss that names a form of it, when
 /// the analysis of the word says which form.
-const FORM_OF: &str = "Form of";
+const FORM_OF: Msg = msg!("Form of");
 
 /// The tag of the glosses that name a form of another word.
-pub const FORM_TAG: &str = "form";
+pub const FORM_TAG: Msg = msg!("form");
 
 /// The English glosses of a word, as the window lays them out, or the line
 /// that there are none.
@@ -1600,7 +1603,7 @@ fn gloss_texts<'a>(
     my: Language,
 ) -> GlossTexts<'a> {
     if english.is_empty() {
-        return GlossTexts::Missing(NO_GLOSS);
+        return GlossTexts::Missing(NO_GLOSS.tr());
     }
     let pos_of = |gloss: &str| {
         grouped
@@ -1629,7 +1632,7 @@ fn gloss_texts<'a>(
             forms.push(FormRow {
                 number: 0,
                 description: if analysis.is_some() {
-                    FORM_OF.to_owned()
+                    FORM_OF.tr().to_owned()
                 } else {
                     format!("{} of", capitalized(description))
                 },
@@ -1665,13 +1668,9 @@ fn gloss_texts<'a>(
         number += 1;
         form.number = number;
     }
-    let counted = |count: usize, one: &str, many: &str| match count {
-        1 => format!("1 {one}"),
-        _ => format!("{count} {many}"),
-    };
     let (glosses, forms_count) = (
-        counted(glosses, "gloss", "glosses"),
-        counted(forms.len(), "form", "forms"),
+        trn!(glosses, "{count} gloss", "{count} glosses"),
+        trn!(forms.len(), "{count} form", "{count} forms"),
     );
     let count = match (groups.is_empty(), forms.is_empty()) {
         (_, true) => glosses,
@@ -1679,7 +1678,7 @@ fn gloss_texts<'a>(
         (false, false) => format!("{glosses} · {forms_count}"),
     };
     GlossTexts::Glosses(Glosses {
-        label: ENGLISH_LABEL,
+        label: ENGLISH_LABEL.tr(),
         count,
         hint: gloss_hint(my),
         groups,
@@ -1785,7 +1784,7 @@ fn lookup_texts<'a>(
         line: Some(text),
         analysis: Analysis::default(),
         elsewhere: None,
-        senses_label: SENSES_LABEL,
+        senses_label: SENSES_LABEL.tr(),
         hint: None,
         senses: Vec::new(),
         translations: None,
@@ -1795,7 +1794,7 @@ fn lookup_texts<'a>(
         pronunciations: Vec::new(),
     };
     match lookup {
-        Lookup::Pending => line(Cow::Borrowed(PENDING)),
+        Lookup::Pending => line(Cow::Borrowed(PENDING.tr())),
         Lookup::Article(article) => article_texts(
             article,
             chosen,
@@ -1825,28 +1824,30 @@ fn lookup_texts<'a>(
             }),
             ..line(Cow::Borrowed(""))
         },
-        Lookup::NoEntry { word } => line(Cow::Owned(format!(
-            "{NO_ENTRY_BEFORE}{word}{NO_ENTRY_AFTER}"
+        Lookup::NoEntry { word } => line(Cow::Owned(tr!(
+            "The dictionary has no entry for “{word}”.",
+            word = word
         ))),
-        Lookup::NoDictionary(language) => line(Cow::Owned(format!(
-            "{NO_DICTIONARY_BEFORE}{}{NO_DICTIONARY_AFTER} {}",
-            dictionary_language(*language),
-            recovery_text()
+        Lookup::NoDictionary(language) => line(Cow::Owned(tr!(
+            "There is no offline dictionary for {language}. {recovery}",
+            language = language_in_text(*language),
+            recovery = recovery_text()
         ))),
-        Lookup::NotImported { word } => line(Cow::Owned(format!(
-            "{NOT_IMPORTED_BEFORE}{word}{NOT_IMPORTED_AFTER} {}",
-            recovery_text()
+        Lookup::NotImported { word } => line(Cow::Owned(tr!(
+            "There is no imported dictionary to look “{word}” up in. {recovery}",
+            word = word,
+            recovery = recovery_text()
         ))),
         Lookup::NoRussianDictionary(language) => line(Cow::Owned(format!(
             "{} {}",
             missing_from_russian(*language),
             recovery_text()
         ))),
-        Lookup::Unreadable(file) => line(Cow::Owned(format!(
-            "{UNREADABLE_BEFORE}{}",
-            unreadable_text(*file)
+        Lookup::Unreadable(file) => line(Cow::Owned(tr!(
+            "The word was not looked up: {reason}",
+            reason = unreadable_text(*file)
         ))),
-        Lookup::Unfinished => line(Cow::Borrowed(UNFINISHED)),
+        Lookup::Unfinished => line(Cow::Borrowed(UNFINISHED.tr())),
     }
 }
 
@@ -1873,8 +1874,8 @@ fn article_texts<'a>(
         line: None,
         analysis: Analysis::default(),
         elsewhere: None,
-        senses_label: SENSES_LABEL,
-        hint: hint.or(article.senses.is_empty().then_some(NO_DEFINITIONS)),
+        senses_label: SENSES_LABEL.tr(),
+        hint: hint.or(article.senses.is_empty().then_some(NO_DEFINITIONS.tr())),
         senses,
         translations: match target {
             Language::Ru => Some(Listed::of(
@@ -1932,7 +1933,7 @@ fn grouped_texts<'a>(
         my,
     );
     let hint = match &grouped.definitions {
-        None if language == Language::En => Some(NO_DEFINITIONS),
+        None if language == Language::En => Some(NO_DEFINITIONS.tr()),
         None => Some(missing_definitions(language)),
         Some(senses) if senses.is_empty() => Some(no_definitions(language)),
         Some(_) => hint.filter(|_| !matches!(choice, Some(Choice::Gloss(_)))),
@@ -1970,7 +1971,7 @@ fn grouped_texts<'a>(
         Some(_) if unmatched.is_empty() && (in_senses || matched.iter().any(Option::is_some)) => {
             None
         }
-        Some(_) if unmatched.is_empty() => Some(SynonymTexts::Missing(NO_WORD_SYNONYMS)),
+        Some(_) if unmatched.is_empty() => Some(SynonymTexts::Missing(NO_WORD_SYNONYMS.tr())),
         Some(_) if senses.is_empty() => Some(SynonymTexts::Groups {
             label: word_synonyms_label(language),
             count: meanings_count(unmatched.len(), false),
@@ -2032,7 +2033,7 @@ fn sense_texts<'a>(
     my: Language,
 ) -> (Option<&'static str>, Vec<SenseText<'a>>) {
     let chosen = chosen.filter(|index| *index < senses.len());
-    let hint = (!senses.is_empty() && chosen.is_none()).then_some(CHOOSE_SENSE);
+    let hint = (!senses.is_empty() && chosen.is_none()).then_some(CHOOSE_SENSE.tr());
     let matched = matched_groups(senses, groups);
     let rows = senses
         .iter()
@@ -2053,14 +2054,14 @@ fn sense_texts<'a>(
                 definition: &sense.definition,
                 count: (!chosen && !synonyms.is_empty()).then(|| synonyms_count(synonyms.len())),
                 explained: chosen.then(|| Explained {
-                    mark: EXPLANATION_MARK,
+                    mark: EXPLANATION_MARK.tr(),
                     definition: definition
                         .filter(|_| !sense.definition.trim().is_empty())
                         .map(|online| Block {
                             label: definition_label(my),
                             line: online_line(online, key_location, my),
                         }),
-                    synonyms: Listed::of_cow(SYNONYMS_LABEL, synonyms, NO_SYNONYMS),
+                    synonyms: Listed::of_cow(SYNONYMS_LABEL.tr(), synonyms, NO_SYNONYMS.tr()),
                 }),
             }
         })
@@ -2102,45 +2103,45 @@ pub struct OnlineTexts<'a> {
 
 /// What stands beside the online translation of the chosen word in its
 /// sentence.
-const ONLINE_WORD_LABEL: &str = "In this sentence";
+const ONLINE_WORD_LABEL: Msg = msg!("In this sentence");
 
 /// What stands beside the online translation of a word that has no sentence.
-const ONLINE_LONE_LABEL: &str = "Without a sentence";
+const ONLINE_LONE_LABEL: Msg = msg!("Without a sentence");
 
 /// What stands beside the online translation of the sentence itself.
-const ONLINE_SENTENCE_LABEL: &str = "Whole sentence";
+const ONLINE_SENTENCE_LABEL: Msg = msg!("Whole sentence");
 
 /// The dim line under the answer: where it came from.
-pub(crate) const ONLINE_SOURCE: &str = "Online · DeepL";
+pub(crate) const ONLINE_SOURCE: Msg = msg!("Online · DeepL");
 
 /// The dim line under an answer from the offline dictionary alone.
-pub const OFFLINE_SOURCE: &str = "Offline dictionary";
+pub const OFFLINE_SOURCE: Msg = msg!("Offline dictionary");
 
 /// The dim line under an answer that has both.
-pub(crate) const BOTH_SOURCES: &str = "Online · DeepL, offline dictionary";
+pub(crate) const BOTH_SOURCES: Msg = msg!("Online · DeepL, offline dictionary");
 
 /// What stands before the dictionary's translations when the word is
 /// translated in its sentence.
-pub const WHOLE_WORD_LABEL: &str = "The word as a whole:";
+pub const WHOLE_WORD_LABEL: Msg = msg!("The word as a whole:");
 
 /// The note that stands in the card while there is no DeepL key: what is
 /// not done, what a key would give, and the button that adds one.
-pub const NO_KEY_LINE: &str = "The sentence is not translated offline.";
-pub const NO_KEY_HINT: &str = "With a DeepL key, the word is translated in its sentence.";
-pub const ADD_KEY_LABEL: &str = "Add DeepL key…";
+pub const NO_KEY_LINE: Msg = msg!("The sentence is not translated offline.");
+pub const NO_KEY_HINT: Msg = msg!("With a DeepL key, the word is translated in its sentence.");
+pub const ADD_KEY_LABEL: Msg = msg!("Add DeepL key…");
 
 /// The tip under the card of a word looked up without its sentence.
-pub const LONE_WORD_TIP: &str =
-    "Select the whole sentence, not only the word, to see how it is translated there.";
+pub const LONE_WORD_TIP: Msg =
+    msg!("Select the whole sentence, not only the word, to see how it is translated there.");
 
 /// The line of an online request that still runs.
-const ONLINE_PENDING: &str = "Translating online…";
+const ONLINE_PENDING: Msg = msg!("Translating online…");
 
 /// The fallback line for an unclassified failure.
-const ONLINE_UNAVAILABLE: &str = "Online translation is not available.";
+const ONLINE_UNAVAILABLE: Msg = msg!("Online translation is not available.");
 
 /// The line of a text that is not sent as a sentence because of its length.
-const ONLINE_TOO_LONG: &str = "The sentence is too long to translate.";
+const ONLINE_TOO_LONG: Msg = msg!("The sentence is too long to translate.");
 
 /// How the line of an online row reads, so the window styles it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2249,12 +2250,12 @@ pub fn answer_texts<'a>(
     let sentence = find(OnlineKind::Sentence);
     if let Some(word) = find(OnlineKind::Word) {
         return Some(Answer {
-            label: ONLINE_WORD_LABEL,
+            label: ONLINE_WORD_LABEL.tr(),
             word: Some(word),
             sentence,
             pills: &[],
             missing: None,
-            source: ONLINE_SOURCE,
+            source: ONLINE_SOURCE.tr(),
             whole: translations.cloned(),
             no_key,
         });
@@ -2267,9 +2268,9 @@ pub fn answer_texts<'a>(
             pills: items,
             missing,
             source: if items.is_empty() {
-                ONLINE_SOURCE
+                ONLINE_SOURCE.tr()
             } else {
-                BOTH_SOURCES
+                BOTH_SOURCES.tr()
             },
             whole: None,
             no_key,
@@ -2279,9 +2280,9 @@ pub fn answer_texts<'a>(
         return None;
     }
     let source = match (items.is_empty(), sentence.is_some()) {
-        (false, true) => BOTH_SOURCES,
-        (true, true) => ONLINE_SOURCE,
-        (_, false) => OFFLINE_SOURCE,
+        (false, true) => BOTH_SOURCES.tr(),
+        (true, true) => ONLINE_SOURCE.tr(),
+        (_, false) => OFFLINE_SOURCE.tr(),
     };
     Some(Answer {
         label,
@@ -2312,7 +2313,7 @@ pub fn online_rows<'a>(
     let mut rows = Vec::new();
     if let Some(online) = texts.word {
         rows.push(online_row(
-            ONLINE_WORD_LABEL,
+            ONLINE_WORD_LABEL.tr(),
             online,
             key_location,
             my,
@@ -2321,7 +2322,7 @@ pub fn online_rows<'a>(
     }
     if let Some(online) = texts.lone {
         rows.push(online_row(
-            ONLINE_LONE_LABEL,
+            ONLINE_LONE_LABEL.tr(),
             online,
             key_location,
             my,
@@ -2331,15 +2332,15 @@ pub fn online_rows<'a>(
     if let Some(whole) = texts.sentence {
         rows.push(match whole {
             Whole::Asked(online) => online_row(
-                ONLINE_SENTENCE_LABEL,
+                ONLINE_SENTENCE_LABEL.tr(),
                 online,
                 key_location,
                 my,
                 OnlineKind::Sentence,
             ),
             Whole::TooLong => OnlineRow {
-                label: Cow::Borrowed(ONLINE_SENTENCE_LABEL),
-                line: Cow::Borrowed(ONLINE_TOO_LONG),
+                label: Cow::Borrowed(ONLINE_SENTENCE_LABEL.tr()),
+                line: Cow::Borrowed(ONLINE_TOO_LONG.tr()),
                 state: OnlineState::Failed,
                 word: false,
                 kind: OnlineKind::Sentence,
@@ -2382,7 +2383,7 @@ fn online_line<'a>(
     my: Language,
 ) -> Cow<'a, str> {
     match online {
-        Online::Pending => Cow::Borrowed(ONLINE_PENDING),
+        Online::Pending => Cow::Borrowed(ONLINE_PENDING.tr()),
         Online::Translated(text) => Cow::Borrowed(text),
         Online::Refused(refusal) => Cow::Owned(refusal_text(*refusal, key_location, my)),
     }
@@ -2395,28 +2396,32 @@ fn online_line<'a>(
 fn refusal_text(refusal: Refusal, key_location: KeyLocation<'_>, my: Language) -> String {
     let unsupported;
     let line = match refusal {
-        Refusal::Key => "A DeepL key is required.",
-        Refusal::UnreadableKey => "Cannot read the DeepL key file.",
-        Refusal::UnsafeKey => "The DeepL key file must have permissions 0600.",
-        Refusal::RejectedKey => "DeepL rejected the key.",
-        Refusal::Network => "Cannot connect to DeepL.",
-        Refusal::Quota => "The DeepL quota is exhausted.",
+        Refusal::Key => tr!("A DeepL key is required."),
+        Refusal::UnreadableKey => tr!("Cannot read the DeepL key file."),
+        Refusal::UnsafeKey => tr!("The DeepL key file must have permissions 0600."),
+        Refusal::RejectedKey => tr!("DeepL rejected the key."),
+        Refusal::Network => tr!("Cannot connect to DeepL."),
+        Refusal::Quota => tr!("The DeepL quota is exhausted."),
         Refusal::UnsupportedLanguage => {
-            unsupported = format!(
-                "DeepL does not support translation from this language into {}.",
-                dictionary_language(my)
+            unsupported = tr!(
+                "DeepL does not support translation from this language into {language}.",
+                language = language_in_text(my)
             );
             unsupported.as_str()
         }
-        Refusal::TimedOut => "Online translation timed out.",
-        Refusal::Other => ONLINE_UNAVAILABLE,
+        Refusal::TimedOut => tr!("Online translation timed out."),
+        Refusal::Other => ONLINE_UNAVAILABLE.tr(),
     };
     if matches!(
         refusal,
         Refusal::Key | Refusal::UnreadableKey | Refusal::UnsafeKey | Refusal::RejectedKey
     ) {
         match key_location {
-            KeyLocation::File(path) => format!("{line} Key file: {}", path.display()),
+            KeyLocation::File(path) => tr!(
+                "{line} Key file: {path}",
+                line = line,
+                path = path.display()
+            ),
             KeyLocation::Hint(hint) => format!("{line} {hint}"),
         }
     } else {
@@ -2687,9 +2692,9 @@ impl Shown {
 /// Why the portal did not change startup, as a clause.
 pub fn failure_reason(failure: &StartupFailure) -> String {
     match failure {
-        StartupFailure::Refused => "the Background portal refused".to_owned(),
-        StartupFailure::Unavailable => "the Background portal is not available".to_owned(),
-        StartupFailure::NoAnswer => "the Background portal did not answer in time".to_owned(),
+        StartupFailure::Refused => tr!("the Background portal refused").to_owned(),
+        StartupFailure::Unavailable => tr!("the Background portal is not available").to_owned(),
+        StartupFailure::NoAnswer => tr!("the Background portal did not answer in time").to_owned(),
         StartupFailure::Failed(text) => text.clone(),
     }
 }
@@ -2843,7 +2848,7 @@ mod tests {
             assert_eq!(
                 read(&texts),
                 [
-                    EXPLANATION_MARK.to_owned(),
+                    EXPLANATION_MARK.tr().to_owned(),
                     "  land <near> & water  ".to_owned(),
                     super::definition_label(Language::Ru).to_owned(),
                     super::online_line(&online, KeyLocation::File(path), Language::Ru).into_owned(),
@@ -2906,13 +2911,13 @@ mod tests {
             }),
             [
                 (
-                    ONLINE_WORD_LABEL.to_owned(),
+                    ONLINE_WORD_LABEL.tr().to_owned(),
                     "берег".to_owned(),
                     OnlineState::Translated,
                     true
                 ),
                 (
-                    ONLINE_SENTENCE_LABEL.to_owned(),
+                    ONLINE_SENTENCE_LABEL.tr().to_owned(),
                     "Я сидел на берегу реки.".to_owned(),
                     OnlineState::Translated,
                     false
@@ -2931,7 +2936,7 @@ mod tests {
                 lone: Some(&lone),
             }),
             [(
-                ONLINE_LONE_LABEL.to_owned(),
+                ONLINE_LONE_LABEL.tr().to_owned(),
                 "банк".to_owned(),
                 OnlineState::Translated,
                 true
@@ -2949,7 +2954,7 @@ mod tests {
                 lone: None,
             }),
             [(
-                ONLINE_SENTENCE_LABEL.to_owned(),
+                ONLINE_SENTENCE_LABEL.tr().to_owned(),
                 "Я сидел.".to_owned(),
                 OnlineState::Translated,
                 false
@@ -2959,14 +2964,18 @@ mod tests {
 
     #[test]
     fn the_online_labels_say_what_each_text_is() {
-        assert_eq!(ONLINE_WORD_LABEL, "In this sentence");
-        assert_eq!(ONLINE_LONE_LABEL, "Without a sentence");
-        assert_eq!(ONLINE_SENTENCE_LABEL, "Whole sentence");
-        assert_eq!(ONLINE_SOURCE, "Online · DeepL");
+        assert_eq!(ONLINE_WORD_LABEL.tr(), "In this sentence");
+        assert_eq!(ONLINE_LONE_LABEL.tr(), "Without a sentence");
+        assert_eq!(ONLINE_SENTENCE_LABEL.tr(), "Whole sentence");
+        assert_eq!(ONLINE_SOURCE.tr(), "Online · DeepL");
         // Told apart from the dictionary texts too.
-        for label in [ONLINE_WORD_LABEL, ONLINE_LONE_LABEL, ONLINE_SENTENCE_LABEL] {
+        for label in [
+            ONLINE_WORD_LABEL.tr(),
+            ONLINE_LONE_LABEL.tr(),
+            ONLINE_SENTENCE_LABEL.tr(),
+        ] {
             assert_ne!(label, RUSSIAN_LABEL);
-            assert_ne!(label, EXPLANATION_MARK);
+            assert_ne!(label, EXPLANATION_MARK.tr());
             assert_eq!(label.lines().count(), 1);
         }
     }
@@ -3000,14 +3009,14 @@ mod tests {
             }),
             [
                 (
-                    ONLINE_WORD_LABEL.to_owned(),
-                    ONLINE_PENDING.to_owned(),
+                    ONLINE_WORD_LABEL.tr().to_owned(),
+                    ONLINE_PENDING.tr().to_owned(),
                     OnlineState::Pending,
                     true
                 ),
                 (
-                    ONLINE_SENTENCE_LABEL.to_owned(),
-                    ONLINE_PENDING.to_owned(),
+                    ONLINE_SENTENCE_LABEL.tr().to_owned(),
+                    ONLINE_PENDING.tr().to_owned(),
                     OnlineState::Pending,
                     false
                 ),
@@ -3020,19 +3029,22 @@ mod tests {
                 lone: Some(&Online::Pending),
             }),
             [(
-                ONLINE_LONE_LABEL.to_owned(),
-                ONLINE_PENDING.to_owned(),
+                ONLINE_LONE_LABEL.tr().to_owned(),
+                ONLINE_PENDING.tr().to_owned(),
                 OnlineState::Pending,
                 true
             )]
         );
-        assert_ne!(ONLINE_PENDING, PENDING);
-        assert_ne!(ONLINE_PENDING, ONLINE_UNAVAILABLE);
+        assert_ne!(ONLINE_PENDING.tr(), PENDING.tr());
+        assert_ne!(ONLINE_PENDING.tr(), ONLINE_UNAVAILABLE.tr());
     }
 
     #[test]
     fn every_refusal_has_its_line_beside_its_label() {
-        assert_eq!(ONLINE_UNAVAILABLE, "Online translation is not available.");
+        assert_eq!(
+            ONLINE_UNAVAILABLE.tr(),
+            "Online translation is not available."
+        );
         for refusal in [
             Refusal::Key,
             Refusal::UnreadableKey,
@@ -3055,13 +3067,13 @@ mod tests {
                 }),
                 [
                     (
-                        ONLINE_WORD_LABEL.to_owned(),
+                        ONLINE_WORD_LABEL.tr().to_owned(),
                         line.clone(),
                         OnlineState::Failed,
                         true
                     ),
                     (
-                        ONLINE_SENTENCE_LABEL.to_owned(),
+                        ONLINE_SENTENCE_LABEL.tr().to_owned(),
                         line.clone(),
                         OnlineState::Failed,
                         false
@@ -3076,7 +3088,7 @@ mod tests {
                     lone: Some(&refused),
                 }),
                 [(
-                    ONLINE_LONE_LABEL.to_owned(),
+                    ONLINE_LONE_LABEL.tr().to_owned(),
                     line.clone(),
                     OnlineState::Failed,
                     true
@@ -3088,8 +3100,11 @@ mod tests {
 
     #[test]
     fn a_text_that_is_too_long_says_so_beside_the_label_of_the_sentence() {
-        assert_eq!(ONLINE_TOO_LONG, "The sentence is too long to translate.");
-        assert_ne!(ONLINE_TOO_LONG, ONLINE_UNAVAILABLE);
+        assert_eq!(
+            ONLINE_TOO_LONG.tr(),
+            "The sentence is too long to translate."
+        );
+        assert_ne!(ONLINE_TOO_LONG.tr(), ONLINE_UNAVAILABLE.tr());
         let word = translated("берег");
         assert_eq!(
             online(&OnlineTexts {
@@ -3099,14 +3114,14 @@ mod tests {
             }),
             [
                 (
-                    ONLINE_WORD_LABEL.to_owned(),
+                    ONLINE_WORD_LABEL.tr().to_owned(),
                     "берег".to_owned(),
                     OnlineState::Translated,
                     true
                 ),
                 (
-                    ONLINE_SENTENCE_LABEL.to_owned(),
-                    ONLINE_TOO_LONG.to_owned(),
+                    ONLINE_SENTENCE_LABEL.tr().to_owned(),
+                    ONLINE_TOO_LONG.tr().to_owned(),
                     OnlineState::Failed,
                     false
                 ),
@@ -3116,7 +3131,11 @@ mod tests {
 
     #[test]
     fn the_non_key_online_lines_are_one_line_each_and_name_no_path() {
-        for line in [ONLINE_PENDING, ONLINE_UNAVAILABLE, ONLINE_TOO_LONG] {
+        for line in [
+            ONLINE_PENDING.tr(),
+            ONLINE_UNAVAILABLE.tr(),
+            ONLINE_TOO_LONG.tr(),
+        ] {
             assert_eq!(line.lines().count(), 1, "{line}");
             assert!(!line.contains('/'), "{line}");
             assert!(!line.contains("deepl"), "{line}");
@@ -3134,10 +3153,10 @@ mod tests {
 
     #[test]
     fn the_capture_texts_are_one_line_each_and_name_no_cause() {
-        assert_eq!(CAPTURE_LABEL, "Capture");
+        assert_eq!(CAPTURE_LABEL.tr(), "Capture");
         let empty = failure_text(&FailureCase::Ocr(OcrFailure::Empty), Language::En);
         assert_eq!(empty, "No text was recognized.");
-        for text in [CAPTURE_LABEL, &empty] {
+        for text in [CAPTURE_LABEL.tr(), &empty] {
             assert_eq!(text.lines().count(), 1, "{text}");
         }
         // The status of a capture being read is the waiting one, from OCR.
@@ -3276,7 +3295,7 @@ mod tests {
             ) && failure != FailureCase::RecognitionDeadline;
             let text = failure_text(&failure, Language::En);
             assert_eq!(
-                text.ends_with(super::CAPTURE_RETRY),
+                text.ends_with(super::CAPTURE_RETRY.tr()),
                 left_no_snapshot,
                 "{text}"
             );
@@ -3421,17 +3440,21 @@ mod tests {
     #[test]
     fn the_nothing_selected_line_is_one_line_with_the_manual_path_and_no_command() {
         assert_eq!(
-            NOTHING_SELECTED_TEXT,
+            NOTHING_SELECTED_TEXT.tr(),
             "Nothing is selected or copied. Type or paste the sentence."
         );
-        assert_eq!(NOTHING_SELECTED_TEXT.lines().count(), 1);
-        assert!(NOTHING_SELECTED_TEXT.ends_with(" Type or paste the sentence."));
-        assert_eq!(command_in(NOTHING_SELECTED_TEXT), None);
+        assert_eq!(NOTHING_SELECTED_TEXT.tr().lines().count(), 1);
+        assert!(
+            NOTHING_SELECTED_TEXT
+                .tr()
+                .ends_with(" Type or paste the sentence.")
+        );
+        assert_eq!(command_in(NOTHING_SELECTED_TEXT.tr()), None);
     }
 
     #[test]
     fn the_empty_field_asks_for_a_word_or_a_sentence() {
-        let asked = FIELD_PLACEHOLDER.to_lowercase();
+        let asked = FIELD_PLACEHOLDER.tr().to_lowercase();
         assert!(asked.contains("word"), "{asked}");
         assert!(asked.contains("sentence"), "{asked}");
         assert_eq!(asked.lines().count(), 1);
@@ -3715,8 +3738,8 @@ mod tests {
             details(&Lookup::Unfinished, None),
             ["The lookup did not finish."]
         );
-        assert_eq!(PENDING, "Looking up…");
-        assert_eq!(UNFINISHED, "The lookup did not finish.");
+        assert_eq!(PENDING.tr(), "Looking up…");
+        assert_eq!(UNFINISHED.tr(), "The lookup did not finish.");
     }
 
     #[test]
@@ -3738,13 +3761,19 @@ mod tests {
         assert_eq!(
             lines,
             [
-                CHOOSE_SENSE.to_owned(),
+                CHOOSE_SENSE.tr().to_owned(),
                 String::new(),
                 format!("{RUSSIAN_LABEL} раз, два"),
             ]
         );
         let text = lines.join("\n");
-        for absent in [EXPLANATION_MARK, SYNONYMS_LABEL, NO_SYNONYMS, "one", "uno"] {
+        for absent in [
+            EXPLANATION_MARK.tr(),
+            SYNONYMS_LABEL.tr(),
+            NO_SYNONYMS.tr(),
+            "one",
+            "uno",
+        ] {
             assert!(!text.contains(absent), "{absent:?} in {text}");
         }
     }
@@ -3763,14 +3792,14 @@ mod tests {
         assert_eq!(
             lines,
             [
-                EXPLANATION_MARK.to_owned(),
+                EXPLANATION_MARK.tr().to_owned(),
                 "first".to_owned(),
                 format!("{SYNONYMS_LABEL} one, uno"),
                 String::new(),
                 format!("{RUSSIAN_LABEL} раз, два"),
             ]
         );
-        assert!(!lines.contains(&CHOOSE_SENSE.to_owned()));
+        assert!(!lines.contains(&CHOOSE_SENSE.tr().to_owned()));
     }
 
     #[test]
@@ -3793,14 +3822,14 @@ mod tests {
         assert_eq!(
             lines,
             [
-                EXPLANATION_MARK.to_owned(),
+                EXPLANATION_MARK.tr().to_owned(),
                 "second".to_owned(),
-                NO_SYNONYMS.to_owned(),
+                NO_SYNONYMS.tr().to_owned(),
                 String::new(),
                 format!("{RUSSIAN_LABEL} раз, два"),
             ]
         );
-        assert!(!lines.join("\n").contains(SYNONYMS_LABEL));
+        assert!(!lines.join("\n").contains(SYNONYMS_LABEL.tr()));
     }
 
     #[test]
@@ -3812,7 +3841,7 @@ mod tests {
             .position(|sense| sense.definition == "the amount of electricity held by an object")
             .expect("the sense");
         let lines = details(&Lookup::Article(article), Some(index));
-        assert!(lines.contains(&NO_SYNONYMS.to_owned()), "{lines:?}");
+        assert!(lines.contains(&NO_SYNONYMS.tr().to_owned()), "{lines:?}");
     }
 
     #[test]
@@ -3838,7 +3867,7 @@ mod tests {
             assert_eq!(
                 details(&lookup, chosen),
                 [
-                    NO_DEFINITIONS.to_owned(),
+                    NO_DEFINITIONS.tr().to_owned(),
                     String::new(),
                     format!("{RUSSIAN_LABEL} раз, два"),
                 ]
@@ -3857,7 +3886,7 @@ mod tests {
         assert_eq!(
             details(&lookup, None),
             [
-                NO_DEFINITIONS.to_owned(),
+                NO_DEFINITIONS.tr().to_owned(),
                 String::new(),
                 NO_TRANSLATION.to_owned()
             ]
@@ -3890,7 +3919,7 @@ mod tests {
         assert_eq!(
             details(&lookup, Some(0)),
             [
-                EXPLANATION_MARK.to_owned(),
+                EXPLANATION_MARK.tr().to_owned(),
                 written.to_owned(),
                 format!("{SYNONYMS_LABEL} <i>x</i>, y & z"),
                 String::new(),
@@ -3924,7 +3953,7 @@ mod tests {
 
     #[test]
     fn the_mark_claims_no_fit_to_the_sentence() {
-        let mark = EXPLANATION_MARK.to_lowercase();
+        let mark = EXPLANATION_MARK.tr().to_lowercase();
         for claim in [
             "in this sentence",
             "in the sentence",
@@ -3971,8 +4000,8 @@ mod tests {
             },
         ] {
             let line = details(&lookup, None).join("\n");
-            assert!(line.contains(super::DOWNLOAD_ACTION), "{line}");
-            assert!(line.contains(super::IMPORT_ACTION), "{line}");
+            assert!(line.contains(super::DOWNLOAD_ACTION.tr()), "{line}");
+            assert!(line.contains(super::IMPORT_ACTION.tr()), "{line}");
         }
         // A line, not an article: no list, no translations.
         let texts = result_texts(&Lookup::NoDictionary(Language::Ca), Some(0), None, None);
@@ -4038,7 +4067,7 @@ mod tests {
             assert!(line.contains(file.published), "{line}");
             assert!(line.contains("cannot be read"), "{line}");
             assert!(line.contains("again"), "{line}");
-            assert!(line.contains(super::DOWNLOAD_ACTION), "{line}");
+            assert!(line.contains(super::DOWNLOAD_ACTION.tr()), "{line}");
             assert!(line.contains("Settings → Import file…"), "{line}");
             assert!(!line.contains("did not finish"), "{line}");
         }
@@ -4107,7 +4136,7 @@ mod tests {
                     );
                 }
                 if !text.is_empty() {
-                    assert!(text.contains(super::DOWNLOAD_ACTION), "{text}");
+                    assert!(text.contains(super::DOWNLOAD_ACTION.tr()), "{text}");
                     assert!(text.contains("Settings → Import file…"), "{text}");
                 }
             }
@@ -4595,7 +4624,7 @@ mod tests {
         let texts = result_texts(&lookup, None, None, None);
         assert_eq!(texts.line, None);
         assert_eq!(texts.senses_label, "Spanish definitions");
-        assert_eq!(texts.hint, Some(CHOOSE_SENSE));
+        assert_eq!(texts.hint, Some(CHOOSE_SENSE.tr()));
         assert_eq!(texts.senses.len(), 2);
         assert_eq!(
             sections(&texts),
@@ -4607,14 +4636,14 @@ mod tests {
                 )),
             ]
         );
-        assert_eq!(ENGLISH_LABEL, "English glosses");
+        assert_eq!(ENGLISH_LABEL.tr(), "English glosses");
         // A sense keeps its own synonyms.
         let chosen = result_texts(&lookup, Some(1), None, None);
         let explained = chosen.senses[1].explained.as_ref().expect("explained");
         assert_eq!(
             explained.synonyms,
             Listed::Items {
-                label: SYNONYMS_LABEL,
+                label: SYNONYMS_LABEL.tr(),
                 items: Cow::Owned(vec!["banca".to_owned()]),
             }
         );
@@ -4708,7 +4737,7 @@ mod tests {
         assert_eq!(
             explained.synonyms,
             Listed::Items {
-                label: SYNONYMS_LABEL,
+                label: SYNONYMS_LABEL.tr(),
                 items: Cow::Owned(vec!["пёс".to_owned(), "псина".to_owned()]),
             }
         );
@@ -4831,7 +4860,7 @@ mod tests {
                 Some(NO_TRANSLATION.to_owned()),
                 // A sense has synonyms: nothing is said of the word.
                 None,
-                Some(NO_GLOSS.to_owned()),
+                Some(NO_GLOSS.tr().to_owned()),
             ]
         );
         // Russian alone has the word: the definitions are said missing, by
@@ -5136,7 +5165,7 @@ mod tests {
         assert_eq!(answer.sentence.expect("the sentence").0, "У них есть дом.");
         assert!(answer.pills.is_empty());
         assert_eq!(answer.whole, Some(translations.clone()));
-        assert_eq!(answer.source, super::ONLINE_SOURCE);
+        assert_eq!(answer.source, super::ONLINE_SOURCE.tr());
         assert!(!answer.no_key);
     }
 
@@ -5154,7 +5183,7 @@ mod tests {
         assert_eq!(answer.label, "Russian, for the word as a whole");
         assert_eq!(answer.word.expect("the first").0, "иметь");
         assert_eq!(answer.pills, &items[1..]);
-        assert_eq!(answer.source, super::OFFLINE_SOURCE);
+        assert_eq!(answer.source, super::OFFLINE_SOURCE.tr());
         assert!(!answer.no_key);
         let mut refused = row(
             OnlineKind::Word,
@@ -5184,7 +5213,7 @@ mod tests {
         assert_eq!(answer.label, "Russian");
         assert_eq!(answer.word.expect("pending").1, OnlineState::Pending);
         assert_eq!(answer.pills, &items[..]);
-        assert_eq!(answer.source, super::BOTH_SOURCES);
+        assert_eq!(answer.source, super::BOTH_SOURCES.tr());
     }
 
     #[test]
@@ -5205,10 +5234,10 @@ mod tests {
         let texts = result_texts(&lookup, None, None, None);
         assert_eq!(
             texts.word_synonyms,
-            Some(SynonymTexts::Missing(NO_WORD_SYNONYMS))
+            Some(SynonymTexts::Missing(NO_WORD_SYNONYMS.tr()))
         );
         assert_eq!(
-            NO_WORD_SYNONYMS,
+            NO_WORD_SYNONYMS.tr(),
             "The dictionaries give no synonyms for this word."
         );
     }
@@ -5274,7 +5303,7 @@ mod tests {
                 "No Spanish-English dictionary is imported."
             ))
         );
-        assert_eq!(texts.hint, Some(CHOOSE_SENSE));
+        assert_eq!(texts.hint, Some(CHOOSE_SENSE.tr()));
         assert_eq!(
             rows(&lookup, None),
             [
@@ -5292,7 +5321,7 @@ mod tests {
         assert_eq!(
             explained.synonyms,
             Listed::Items {
-                label: SYNONYMS_LABEL,
+                label: SYNONYMS_LABEL.tr(),
                 items: Cow::Owned(vec!["banca".to_owned()]),
             }
         );
@@ -5304,7 +5333,7 @@ mod tests {
                 .as_ref()
                 .expect("explained")
                 .synonyms,
-            Listed::Missing(NO_SYNONYMS)
+            Listed::Missing(NO_SYNONYMS.tr())
         );
         // Without senses, the line says so, about Spanish.
         let bare = Lookup::Grouped {
@@ -5969,7 +5998,7 @@ mod tests {
         ] {
             assert_eq!(
                 super::selection_failure_text(&failure),
-                NOTHING_SELECTED_TEXT
+                NOTHING_SELECTED_TEXT.tr()
             );
         }
     }
@@ -6814,7 +6843,7 @@ mod tests {
         );
         // The answer without the dictionary's label is still Russian's.
         let rows = [super::OnlineRow {
-            label: Cow::Borrowed(ONLINE_SENTENCE_LABEL),
+            label: Cow::Borrowed(ONLINE_SENTENCE_LABEL.tr()),
             line: Cow::Borrowed("Я сидел на берегу."),
             state: OnlineState::Translated,
             word: false,

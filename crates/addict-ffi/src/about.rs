@@ -35,17 +35,17 @@ pub struct CreditRow {
 pub fn about_info() -> AboutInfo {
     AboutInfo {
         name: about::NAME.into(),
-        summary: about::SUMMARY.into(),
+        summary: about::SUMMARY.tr().into(),
         version: about::version().into(),
         license: about::license().into(),
         repository: about::REPOSITORY.into(),
         repository_text: about::repository_text().into(),
-        window_title: about::WINDOW_TITLE.into(),
-        about_label: about::ABOUT_LABEL.into(),
-        credits_label: about::CREDITS_LABEL.into(),
-        version_label: about::VERSION_LABEL.into(),
-        license_label: about::LICENSE_LABEL.into(),
-        source_label: about::SOURCE_LABEL.into(),
+        window_title: about::WINDOW_TITLE.tr().into(),
+        about_label: about::ABOUT_LABEL.tr().into(),
+        credits_label: about::CREDITS_LABEL.tr().into(),
+        version_label: about::VERSION_LABEL.tr().into(),
+        license_label: about::LICENSE_LABEL.tr().into(),
+        source_label: about::SOURCE_LABEL.tr().into(),
         sections: sources::SECTIONS
             .iter()
             .map(|(title, rows)| CreditSection {
@@ -70,7 +70,7 @@ pub fn about_info() -> AboutInfo {
 /// and zlib for its Ed25519 code.
 fn software() -> CreditSection {
     CreditSection {
-        title: SOFTWARE_TITLE.into(),
+        title: addict_core::tr!("Software").into(),
         rows: vec![CreditRow {
             name: "Sparkle".into(),
             credit: "Sparkle Project (https://sparkle-project.org)".into(),
@@ -78,6 +78,3 @@ fn software() -> CreditSection {
         }],
     }
 }
-
-/// The heading of the Mac-only software section of About → Credits.
-const SOFTWARE_TITLE: &str = "Software";

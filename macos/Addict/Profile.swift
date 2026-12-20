@@ -29,17 +29,17 @@ enum Profile {
     static var capabilities: PlatformCapabilities {
         let hint = InstallHint(engine: nil, data: nil)
         return PlatformCapabilities(
-            name: "macOS", keyLocationHint: "There is no key file.",
-            keyStoreHint: "Saved in the Keychain.",
-            shortcutsHint: "Click a shortcut and press new keys. They work in every app.",
+            name: "macOS", keyLocationHint: tr("There is no key file."),
+            keyStoreHint: tr("Saved in the Keychain."),
+            shortcutsHint: tr("Click a shortcut and press new keys. They work in every app."),
             hasCapture: true, readBeforeShow: true, ocrLanguages: [.en, .es, .ru, .ca],
             installHints: InstallHints(en: hint, es: hint, ca: hint, ru: hint), backShortcut: "⌘[", forwardShortcut: "⌘]",
             firstRun: FirstRunWording(
-                shortcutsBody: "They work in every app. Keep these or click one and press new keys.",
-                readFallback: "the Selection or clipboard shortcut",
-                captureFallback: "the Screen region shortcut",
-                permissionNote: "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.",
-                home: "Addict lives in the menu bar."
+                shortcutsBody: tr("They work in every app. Keep these or click one and press new keys."),
+                readFallback: tr("the Selection or clipboard shortcut"),
+                captureFallback: tr("the Screen region shortcut"),
+                permissionNote: tr("Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."),
+                home: tr("Addict lives in the menu bar.")
             )
         )
     }
@@ -49,6 +49,7 @@ enum Profile {
 func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status = PermissionService().sample().status,
                  bindings: Bindings? = nil, keyStore: any KeyStore,
                  loginItem: any LoginItem = MainAppLoginItem(),
+                 interface: Interface = Interface(choice: .system, system: .en),
                  release: String = dictionaryReleaseBaseUrl(), renderer: LookupRenderer) throws -> LookupController {
     try LookupController.start(
         profile: profile,
@@ -59,7 +60,8 @@ func startLookup(in profile: ProfilePaths, permissions: PermissionSample.Status 
             key: keyStore.read(), recording: false,
             release: release,
             loginItem: loginItem.read(),
-            bindings: bindings
+            bindings: bindings,
+            interface: interface
         ),
         renderer: renderer
     )

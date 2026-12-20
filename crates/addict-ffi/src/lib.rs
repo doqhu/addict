@@ -14,6 +14,7 @@ mod capture;
 mod effects;
 mod events;
 mod file_choice;
+mod interface;
 mod key_store;
 mod login_item;
 mod playback;
@@ -28,6 +29,7 @@ pub use capture::*;
 pub use effects::*;
 pub use events::*;
 pub use file_choice::*;
+pub use interface::*;
 pub use key_store::*;
 pub use login_item::*;
 pub use playback::*;
@@ -114,6 +116,8 @@ pub struct StartupFacts {
     pub release: String,
     pub login_item: Option<LoginItemShown>,
     pub bindings: Option<Bindings>,
+    /// What `start_interface` returned.
+    pub interface: Interface,
 }
 /// Production dictionary release endpoint. Tests can supply a local endpoint in StartupFacts.
 #[uniffi::export]
@@ -210,6 +214,7 @@ impl LookupController {
             release,
             login_item,
             bindings,
+            interface,
         } = facts;
         let facts = controller::StartFacts {
             key: key.map(Into::into),
@@ -221,6 +226,7 @@ impl LookupController {
             },
             login_item: login_item.map(Into::into),
             bindings: bindings.map(Into::into),
+            interface: interface.into(),
         };
         // An image enters the controller only through `dispatch`, which Swift
         // can call once `start` has returned, so the dispatcher is set before

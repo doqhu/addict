@@ -1,7 +1,8 @@
-//! Product settings and the OS state shown beside them: the four settings
+//! Product settings and the OS state shown beside them: the five settings
 //! files, the DeepL key, the cache, the login item and the shortcut bindings.
 //! The shell only runs the effects and sends back what happened (AD-18).
 
+use addict_core::{i18n, tr};
 use std::{
     future,
     sync::{Arc, Mutex},
@@ -21,6 +22,7 @@ use addict_core::{
 use addict_deepl::key::{self, KeyError, KeySource, Secret, WriteError};
 use addict_engine::{
     at_once, cache, english, language, my_language,
+    ui_language::{self, Interface, InterfaceChoice},
     view::{
         Binding, CHANGE_UNBOUND, CacheState, KeyState, NO_KEY_PLACE, REBINDING, SAVE_UNANSWERED,
         STARTUP_LEGACY, STARTUP_NO_RUNNER, STARTUP_TIMED_OUT, STARTUP_UNREAD, change_text,
@@ -67,6 +69,11 @@ pub struct SettingsView {
     pub english: English,
     pub english_shown: bool,
     pub at_once: bool,
+    /// The language chosen for the interface.
+    pub interface: InterfaceChoice,
+    /// The chosen language is kept and is not the one the interface is in:
+    /// the shell offers a restart, which sends `RestartPressed`.
+    pub interface_restart: bool,
     /// Whether the four files have been read at least once.
     pub languages_read: bool,
     /// Rises on every choice of my language, so a shell can tell a user's
@@ -233,6 +240,10 @@ pub(crate) struct Settings {
     my_write: Option<RequestId>,
     english_write: Option<RequestId>,
     at_once_write: Option<RequestId>,
+    interface_file: Option<std::path::PathBuf>,
+    /// What the shell found at start, with the choice the user made since.
+    interface: Interface,
+    interface_write: Option<RequestId>,
     limits: Limits,
     /// Held by a test that wants to act before the start reads land.
     read_gate: Option<Arc<ReadGate>>,
@@ -291,6 +302,9 @@ impl Settings {
             my_write: None,
             english_write: None,
             at_once_write: None,
+            interface_file: ui_language::path(config.as_deref()),
+            interface: Interface::default(),
+            interface_write: None,
             limits,
             read_gate: None,
         }
@@ -306,6 +320,10 @@ impl Settings {
 
     pub(crate) fn reading(&self) -> Language {
         language::reading(self.saved_reading, self.my_language)
+    }
+
+    pub(crate) fn set_interface(&mut self, interface: Interface) {
+        self.interface = interface;
     }
 
     pub(crate) fn set_platform(&mut self, platform: &crate::Platform) {
@@ -324,6 +342,9 @@ impl Settings {
             english: self.english,
             english_shown: self.my_language == Language::En,
             at_once: self.at_once,
+            interface: self.interface.choice,
+            interface_restart: self.interface_write.is_none()
+                && self.interface.language() != i18n::language(),
             languages_read: self.languages_read,
             my_chosen: self.my_choices,
             key,
@@ -555,6 +576,28 @@ impl Model {
         true
     }
 
+    /// The language of the interface holds from the next start: the texts on
+    /// screen are not built again.
+    pub(crate) fn choose_interface(&mut self, choice: InterfaceChoice) -> bool {
+        self.settings.interface.choice = choice;
+        let path = self.settings.interface_file.clone();
+        self.settings.interface_write = Some(self.write_setting(
+            self.settings.interface_write,
+            "the interface language",
+            async move { ui_language::write(path.as_deref(), choice) },
+        ));
+        true
+    }
+
+    /// The write with `id` ended. Whether the snapshot changed.
+    pub(crate) fn interface_written(&mut self, id: RequestId) -> bool {
+        let written = self.settings.interface_write == Some(id);
+        if written {
+            self.settings.interface_write = None;
+        }
+        written
+    }
+
     pub(crate) fn write_reading(&mut self) {
         // The choice owns this file now: only its read is given up, not the
         // reads of the other three files.
@@ -689,8 +732,8 @@ impl Model {
                 let reason = match outcome {
                     Outcome::Finished(Ok(())) => None,
                     Outcome::Finished(Err(e)) => Some(e),
-                    Outcome::TimedOut => Some("the clear did not answer in time".to_owned()),
-                    Outcome::Panicked => Some("the clear did not run".to_owned()),
+                    Outcome::TimedOut => Some(tr!("the clear did not answer in time").to_owned()),
+                    Outcome::Panicked => Some(tr!("the clear did not run").to_owned()),
                     Outcome::Cancelled => return,
                 };
                 let _ = send.send(Message::CacheCleared(reason));
@@ -744,7 +787,7 @@ impl Model {
         // 0.5.0 refused a save with no place for the file before it looked
         // at the key: every save there says where the file would go.
         if self.settings.key_file.is_none() && !self.settings.external_key_store {
-            self.settings.key_line = save_text(Err(NO_KEY_PLACE));
+            self.settings.key_line = save_text(Err(NO_KEY_PLACE.tr()));
             return true;
         }
         let key = match key {
@@ -773,9 +816,9 @@ impl Model {
         let id = self.next_request();
         self.settings.removing = removing;
         self.settings.key_line = if removing {
-            "Removing the key…"
+            tr!("Removing the key…")
         } else {
-            "Saving the key…"
+            tr!("Saving the key…")
         }
         .to_owned();
         // The newest key operation supersedes the pending one (AD-6).
@@ -855,9 +898,9 @@ impl Model {
         }
         effects.push(Effect::Cancel(id));
         self.settings.key_line = if self.settings.removing {
-            addict_engine::view::settings::REMOVE_UNANSWERED
+            addict_engine::view::settings::REMOVE_UNANSWERED.tr()
         } else {
-            SAVE_UNANSWERED
+            SAVE_UNANSWERED.tr()
         }
         .to_owned();
         true
@@ -882,7 +925,7 @@ impl Model {
         settings.login_read_stale = true;
         settings.runner_missing = false;
         settings.login_sensitive = false;
-        settings.login_line = "Asking the desktop…".to_owned();
+        settings.login_line = tr!("Asking the desktop…").to_owned();
         effects.push(Effect::SetLoginItem { id, on });
         true
     }
@@ -909,14 +952,14 @@ impl Model {
         // (`startup_changed` in 0.5.0).
         let last = settings.login_before.take().unwrap_or(settings.login_on);
         let (on, line) = if runner_missing {
-            (last, STARTUP_NO_RUNNER.to_owned())
+            (last, STARTUP_NO_RUNNER.tr().to_owned())
         } else {
             match result {
                 Ok(end) => startup_end_text(&end, last),
                 Err(Ended::Shell(failure)) => startup_end_text(&StartupEnd::Failed(failure), last),
                 Err(Ended::Unfinished) => (last, startup_unfinished_text()),
                 // A shell deadline is as inconclusive as the controller's.
-                Err(Ended::DeadlinePassed) => (last, STARTUP_TIMED_OUT.to_owned()),
+                Err(Ended::DeadlinePassed) => (last, STARTUP_TIMED_OUT.tr().to_owned()),
             }
         };
         settings.login_on = on;
@@ -940,7 +983,7 @@ impl Model {
             .login_before
             .take()
             .unwrap_or(self.settings.login_on);
-        self.settings.login_line = STARTUP_TIMED_OUT.to_owned();
+        self.settings.login_line = STARTUP_TIMED_OUT.tr().to_owned();
         true
     }
 
@@ -970,7 +1013,7 @@ impl Model {
         settings.runner_missing = runner_missing;
         if runner_missing {
             settings.login_sensitive = false;
-            settings.login_line = STARTUP_NO_RUNNER.to_owned();
+            settings.login_line = STARTUP_NO_RUNNER.tr().to_owned();
             return true;
         }
         settings.login_sensitive = true;
@@ -978,13 +1021,13 @@ impl Model {
             Some(shown) => {
                 settings.login_on = shown.on;
                 settings.login_line = if shown.legacy {
-                    STARTUP_LEGACY.to_owned()
+                    STARTUP_LEGACY.tr().to_owned()
                 } else {
                     String::new()
                 };
             }
             None => {
-                settings.login_line = STARTUP_UNREAD.to_owned();
+                settings.login_line = STARTUP_UNREAD.tr().to_owned();
             }
         }
         true
@@ -1007,7 +1050,7 @@ impl Model {
                 settings.binding = Binding::Bound;
                 settings.bindings = bindings;
                 settings.rebinding = true;
-                settings.status_line = REBINDING.to_owned();
+                settings.status_line = REBINDING.tr().to_owned();
             }
             ShortcutState::RebindEnded(message) => {
                 settings.rebinding = false;
@@ -1033,7 +1076,7 @@ impl Model {
         if self.settings.binding == Binding::Bound {
             effects.push(Effect::ConfigureShortcuts);
         } else {
-            self.settings.status_line = CHANGE_UNBOUND.to_owned();
+            self.settings.status_line = CHANGE_UNBOUND.tr().to_owned();
         }
         true
     }

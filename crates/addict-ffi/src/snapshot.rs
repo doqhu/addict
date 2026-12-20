@@ -277,6 +277,8 @@ pub struct Settings {
     pub english: English,
     pub english_shown: bool,
     pub at_once: bool,
+    pub interface: crate::InterfaceChoice,
+    pub interface_restart: bool,
     pub languages_read: bool,
     pub my_chosen: u64,
     pub key: KeyState,
@@ -315,6 +317,8 @@ impl Settings {
             english,
             english_shown,
             at_once,
+            interface,
+            interface_restart,
             languages_read,
             my_chosen,
             key,
@@ -341,6 +345,8 @@ impl Settings {
             english: english.into(),
             english_shown,
             at_once,
+            interface: interface.into(),
+            interface_restart,
             languages_read,
             my_chosen,
             key: key.into(),
@@ -397,6 +403,11 @@ pub struct SettingsLabels {
     pub import_label: String,
     pub import_button: String,
     pub import_title: String,
+    pub interface_language: String,
+    pub interface_hint: String,
+    pub interface_restart: String,
+    /// One name for each of `interface_choices()`, in that order.
+    pub interface_names: Vec<String>,
     pub my_language_names: Vec<String>,
     pub english_names: Vec<String>,
 }
@@ -405,25 +416,29 @@ impl SettingsLabels {
     fn shared() -> Self {
         use view::{file_choice::*, settings::*};
         Self {
-            my_language: MY_LANGUAGE.into(),
-            my_language_hint: MY_LANGUAGE_HINT.into(),
-            english_spelling: ENGLISH_SPELLING.into(),
-            at_once: AT_ONCE_NAME.into(),
-            at_once_hint: AT_ONCE_HINT.into(),
-            start_at_login: START_AT_LOGIN.into(),
-            deep_l_key: DEEP_L_KEY.into(),
-            save_key: SAVE_KEY.into(),
-            remove_key: REMOVE_KEY.into(),
-            key_note: KEY_NOTE.into(),
-            cache: CACHE.into(),
-            clear_cache: CLEAR_CACHE.into(),
-            download_dictionaries: DOWNLOAD_DICTIONARIES.into(),
-            read_shortcut: READ_SHORTCUT.into(),
-            capture_shortcut: CAPTURE_SHORTCUT.into(),
-            shortcut_conflict: SHORTCUT_CONFLICT.into(),
-            import_label: IMPORT_LABEL.into(),
-            import_button: IMPORT_BUTTON.into(),
-            import_title: IMPORT_TITLE.into(),
+            my_language: MY_LANGUAGE.tr().into(),
+            my_language_hint: MY_LANGUAGE_HINT.tr().into(),
+            english_spelling: ENGLISH_SPELLING.tr().into(),
+            at_once: AT_ONCE_NAME.tr().into(),
+            at_once_hint: AT_ONCE_HINT.tr().into(),
+            start_at_login: START_AT_LOGIN.tr().into(),
+            deep_l_key: DEEP_L_KEY.tr().into(),
+            save_key: SAVE_KEY.tr().into(),
+            remove_key: REMOVE_KEY.tr().into(),
+            key_note: KEY_NOTE.tr().into(),
+            cache: CACHE.tr().into(),
+            clear_cache: CLEAR_CACHE.tr().into(),
+            download_dictionaries: DOWNLOAD_DICTIONARIES.tr().into(),
+            read_shortcut: READ_SHORTCUT.tr().into(),
+            capture_shortcut: CAPTURE_SHORTCUT.tr().into(),
+            shortcut_conflict: SHORTCUT_CONFLICT.tr().into(),
+            import_label: IMPORT_LABEL.tr().into(),
+            import_button: IMPORT_BUTTON.tr().into(),
+            import_title: IMPORT_TITLE.tr().into(),
+            interface_language: INTERFACE_LANGUAGE.into(),
+            interface_hint: INTERFACE_HINT.into(),
+            interface_restart: view::fatal::RESTART.into(),
+            interface_names: interface_names().map(str::to_owned).into(),
             my_language_names: my_language_names().into_iter().map(str::to_owned).collect(),
             english_names: english_names().into_iter().map(str::to_owned).collect(),
         }
@@ -551,21 +566,21 @@ impl PanelLabels {
     fn shared() -> Self {
         Self {
             title: "Addict".into(),
-            capture: view::CAPTURE_LABEL.into(),
-            reading: view::LANGUAGE_TOOLTIP.into(),
-            more_pronunciations: view::MORE_PRONUNCIATIONS.into(),
+            capture: view::CAPTURE_LABEL.tr().into(),
+            reading: view::LANGUAGE_TOOLTIP.tr().into(),
+            more_pronunciations: view::MORE_PRONUNCIATIONS.tr().into(),
             pronunciation_preview: view::PRONUNCIATION_PREVIEW as u64,
             synonym_preview: view::SYNONYM_PREVIEW as u64,
-            show_less: view::SHOW_LESS.into(),
-            play: view::PLAY_TOOLTIP.into(),
-            commons_file: view::COMMONS_FILE_LABEL.into(),
-            no_key_line: view::NO_KEY_LINE.into(),
-            no_key_hint: view::NO_KEY_HINT.into(),
-            add_key: view::ADD_KEY_LABEL.into(),
-            gloss_no_key: view::GLOSS_NO_KEY.into(),
-            look_up_english: view::LOOK_UP_ENGLISH.into(),
-            whole_word: view::WHOLE_WORD_LABEL.into(),
-            form: view::FORM_TAG.into(),
+            show_less: view::SHOW_LESS.tr().into(),
+            play: view::PLAY_TOOLTIP.tr().into(),
+            commons_file: view::COMMONS_FILE_LABEL.tr().into(),
+            no_key_line: view::NO_KEY_LINE.tr().into(),
+            no_key_hint: view::NO_KEY_HINT.tr().into(),
+            add_key: view::ADD_KEY_LABEL.tr().into(),
+            gloss_no_key: view::GLOSS_NO_KEY.tr().into(),
+            look_up_english: view::LOOK_UP_ENGLISH.tr().into(),
+            whole_word: view::WHOLE_WORD_LABEL.tr().into(),
+            form: view::FORM_TAG.tr().into(),
             analysis_dash: view::ANALYSIS_DASH.into(),
             analysis_separator: view::ANALYSIS_SEPARATOR.into(),
         }
@@ -800,8 +815,10 @@ impl From<controller::FirstRunView> for FirstRun {
                     binding,
                 } = row;
                 let action = match title {
-                    view::settings::READ_SHORTCUT => ShortcutAction::Read,
-                    view::settings::CAPTURE_SHORTCUT => ShortcutAction::Capture,
+                    title if title == view::settings::READ_SHORTCUT.tr() => ShortcutAction::Read,
+                    title if title == view::settings::CAPTURE_SHORTCUT.tr() => {
+                        ShortcutAction::Capture
+                    }
                     _ => return None,
                 };
                 Some(FirstRunShortcut {
@@ -864,34 +881,34 @@ impl OfferLabels {
     fn shared() -> Self {
         use view::first_run::*;
         Self {
-            window_title: WINDOW_TITLE.into(),
-            title: TITLE.into(),
-            heading: HEADING.into(),
-            eyebrow: EYEBROW.into(),
-            language_body: LANGUAGE_BODY.into(),
-            my_language: MY_LANGUAGE.into(),
-            my_language_hint: MY_LANGUAGE_HINT.into(),
-            shortcuts_heading: SHORTCUTS_HEADING.into(),
-            shortcuts_note: SHORTCUTS_NOTE.into(),
-            shortcut_heading: SHORTCUT_HEADING.into(),
-            shortcut_note: SHORTCUT_NOTE.into(),
-            how_it_works: HOW_IT_WORKS.into(),
-            body: BODY.into(),
-            installing_heading: INSTALLING_HEADING.into(),
-            installing_body: INSTALLING_BODY.into(),
-            ready_body: READY_BODY.into(),
-            after_failure: AFTER_FAILURE.into(),
-            start: START.into(),
-            credit: CREDIT.into(),
-            not_now: NOT_NOW.into(),
-            close: CLOSE.into(),
-            cancel: CANCEL.into(),
-            cancel_all: CANCEL_ALL.into(),
-            retry: RETRY.into(),
-            recovery_heading: RECOVERY_HEADING.into(),
-            continue_button: CONTINUE.into(),
-            back: BACK.into(),
-            download: DOWNLOAD.into(),
+            window_title: WINDOW_TITLE.tr().into(),
+            title: TITLE.tr().into(),
+            heading: HEADING.tr().into(),
+            eyebrow: EYEBROW.tr().into(),
+            language_body: LANGUAGE_BODY.tr().into(),
+            my_language: MY_LANGUAGE.tr().into(),
+            my_language_hint: MY_LANGUAGE_HINT.tr().into(),
+            shortcuts_heading: SHORTCUTS_HEADING.tr().into(),
+            shortcuts_note: SHORTCUTS_NOTE.tr().into(),
+            shortcut_heading: SHORTCUT_HEADING.tr().into(),
+            shortcut_note: SHORTCUT_NOTE.tr().into(),
+            how_it_works: HOW_IT_WORKS.tr().into(),
+            body: BODY.tr().into(),
+            installing_heading: INSTALLING_HEADING.tr().into(),
+            installing_body: INSTALLING_BODY.tr().into(),
+            ready_body: READY_BODY.tr().into(),
+            after_failure: AFTER_FAILURE.tr().into(),
+            start: START.tr().into(),
+            credit: CREDIT.tr().into(),
+            not_now: NOT_NOW.tr().into(),
+            close: CLOSE.tr().into(),
+            cancel: CANCEL.tr().into(),
+            cancel_all: CANCEL_ALL.tr().into(),
+            retry: RETRY.tr().into(),
+            recovery_heading: RECOVERY_HEADING.tr().into(),
+            continue_button: CONTINUE.tr().into(),
+            back: BACK.tr().into(),
+            download: DOWNLOAD.tr().into(),
         }
     }
 }
@@ -947,7 +964,7 @@ impl From<controller::OfferView> for Offer {
                 .cloned()
                 .map(|(index, state)| {
                     let status_text = if !v.recovery && matches!(state, RowState::Running { .. }) {
-                        first_run::INSTALLING.to_owned()
+                        first_run::INSTALLING.tr().to_owned()
                     } else {
                         state.text(index.size)
                     };
@@ -1219,7 +1236,7 @@ impl From<controller::ViewState> for LookupSnapshot {
             && contents
                 .as_ref()
                 .is_some_and(|texts| texts.senses.len() > 1))
-        .then(|| view::LONE_WORD_TIP.into());
+        .then(|| view::LONE_WORD_TIP.tr().into());
         let article = contents.map(|texts| Article {
             headword: input.as_ref().map(|i| i.word().to_owned()),
             message: texts
@@ -1240,7 +1257,7 @@ impl From<controller::ViewState> for LookupSnapshot {
             revision,
             field_text,
             field_revision,
-            field_placeholder: view::FIELD_PLACEHOLDER.into(),
+            field_placeholder: view::FIELD_PLACEHOLDER.tr().into(),
             source: labels.source.into(),
             status: labels.status.into(),
             article,
@@ -1306,7 +1323,7 @@ fn project_banner(
             text: text.into(),
             detail: None,
             action: can_copy.then(|| BannerAction::Copy {
-                label: view::COPY_LABEL.into(),
+                label: view::COPY_LABEL.tr().into(),
             }),
         });
     }
@@ -1315,7 +1332,7 @@ fn project_banner(
             text: binding.text.into(),
             detail: binding.detail.map(Into::into),
             action: Some(BannerAction::Retry {
-                label: view::RETRY_LABEL.into(),
+                label: view::RETRY_LABEL.tr().into(),
             }),
         });
     }

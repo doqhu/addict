@@ -60,7 +60,8 @@ impl Model {
             .clone()
             .filter(|dir| dir.is_absolute())
         else {
-            self.downloads.view.import = ImportState::Failed(file_choice::NO_DATA_DIR.to_owned());
+            self.downloads.view.import =
+                ImportState::Failed(file_choice::NO_DATA_DIR.tr().to_owned());
             return true;
         };
         self.downloads.view.import = ImportState::Importing;
@@ -94,7 +95,7 @@ impl Model {
             }
             Outcome::Finished(Err(error)) => error,
             Outcome::TimedOut => first_run::late_text(self.downloads.limits.import),
-            Outcome::Cancelled | Outcome::Panicked => first_run::STOPPED.to_owned(),
+            Outcome::Cancelled | Outcome::Panicked => first_run::STOPPED.tr().to_owned(),
         };
         self.downloads.view.import = ImportState::Failed(failure);
         true

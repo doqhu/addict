@@ -36,8 +36,12 @@ impl About {
             .vexpand(true)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
-        stack.add_titled(&about_page(), Some(ABOUT_PAGE), about::ABOUT_LABEL);
-        stack.add_titled(&credits_page(), Some(CREDITS_PAGE), about::CREDITS_LABEL);
+        stack.add_titled(&about_page(), Some(ABOUT_PAGE), about::ABOUT_LABEL.tr());
+        stack.add_titled(
+            &credits_page(),
+            Some(CREDITS_PAGE),
+            about::CREDITS_LABEL.tr(),
+        );
         let switcher = gtk::StackSwitcher::builder()
             .stack(&stack)
             .halign(gtk::Align::Center)
@@ -48,12 +52,12 @@ impl About {
         content.append(&stack);
 
         let window = gtk::Window::builder()
-            .title(about::WINDOW_TITLE)
+            .title(about::WINDOW_TITLE.tr())
             .transient_for(parent)
             .default_width(520)
             .default_height(560)
             .hide_on_close(true)
-            .titlebar(&crate::resident::header_bar(about::WINDOW_TITLE))
+            .titlebar(&crate::resident::header_bar(about::WINDOW_TITLE.tr()))
             .child(&content)
             .css_classes(["addict", "settings", "about"])
             .build();
@@ -106,7 +110,7 @@ fn about_page() -> gtk::Box {
     let name = label(about::NAME, &["about-name"]);
     name.set_halign(gtk::Align::Center);
     page.append(&name);
-    let summary = label(about::SUMMARY, &["hint"]);
+    let summary = label(about::SUMMARY.tr(), &["hint"]);
     summary.set_halign(gtk::Align::Center);
     page.append(&summary);
     let link = gtk::LinkButton::builder()
@@ -120,14 +124,14 @@ fn about_page() -> gtk::Box {
         .css_classes(["settings-list"])
         .build();
     card.append(&fact(
-        about::VERSION_LABEL,
+        about::VERSION_LABEL.tr(),
         label(about::version(), &[]).upcast_ref(),
     ));
     card.append(&fact(
-        about::LICENSE_LABEL,
+        about::LICENSE_LABEL.tr(),
         label(about::license(), &[]).upcast_ref(),
     ));
-    card.append(&fact(about::SOURCE_LABEL, link.upcast_ref()));
+    card.append(&fact(about::SOURCE_LABEL.tr(), link.upcast_ref()));
     page.append(&card);
     page
 }
@@ -210,7 +214,7 @@ fn credits_page() -> gtk::ScrolledWindow {
     for (heading, rows) in sources::SECTIONS {
         let rows: Vec<gtk::Box> = rows.iter().map(credit).collect();
         let rows: Vec<&gtk::Box> = rows.iter().collect();
-        content.append(&list_section(heading, &rows));
+        content.append(&list_section(heading.tr(), &rows));
     }
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -243,7 +247,10 @@ mod tests {
 
     #[test]
     fn the_summary_is_shared_with_the_mac_shell() {
-        assert_eq!(about::SUMMARY, "A contextual dictionary for your desktop.");
+        assert_eq!(
+            about::SUMMARY.tr(),
+            "A contextual dictionary for your desktop."
+        );
     }
 
     #[test]
@@ -280,11 +287,13 @@ mod tests {
     /// Draws the About window on its Credits page into the PNG file
     /// `ADDICT_SHOT` names, tall enough for every row. Run by hand, and
     /// alone, as `draws_the_window_into_a_png` is;
+    /// `ADDICT_SHOT_LANGUAGE=es`, `ca` or `ru` draws it in that language, and
     /// `ADDICT_SHOT_SCHEME=dark` or `light` draws it in that scheme.
     #[test]
     #[ignore = "opens a window; run alone with ADDICT_SHOT=<file.png>"]
     fn draws_about_credits_into_a_png() {
         let path = std::env::var("ADDICT_SHOT").expect("ADDICT_SHOT");
+        crate::locale::set_for_shot();
         gtk::init().expect("a display");
         style::install();
         let scheme = match std::env::var("ADDICT_SHOT_SCHEME").as_deref() {

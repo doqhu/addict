@@ -245,7 +245,7 @@ fn binding_row() -> BindingRow {
         .selectable(true)
         .build();
     let retry = gtk::Button::builder()
-        .label(RETRY_LABEL)
+        .label(RETRY_LABEL.tr())
         .halign(gtk::Align::Center)
         .build();
     let row = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -288,7 +288,7 @@ fn language_switch() -> (gtk::Box, LanguageSlots, Vec<gtk::ToggleButton>) {
     let switch = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .css_classes(["linked", "language"])
-        .tooltip_text(LANGUAGE_TOOLTIP)
+        .tooltip_text(LANGUAGE_TOOLTIP.tr())
         .valign(gtk::Align::Center)
         .build();
     let languages = reading_languages(Language::Ru);
@@ -340,14 +340,14 @@ struct FieldRow {
 /// Capture button beside it.
 fn field_row() -> FieldRow {
     let entry = gtk::Entry::builder()
-        .placeholder_text(FIELD_PLACEHOLDER)
+        .placeholder_text(FIELD_PLACEHOLDER.tr())
         .css_classes(["lookup"])
         .build();
     let field = Field::new(entry);
     replace_on_paste(&field);
     field.set_hexpand(true);
     let capture = gtk::Button::builder()
-        .label(CAPTURE_LABEL)
+        .label(CAPTURE_LABEL.tr())
         .css_classes(["capture"])
         .build();
     let back = history_button("go-previous-symbolic");
@@ -423,7 +423,7 @@ struct SourceFailure {
 fn source_failure(controller: ControllerEvents) -> SourceFailure {
     let line = wrapping(gtk::Label::builder()).hexpand(true).build();
     let copy = gtk::Button::builder()
-        .label(COPY_LABEL)
+        .label(COPY_LABEL.tr())
         .css_classes(["copy"])
         .focus_on_click(false)
         .can_focus(false)
@@ -445,7 +445,7 @@ fn source_failure(controller: ControllerEvents) -> SourceFailure {
             if !controller.dispatch(Event::CopyPressed) {
                 button.clipboard().set_text(command);
             }
-            button.set_label(COPIED_LABEL);
+            button.set_label(COPIED_LABEL.tr());
         }
     });
     SourceFailure {
@@ -721,7 +721,11 @@ fn show_more_toggle(
                 widget.set_visible(expanded);
             }
         }
-        let text = if expanded { SHOW_LESS } else { more.as_str() };
+        let text = if expanded {
+            SHOW_LESS.tr()
+        } else {
+            more.as_str()
+        };
         label.set_label(text);
         toggle.update_property(&[gtk::accessible::Property::Label(text)]);
         toggle.update_state(&[gtk::accessible::State::Expanded(Some(expanded))]);
@@ -756,7 +760,7 @@ impl PlaybackControls {
                 _ => None,
             };
             row.button
-                .set_tooltip_text(Some(detail.unwrap_or(PLAY_TOOLTIP)));
+                .set_tooltip_text(Some(detail.unwrap_or(PLAY_TOOLTIP.tr())));
             if let Some(detail) = detail {
                 row.button
                     .update_property(&[gtk::accessible::Property::Description(detail)]);
@@ -892,7 +896,7 @@ fn fill_pronunciations(
     let hidden = pronunciations.len().saturating_sub(PRONUNCIATION_PREVIEW);
     if hidden > 0 {
         let extra = vec![rest.upcast_ref::<gtk::Widget>().downgrade()];
-        lead.append(&show_more_toggle(extra, hidden, MORE_PRONUNCIATIONS));
+        lead.append(&show_more_toggle(extra, hidden, MORE_PRONUNCIATIONS.tr()));
     }
 }
 
@@ -917,7 +921,7 @@ fn pronunciation_row(
             // A quiet chip, not the theme's blue link: the label and the
             // icon the window gives web pages.
             let content = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-            content.append(&gtk::Label::new(Some(COMMONS_FILE_LABEL)));
+            content.append(&gtk::Label::new(Some(COMMONS_FILE_LABEL.tr())));
             content.append(&gtk::Image::from_icon_name("web-browser-symbolic"));
             let link = gtk::LinkButton::builder()
                 .uri(file.page_url().as_str())
@@ -927,7 +931,7 @@ fn pronunciation_row(
                 .focusable(true)
                 .visible(false)
                 .build();
-            link.update_property(&[gtk::accessible::Property::Label(COMMONS_FILE_LABEL)]);
+            link.update_property(&[gtk::accessible::Property::Label(COMMONS_FILE_LABEL.tr())]);
             let controller = playback.controller.clone();
             link.connect_activate_link(move |link| {
                 if controller.dispatch(Event::OpenPressed {
@@ -970,12 +974,12 @@ fn pronunciation_row(
 fn play_button(url: &str, pressed: &Rc<RefCell<Option<PlayPressed>>>) -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name("media-playback-start-symbolic")
-        .tooltip_text(PLAY_TOOLTIP)
+        .tooltip_text(PLAY_TOOLTIP.tr())
         .focus_on_click(false)
         .valign(gtk::Align::Center)
         .css_classes(["play"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label(PLAY_TOOLTIP)]);
+    button.update_property(&[gtk::accessible::Property::Label(PLAY_TOOLTIP.tr())]);
     let (url, pressed) = (url.to_owned(), pressed.clone());
     button.connect_clicked(move |_| {
         if let Some(pressed) = pressed.borrow().as_ref() {
@@ -1144,7 +1148,7 @@ fn fill_glosses(
         for form in &glosses.forms {
             rows.append(&form_row(form, field));
         }
-        container.append(&gloss_group(Some(FORM_TAG), &rows));
+        container.append(&gloss_group(Some(FORM_TAG.tr()), &rows));
     }
 }
 
@@ -1215,7 +1219,7 @@ fn gloss_explained(lookup: Option<&str>, look_up: &LookUp, definition: &gtk::Box
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         line.append(
             &gtk::Label::builder()
-                .label(LOOK_UP_ENGLISH)
+                .label(LOOK_UP_ENGLISH.tr())
                 .css_classes(["hint"])
                 .build(),
         );
@@ -1380,7 +1384,7 @@ fn fill_definition(area: &gtk::Box, block: Option<&Block<'_>>, no_key: bool) {
     }
     if no_key {
         area.append(
-            &wrapping(gtk::Label::builder().label(GLOSS_NO_KEY))
+            &wrapping(gtk::Label::builder().label(GLOSS_NO_KEY.tr()))
                 .css_classes(["hint"])
                 .build(),
         );
@@ -1585,7 +1589,7 @@ fn result_area() -> ResultArea {
         .build();
     let answer = answer_box();
     let add_key = gtk::Button::builder()
-        .label(ADD_KEY_LABEL)
+        .label(ADD_KEY_LABEL.tr())
         .valign(gtk::Align::Center)
         .focus_on_click(false)
         .css_classes(["settings-button"])
@@ -1601,9 +1605,9 @@ fn result_area() -> ResultArea {
         .spacing(2)
         .hexpand(true)
         .build();
-    no_key_text.append(&wrapping(gtk::Label::builder().label(NO_KEY_LINE)).build());
+    no_key_text.append(&wrapping(gtk::Label::builder().label(NO_KEY_LINE.tr())).build());
     no_key_text.append(
-        &wrapping(gtk::Label::builder().label(NO_KEY_HINT))
+        &wrapping(gtk::Label::builder().label(NO_KEY_HINT.tr()))
             .css_classes(["hint"])
             .build(),
     );
@@ -1623,7 +1627,7 @@ fn result_area() -> ResultArea {
         .build();
     whole.append(
         &gtk::Label::builder()
-            .label(WHOLE_WORD_LABEL)
+            .label(WHOLE_WORD_LABEL.tr())
             .valign(gtk::Align::Start)
             .css_classes(["hint", "whole-label"])
             .build(),
@@ -1655,7 +1659,7 @@ fn result_area() -> ResultArea {
         .build();
     tip.append(&gtk::Image::from_icon_name("format-justify-left-symbolic"));
     tip.append(
-        &wrapping(gtk::Label::builder().label(LONE_WORD_TIP))
+        &wrapping(gtk::Label::builder().label(LONE_WORD_TIP.tr()))
             .hexpand(true)
             .build(),
     );
@@ -1669,7 +1673,7 @@ fn result_area() -> ResultArea {
         .spacing(6)
         .visible(false)
         .build();
-    let senses_caption = caption(SENSES_LABEL);
+    let senses_caption = caption(SENSES_LABEL.tr());
     senses.append(&senses_caption);
     senses.append(&hint);
     senses.append(&rows);
@@ -1803,7 +1807,7 @@ fn fill_answer(
     widgets.source.set_text(answer.source);
     widgets
         .source_icon
-        .set_icon_name(Some(if answer.source == OFFLINE_SOURCE {
+        .set_icon_name(Some(if answer.source == OFFLINE_SOURCE.tr() {
             "accessories-dictionary-symbolic"
         } else {
             "web-browser-symbolic"
@@ -1818,7 +1822,7 @@ fn fill_answer(
                 &["pill", "small"],
                 Some(field),
                 usize::MAX,
-                WHOLE_WORD_LABEL,
+                WHOLE_WORD_LABEL.tr(),
             ));
             result.whole.set_visible(true);
         }
@@ -2111,7 +2115,7 @@ impl View {
         let failure = &self.source_failure;
         failure.line.set_text(line);
         failure.copy.set_visible(command.is_some());
-        failure.copy.set_label(COPY_LABEL);
+        failure.copy.set_label(COPY_LABEL.tr());
         failure.command.replace(command.map(str::to_owned));
     }
 
@@ -2630,12 +2634,14 @@ mod tests {
     /// its first sense chosen, into the PNG file `ADDICT_SHOT` names. Run
     /// by hand, and alone, to see the look: it opens a window on the
     /// display, and GTK starts once per process, on one thread.
+    /// `ADDICT_SHOT_LANGUAGE=es`, `ca` or `ru` draws it in that language, and
     /// `ADDICT_SHOT_SCHEME=dark` or `light` draws it in that scheme instead
     /// of the desktop's.
     #[test]
     #[ignore = "opens a window; run alone with ADDICT_SHOT=<file.png>"]
     fn draws_the_window_into_a_png() {
         let path = std::env::var("ADDICT_SHOT").expect("ADDICT_SHOT");
+        crate::locale::set_for_shot();
         gtk::init().expect("a display");
         style::install();
         let scheme = match std::env::var("ADDICT_SHOT_SCHEME").as_deref() {
@@ -2794,7 +2800,7 @@ mod tests {
     }
 
     fn test_key_location() -> KeyLocation<'static> {
-        KeyLocation::Hint(crate::resident::KEY_LOCATION_HINT)
+        KeyLocation::Hint(crate::resident::KEY_LOCATION_HINT.tr())
     }
 
     fn request_id() -> RequestId {
@@ -2855,7 +2861,7 @@ mod tests {
         toggle.set_active(true);
         assert!(rest.is_visible());
         let play = &buttons(&leading[0], "play")[0];
-        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP));
+        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP.tr()));
         assert!(!play.gets_focus_on_click());
         // A file that is not there: the stream fails, and says so in the
         // tooltip, never in a dialog.
@@ -2893,7 +2899,7 @@ mod tests {
             context.iteration(false);
         }
         assert!(play.has_css_class("failed"));
-        assert_eq!(play.tooltip_text().as_deref(), Some(PLAYBACK_FAILED));
+        assert_eq!(play.tooltip_text().as_deref(), Some(PLAYBACK_FAILED.tr()));
         // A choice keeps the rows.
         shown.choose(0);
         view.render_result(&shown, test_key_location());
@@ -2926,7 +2932,7 @@ mod tests {
         assert_eq!(toggle_text(&toggle), "4 more");
         toggle.set_active(true);
         assert!(rest.is_visible());
-        assert_eq!(toggle_text(&toggle), SHOW_LESS);
+        assert_eq!(toggle_text(&toggle), SHOW_LESS.tr());
     }
 
     #[test]
@@ -3103,22 +3109,28 @@ mod tests {
             );
         };
 
-        render(PlaybackState::Failed(RECORDING_NEEDS_NETWORK.to_owned()));
-        assert_failure(RECORDING_NEEDS_NETWORK);
+        render(PlaybackState::Failed(
+            RECORDING_NEEDS_NETWORK.tr().to_owned(),
+        ));
+        assert_failure(RECORDING_NEEDS_NETWORK.tr());
         render(PlaybackState::Playing);
-        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP));
-        render(PlaybackState::Failed(RECORDING_NEEDS_NETWORK.to_owned()));
-        assert_failure(RECORDING_NEEDS_NETWORK);
+        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP.tr()));
+        render(PlaybackState::Failed(
+            RECORDING_NEEDS_NETWORK.tr().to_owned(),
+        ));
+        assert_failure(RECORDING_NEEDS_NETWORK.tr());
         render(PlaybackState::Fetching);
-        render(PlaybackState::Failed(RECORDING_NEEDS_NETWORK.to_owned()));
-        assert_failure(RECORDING_NEEDS_NETWORK);
+        render(PlaybackState::Failed(
+            RECORDING_NEEDS_NETWORK.tr().to_owned(),
+        ));
+        assert_failure(RECORDING_NEEDS_NETWORK.tr());
 
         render(PlaybackState::Playing);
         assert!(!link.is_visible());
         finish();
         render(PlaybackState::Fetching);
-        render(PlaybackState::Failed(PLAYBACK_FAILED.to_owned()));
-        assert_failure(PLAYBACK_FAILED);
+        render(PlaybackState::Failed(PLAYBACK_FAILED.tr().to_owned()));
+        assert_failure(PLAYBACK_FAILED.tr());
 
         render(PlaybackState::Playing);
         finish();
@@ -3143,7 +3155,7 @@ mod tests {
         )));
         view.render_result(&shown, test_key_location());
         view.render_playback(None);
-        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP));
+        assert_eq!(play.tooltip_text().as_deref(), Some(PLAY_TOOLTIP.tr()));
         assert!(view.result.lead.first_child().is_none());
     }
 
@@ -3272,7 +3284,7 @@ mod tests {
         assert_eq!(members.iter().filter(|child| child.is_visible()).count(), 6);
         let preview_height = pills.measure(gtk::Orientation::Vertical, 140).1;
         toggle.set_active(true);
-        assert_eq!(toggle_text(&toggle), SHOW_LESS);
+        assert_eq!(toggle_text(&toggle), SHOW_LESS.tr());
         assert!(members.iter().all(|child| child.is_visible()));
         assert!(pills.measure(gtk::Orientation::Vertical, 140).1 > preview_height);
         let last = members[8].clone().downcast::<gtk::Button>().expect("link");
@@ -3496,14 +3508,14 @@ mod tests {
             Some("sudo dnf install tesseract-langpack-cat")
         );
         copy.emit_clicked();
-        assert_eq!(copy.label().as_deref(), Some(COPIED_LABEL));
+        assert_eq!(copy.label().as_deref(), Some(COPIED_LABEL.tr()));
 
         view.render_source_failure("The capture was cancelled.", None);
         assert!(!copy.is_visible());
         assert_eq!(view.source_failure.command.borrow().as_deref(), None);
 
         view.render_source_failure(missing, Some("sudo dnf install tesseract-langpack-cat"));
-        assert_eq!(copy.label().as_deref(), Some(COPY_LABEL));
+        assert_eq!(copy.label().as_deref(), Some(COPY_LABEL.tr()));
         view.clear_source_failure();
         assert!(!view.source_failure.row.is_visible());
         assert!(!copy.is_visible());

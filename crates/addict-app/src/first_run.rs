@@ -1,5 +1,6 @@
 //! GTK widgets for the download offer.
 
+use addict_core::tr;
 use std::cell::{Cell, RefCell};
 
 use addict_controller::{FirstRunStep, FirstRunView, SettingsView};
@@ -87,7 +88,7 @@ fn group_card(group: &Group) -> gtk::Box {
     text.append(&single(&group_text(&group.indexes), &["hint"]));
     card.append(&text);
     let mark = check(&["group-check"], 14);
-    mark.update_property(&[gtk::accessible::Property::Label(INSTALLED)]);
+    mark.update_property(&[gtk::accessible::Property::Label(INSTALLED.tr())]);
     card.append(&mark);
     card
 }
@@ -122,13 +123,13 @@ fn source_row(published: &Published, on_cancel: &std::rc::Rc<dyn Fn(Option<Strin
     let cancel = gtk::Button::builder()
         .icon_name("window-close-symbolic")
         .css_classes(["row-cancel"])
-        .tooltip_text(format!("{CANCEL} {}", published.name))
+        .tooltip_text(tr!("Cancel {name}", name = published.name))
         .valign(gtk::Align::Center)
         .visible(false)
         .build();
-    cancel.update_property(&[gtk::accessible::Property::Label(&format!(
-        "{CANCEL} {}",
-        published.name
+    cancel.update_property(&[gtk::accessible::Property::Label(&tr!(
+        "Cancel {name}",
+        name = published.name
     ))]);
     let pressed = on_cancel.clone();
     let which = published.name.clone();
@@ -244,16 +245,20 @@ impl Offer {
             &["section-label", "eyebrow", "warn"],
         );
         let heading = label(
-            if recovery { RECOVERY_HEADING } else { HEADING },
+            if recovery {
+                RECOVERY_HEADING.tr()
+            } else {
+                HEADING.tr()
+            },
             &["first-run-heading"],
         );
-        let lead = label(BODY, &["first-run-lead"]);
+        let lead = label(BODY.tr(), &["first-run-lead"]);
 
         let my_language = gtk::DropDown::from_strings(&my_language_names());
         my_language.set_valign(gtk::Align::Center);
-        my_language.update_property(&[gtk::accessible::Property::Label(MY_LANGUAGE)]);
+        my_language.update_property(&[gtk::accessible::Property::Label(MY_LANGUAGE.tr())]);
         let rendering = std::rc::Rc::new(Cell::new(false));
-        let language_name = single(MY_LANGUAGE, &["strong"]);
+        let language_name = single(MY_LANGUAGE.tr(), &["strong"]);
         language_name.set_hexpand(true);
         let choice = line(12, &[]);
         choice.append(&language_name);
@@ -261,7 +266,7 @@ impl Offer {
         let language = column(4, &["first-run-language"]);
         language.set_margin_top(6);
         language.append(&choice);
-        language.append(&label(MY_LANGUAGE_HINT, &["hint"]));
+        language.append(&label(MY_LANGUAGE_HINT.tr(), &["hint"]));
         language.set_visible(my.is_some());
 
         let hero = column(8, &[]);
@@ -286,7 +291,7 @@ impl Offer {
         let shortcuts = column(8, &[]);
         shortcuts.append(&shortcut_rows);
         shortcuts.append(&shortcut_action);
-        shortcuts.append(&label(SHORTCUTS_NOTE, &["hint"]));
+        shortcuts.append(&label(SHORTCUTS_NOTE.tr(), &["hint"]));
         shortcuts.set_visible(false);
         let how = column(8, &["first-run-card", "first-run-how"]);
         how.set_visible(false);
@@ -298,7 +303,7 @@ impl Offer {
 
         let figures = column(0, &[]);
 
-        let current = single(INSTALLING, &["strong"]);
+        let current = single(INSTALLING.tr(), &["strong"]);
         current.set_hexpand(true);
         current.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let bytes = single("", &["hint", "figures-tabular"]);
@@ -335,49 +340,49 @@ impl Offer {
         let total = label("", &["hint"]);
         total.set_halign(gtk::Align::Fill);
         total.set_visible(false);
-        let note = label(CREDIT, &["hint"]);
+        let note = label(CREDIT.tr(), &["hint"]);
         note.set_hexpand(true);
-        let credit = label(CREDIT, &["hint"]);
+        let credit = label(CREDIT.tr(), &["hint"]);
         credit.set_justify(gtk::Justification::Center);
         credit.set_halign(gtk::Align::Center);
         credit.set_xalign(0.5);
         credit.set_visible(false);
 
         let not_now = gtk::Button::builder()
-            .label(if recovery { CLOSE } else { NOT_NOW })
+            .label(if recovery { CLOSE.tr() } else { NOT_NOW.tr() })
             .css_classes(["first-run-button"])
             .build();
         let download_content = line(8, &[]);
         download_content.append(&gtk::Image::from_icon_name("folder-download-symbolic"));
         download_content.append(&gtk::Label::new(Some(if recovery {
-            DOWNLOAD
+            DOWNLOAD.tr()
         } else {
-            TITLE
+            TITLE.tr()
         })));
         let download = gtk::Button::builder()
             .child(&download_content)
             .css_classes(["save"])
             .build();
         download.update_property(&[gtk::accessible::Property::Label(if recovery {
-            DOWNLOAD
+            DOWNLOAD.tr()
         } else {
-            TITLE
+            TITLE.tr()
         })]);
         let cancel = gtk::Button::builder()
-            .label(CANCEL_ALL)
+            .label(CANCEL_ALL.tr())
             .css_classes(["first-run-button"])
             .visible(false)
             .build();
         let close = gtk::Button::builder()
-            .label(CLOSE)
+            .label(CLOSE.tr())
             .css_classes(["save"])
             .visible(false)
             .build();
-        let back = gtk::Button::with_label(BACK);
+        let back = gtk::Button::with_label(BACK.tr());
         back.add_css_class("first-run-button");
-        let forward = gtk::Button::with_label(CONTINUE);
+        let forward = gtk::Button::with_label(CONTINUE.tr());
         forward.add_css_class("save");
-        let start = gtk::Button::with_label(START);
+        let start = gtk::Button::with_label(START.tr());
         start.add_css_class("save");
         for button in [&back, &forward, &start] {
             button.set_visible(false);
@@ -423,7 +428,11 @@ impl Offer {
             content.append(widget);
         }
 
-        let title = if recovery { TITLE } else { WINDOW_TITLE };
+        let title = if recovery {
+            TITLE.tr()
+        } else {
+            WINDOW_TITLE.tr()
+        };
         let window = gtk::Window::builder()
             .title(title)
             .transient_for(parent)
@@ -564,14 +573,14 @@ impl Offer {
         let confirm = step == FirstRunStep::Confirm;
         self.eyebrow.set_visible(language);
         self.heading.set_label(match step {
-            FirstRunStep::MyLanguage => HEADING,
-            FirstRunStep::Shortcuts => SHORTCUTS_HEADING,
-            FirstRunStep::Confirm => TITLE,
+            FirstRunStep::MyLanguage => HEADING.tr(),
+            FirstRunStep::Shortcuts => SHORTCUTS_HEADING.tr(),
+            FirstRunStep::Confirm => TITLE.tr(),
         });
         if language {
-            self.lead.set_label(LANGUAGE_BODY);
+            self.lead.set_label(LANGUAGE_BODY.tr());
         } else if confirm {
-            self.lead.set_label(BODY);
+            self.lead.set_label(BODY.tr());
         }
         self.language.set_visible(language);
         self.shortcuts.set_visible(shortcuts);
@@ -621,7 +630,7 @@ impl Offer {
                 while let Some(child) = self.how.first_child() {
                     self.how.remove(&child);
                 }
-                self.how.append(&label(HOW_IT_WORKS, &["strong"]));
+                self.how.append(&label(HOW_IT_WORKS.tr(), &["strong"]));
                 for (index, point) in view.how_it_works.iter().enumerate() {
                     let point = label(&format!("{}. {point}", index + 1), &[]);
                     point.set_halign(gtk::Align::Fill);
@@ -744,8 +753,8 @@ impl Offer {
     pub fn installing(&self) {
         self.eyebrow.remove_css_class("warn");
         self.eyebrow.add_css_class("accent");
-        self.heading.set_label(INSTALLING_HEADING);
-        self.lead.set_label(INSTALLING_BODY);
+        self.heading.set_label(INSTALLING_HEADING.tr());
+        self.lead.set_label(INSTALLING_BODY.tr());
         self.language.set_visible(false);
         self.shortcuts.set_visible(false);
         self.back.set_visible(false);
@@ -757,7 +766,7 @@ impl Offer {
         self.note.set_visible(self.recovery);
         self.figures.set_visible(false);
         self.progress.set_visible(true);
-        self.note.set_label(RETRY);
+        self.note.set_label(RETRY.tr());
         self.download.set_visible(false);
         self.not_now.set_visible(false);
         self.cancel.set_visible(true);
@@ -792,7 +801,7 @@ impl Offer {
         row.icon.set_visible(false);
         row.bar.set_visible(false);
         let status = if !self.recovery && matches!(state, RowState::Running { .. }) {
-            INSTALLING.to_owned()
+            INSTALLING.tr().to_owned()
         } else {
             state.text(size)
         };
@@ -826,7 +835,7 @@ impl Offer {
     pub fn ended(&self, heading: &str, line: &str, complete: bool) {
         self.heading.set_label(heading);
         if complete && !self.recovery {
-            self.lead.set_label(READY_BODY);
+            self.lead.set_label(READY_BODY.tr());
         } else {
             self.lead.set_label(line);
         }
@@ -856,8 +865,11 @@ impl Offer {
             }
         } else {
             self.note.set_visible(true);
-            self.note
-                .set_label(if self.recovery { CREDIT } else { AFTER_FAILURE });
+            self.note.set_label(if self.recovery {
+                CREDIT.tr()
+            } else {
+                AFTER_FAILURE.tr()
+            });
         }
         self.download.set_visible(false);
         self.not_now.set_visible(false);
@@ -902,7 +914,7 @@ mod tests {
         );
         offer.listing(FirstRunStep::Shortcuts);
         let mut settings = addict_controller::ViewState::default().settings;
-        settings.status_line = addict_engine::view::settings::REBINDING.to_owned();
+        settings.status_line = addict_engine::view::settings::REBINDING.tr().to_owned();
         offer.render_shortcut_action(&settings);
 
         let status = offer.configure.borrow().as_ref().unwrap().2.clone();
@@ -928,11 +940,13 @@ mod tests {
     /// Draws the dialog into the PNG file `ADDICT_SHOT` names: as offered,
     /// or, with `ADDICT_SHOT_STATE=installing` or `ended`, in that state.
     /// Run by hand, and alone, as `draws_the_window_into_a_png` is;
+    /// `ADDICT_SHOT_LANGUAGE=es`, `ca` or `ru` draws it in that language, and
     /// `ADDICT_SHOT_SCHEME=dark` or `light` draws it in that scheme.
     #[test]
     #[ignore = "opens a window; run alone with ADDICT_SHOT=<file.png>"]
     fn draws_the_offer_into_a_png() {
         let path = std::env::var("ADDICT_SHOT").expect("ADDICT_SHOT");
+        crate::locale::set_for_shot();
         gtk::init().expect("a display");
         crate::style::install();
         let scheme = match std::env::var("ADDICT_SHOT_SCHEME").as_deref() {
@@ -1000,13 +1014,13 @@ mod tests {
                 shortcuts_body: "They work in every app.".into(),
                 shortcuts: vec![
                     addict_controller::FirstRunShortcut {
-                        title: addict_engine::view::settings::READ_SHORTCUT,
-                        description: READ_DESCRIPTION,
+                        title: addict_engine::view::settings::READ_SHORTCUT.tr(),
+                        description: READ_DESCRIPTION.tr(),
                         binding: "Super+Q".into(),
                     },
                     addict_controller::FirstRunShortcut {
-                        title: addict_engine::view::settings::CAPTURE_SHORTCUT,
-                        description: CAPTURE_DESCRIPTION,
+                        title: addict_engine::view::settings::CAPTURE_SHORTCUT.tr(),
+                        description: CAPTURE_DESCRIPTION.tr(),
                         binding: "Super+Shift+Q".into(),
                     },
                 ],

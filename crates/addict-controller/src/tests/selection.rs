@@ -159,9 +159,9 @@ fn clipboard_only_rejects_empty_overlong_and_offered_text_on_both_platforms() {
             .unwrap();
         let (mut shell, _) = FakeShell::contract_ready(platform);
         for (sequence, clipboard, message) in [
-            (1, None, NOTHING_SELECTED_TEXT),
-            (2, Some(" \n "), NOTHING_SELECTED_TEXT),
-            (3, Some(command.as_str()), NOTHING_SELECTED_TEXT),
+            (1, None, NOTHING_SELECTED_TEXT.tr()),
+            (2, Some(" \n "), NOTHING_SELECTED_TEXT.tr()),
+            (3, Some(command.as_str()), NOTHING_SELECTED_TEXT.tr()),
             (4, Some(long.as_str()), too_long.as_str()),
         ] {
             let (id, _) = press(
@@ -270,7 +270,10 @@ fn neither_source_keeps_the_field_empty_and_says_nothing_is_selected() {
     ] {
         let view = read_once(selection, clipboard);
         assert_eq!(view.field.text, "");
-        assert_eq!(view.source_failure.as_deref(), Some(NOTHING_SELECTED_TEXT));
+        assert_eq!(
+            view.source_failure.as_deref(),
+            Some(NOTHING_SELECTED_TEXT.tr())
+        );
         assert_eq!(view.window_state, WindowState::Empty);
     }
 }
@@ -314,7 +317,10 @@ fn a_cancelled_read_says_nothing_is_selected_and_a_stale_one_is_ignored() {
         result: Err(Ended::Shell(SelectionFailure::Cancelled)),
     });
     let (view, effects) = shell.next();
-    assert_eq!(view.source_failure.as_deref(), Some(NOTHING_SELECTED_TEXT));
+    assert_eq!(
+        view.source_failure.as_deref(),
+        Some(NOTHING_SELECTED_TEXT.tr())
+    );
     assert_eq!(view.reading_source, None);
     assert!(effects.is_empty(), "{effects:?}");
 
@@ -400,7 +406,10 @@ fn a_read_that_waits_for_the_window_is_ended_without_a_cancellable() {
         );
         let (id, _) = press(&mut shell, 1, mode, read_before_show);
         let (view, effects) = shell.next();
-        assert_eq!(view.source_failure.as_deref(), Some(NOTHING_SELECTED_TEXT));
+        assert_eq!(
+            view.source_failure.as_deref(),
+            Some(NOTHING_SELECTED_TEXT.tr())
+        );
         assert_eq!(view.reading_source, None);
         let mut expected = vec![Effect::Cancel(id)];
         if read_before_show {
@@ -447,7 +456,10 @@ fn a_platform_that_reads_first_shows_the_window_after_the_result() {
         result: Err(Ended::Shell(SelectionFailure::NoPermission)),
     });
     let (view, effects) = shell.next();
-    assert_eq!(view.source_failure.as_deref(), Some(NOTHING_SELECTED_TEXT));
+    assert_eq!(
+        view.source_failure.as_deref(),
+        Some(NOTHING_SELECTED_TEXT.tr())
+    );
     assert_eq!(
         effects,
         [Effect::ShowPanel {
@@ -468,7 +480,7 @@ fn a_too_long_selection_is_named_before_the_clipboard() {
     // The selection was blank.
     assert_eq!(missed_line(None, clipboard), copied);
     // Neither was too long: nothing is selected or copied.
-    assert_eq!(missed_line(None, None), NOTHING_SELECTED_TEXT);
+    assert_eq!(missed_line(None, None), NOTHING_SELECTED_TEXT.tr());
 }
 
 /// Moved from `addict-app`'s resident tests.

@@ -80,6 +80,9 @@ On GNOME, confirm the [shortcuts](#shortcuts) on first launch. On Hyprland,
    into (Russian by default). The three buttons in the lookup window
    switch between the other languages. For English output, you can choose
    US or British spelling in Settings.
+   Addict's own texts follow the language of your desktop when it is English,
+   Spanish, Catalan or Russian; **Interface language** in Settings sets
+   another one.
 3. Select a word in your browser or document and press the lookup shortcut.
    If the current dictionary has no match, Addict tries the other two
    reading languages. With no selection, it can read the clipboard.
@@ -393,6 +396,10 @@ them, so you rarely need to edit one:
   Russian.
 - `english` -- the spelling of English for online translations, `us` or `gb`,
   written when you choose it in Settings. Without the file it is US.
+- `interface-language` -- the language of Addict's own texts: `system`, `en`,
+  `es`, `ca` or `ru`, written when you choose it in Settings. Without the file
+  it is `system`, the language of your desktop, or English when Addict has no
+  texts in that language. It applies at the next start.
 - `translate-sentence` -- whether a sentence read by the shortcut is
   translated at once, `on` or `off`, written when you move the switch in
   Settings. Without the file it is `on`.

@@ -110,6 +110,7 @@ impl From<LookupEvidence> for addict_engine::evidence::Answered {
 pub enum PanelEffect {
     HidePanel,
     Quit,
+    Restart,
     ReadLoginItem,
     BindShortcuts,
     ConfigureShortcuts,
@@ -184,6 +185,7 @@ impl TryFrom<controller::Effect> for PanelEffect {
         Ok(match value {
             controller::Effect::HidePanel => Self::HidePanel,
             controller::Effect::Quit => Self::Quit,
+            controller::Effect::Restart => Self::Restart,
             controller::Effect::ReadLoginItem => Self::ReadLoginItem,
             controller::Effect::BindShortcuts => Self::BindShortcuts,
             controller::Effect::ConfigureShortcuts => Self::ConfigureShortcuts,

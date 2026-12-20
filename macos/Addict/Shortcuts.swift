@@ -73,7 +73,7 @@ final class Shortcuts: NSObject {
             KeyboardShortcuts.isEnabled(for: name) ? nil : name.displayString
         }
         guard !failed.isEmpty else { return nil }
-        return .failed(detail: "Could not register \(failed.joined(separator: ", ")).")
+        return .failed(detail: tr("Could not register {shortcuts}.", ["shortcuts": failed.joined(separator: ", ")]))
     }
 }
 

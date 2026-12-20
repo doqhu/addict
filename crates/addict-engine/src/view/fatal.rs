@@ -1,5 +1,6 @@
 //! The fatal screen shown when the controller stops after a panic.
 
-pub const HEADING: &str = "Addict encountered an error";
-pub const TEXT: &str = "Restart Addict to continue.";
-pub const RESTART: &str = "Restart";
+use addict_core::{i18n::Msg, msg};
+pub const HEADING: Msg = msg!("Addict encountered an error");
+pub const TEXT: Msg = msg!("Restart Addict to continue.");
+pub const RESTART: Msg = msg!("Restart");

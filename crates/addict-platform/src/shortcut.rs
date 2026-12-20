@@ -30,6 +30,7 @@
 //! Those names must not change, so the IDs there are always generation 0, the
 //! generation file is left alone, and a request for the dialog never rebinds.
 
+use addict_core::{i18n::Msg, msg, tr};
 use std::{
     cell::Cell,
     collections::HashMap,
@@ -100,8 +101,8 @@ impl KeyOwner {
 
 /// What Settings says when the dialog is asked for on Hyprland, which has
 /// none.
-pub const CONFIGURED_IN_HYPRLAND: &str =
-    "Hyprland sets these keys in its configuration, not through a dialog.";
+pub const CONFIGURED_IN_HYPRLAND: Msg =
+    msg!("Hyprland sets these keys in its configuration, not through a dialog.");
 
 /// The action requested by an activation from our session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,11 +285,12 @@ fn save_generation(file: Option<&Path>, generation: u64) -> Option<String> {
         Some(path) => crate::startup::replace_file(path, &format!("{generation}\n"))
             .err()?
             .to_string(),
-        None => "there is no configuration directory".to_owned(),
+        None => tr!("there is no configuration directory").to_owned(),
     };
-    Some(one_line_text(&format!(
+    Some(one_line_text(&tr!(
         "The new keys work, but they could not be remembered, so the system's dialog returns \
-         at the next start: {reason}"
+         at the next start: {reason}",
+        reason = reason
     )))
 }
 
@@ -305,10 +307,10 @@ const CONFIGURE_LIMIT: Duration = Duration::from_secs(5);
 /// What Settings says when the portal answered without new keys: GNOME's
 /// response to a cancelled dialog is the same as to a failure of its backend,
 /// so this can't claim that a dialog was there.
-const REBIND_CANCELLED: &str = "No new keys were chosen. The keys are unchanged.";
+const REBIND_CANCELLED: Msg = msg!("No new keys were chosen. The keys are unchanged.");
 
 /// What Settings says when the portal went away during the dialog.
-const REBIND_PORTAL_LEFT: &str = "The desktop portal restarted. The keys are unchanged.";
+const REBIND_PORTAL_LEFT: Msg = msg!("The desktop portal restarted. The keys are unchanged.");
 
 /// An initialized session can have either, both or neither action assigned.
 /// Assignment updates and activations follow it until the final `Failed`.
@@ -467,17 +469,20 @@ fn next_step(stage: Stage, ended: Ended) -> Step {
             stage: Stage::Rebinding,
             close: true,
         },
-        (Stage::Rebinding, Ended::PortalLeft) => returning(REBIND_PORTAL_LEFT.to_owned(), false),
+        (Stage::Rebinding, Ended::PortalLeft) => returning(REBIND_PORTAL_LEFT.into(), false),
         (stage, Ended::PortalLeft) => Step::Bind {
             stage,
             close: false,
         },
-        (Stage::Rebinding, Ended::Declined(_)) => returning(REBIND_CANCELLED.to_owned(), true),
+        (Stage::Rebinding, Ended::Declined(_)) => returning(REBIND_CANCELLED.into(), true),
         (Stage::Rebinding, Ended::Failed(event)) => {
             let ShortcutEvent::Failed { message } = event else {
-                return returning("The keys are unchanged.".to_owned(), true);
+                return returning(tr!("The keys are unchanged.").to_owned(), true);
             };
-            returning(format!("The keys are unchanged: {message}"), true)
+            returning(
+                tr!("The keys are unchanged: {message}", message = message),
+                true,
+            )
         }
         (_, Ended::Declined(event) | Ended::Failed(event)) => Step::Stop(event),
     }
@@ -818,7 +823,7 @@ async fn serve(
                     // No dialog, and a rebind would rename the IDs that
                     // Hyprland's configuration binds.
                     on_event(ShortcutEvent::ConfigureEnded {
-                        message: Some(CONFIGURED_IN_HYPRLAND.to_owned()),
+                        message: Some(CONFIGURED_IN_HYPRLAND.into()),
                     });
                     continue;
                 }
@@ -1221,7 +1226,7 @@ mod tests {
         };
         assert_eq!(
             next_step(Stage::Rebinding, Ended::Declined(failure())),
-            unchanged(REBIND_CANCELLED)
+            unchanged(REBIND_CANCELLED.tr())
         );
         assert_eq!(
             next_step(Stage::Rebinding, Ended::Failed(failure())),
@@ -1239,7 +1244,7 @@ mod tests {
             next_step(Stage::Rebinding, Ended::PortalLeft),
             Step::Bind {
                 stage: Stage::Returning {
-                    message: REBIND_PORTAL_LEFT.to_owned()
+                    message: REBIND_PORTAL_LEFT.into()
                 },
                 close: false
             }
