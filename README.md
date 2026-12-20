@@ -1,53 +1,99 @@
-# addict
+# Addict
 
-addict is a hotkey translator for Linux readers of English, Spanish, Catalan
-and Russian. In Settings you choose your own language, the one addict
-translates into; the other three are the languages you read.
+**One app, one hotkey for words and sentences.** Select a word in any
+app and press the shortcut to open its dictionary entry. Select a sentence
+and press the same shortcut to translate it. Press **Esc** to get back to
+what you were doing.
 
-Select or copy a word anywhere and press the shortcut: a small window shows
-the word's dictionary article, with its senses, synonyms, transcriptions,
-recordings and translations into your language. Select a whole sentence
-instead, and DeepL translates it at once; click any of its words to see how
-that word is translated in the sentence. Text that cannot be selected, such
-as text in an image or a video, can be captured from the screen and read with
-Tesseract OCR.
+Addict is a native dictionary and translator for **macOS and Linux**.
+It’s designed to open instantly and use little memory while idle.
+Closing the panel leaves Addict running, so the next lookup skips app
+startup. Turn on **Settings → Start at login** to have it ready when you
+sign in.
 
-![The addict window with the article of a Catalan word](docs/screenshot.png)
+Read **English, Spanish, Catalan and Russian**. Dictionary lookup and
+screen text recognition work offline. Sentence and contextual translations
+use your DeepL API key and depend on the network.
+
+[Download the latest release](https://github.com/doqhu/addict/releases/latest) ·
+[Install](#install) · [First lookup](#first-lookup) · [Dictionaries](#dictionaries)
+
+![Addict showing the Russian translation of t'agradava in a Catalan sentence](docs/screenshot.png)
 
 ## Features
 
-- **Two shortcuts.** One reads the selected text, or the clipboard when
-  nothing is selected, the same way in every application. The other lets you
-  choose an area of the screen; its text, read by OCR, goes into the window.
-- **Your language.** Settings → My language chooses the language addict
-  translates into: English, Spanish, Catalan or Russian (the default). The
-  window's three language buttons choose among the other three. When English
-  is your language, Settings → English spelling chooses US (the default) or
-  British spelling for the online translations.
-- **Offline dictionaries.** Words are looked up in English, Spanish and
-  Catalan, as written and by their dictionary forms. When the dictionaries of
-  the reading language don't have the word, the other two languages are
-  tried.
-- **Russian words.** When your language is English, Spanish or Catalan,
-  Russian words are looked up offline too, inflected forms included. The
-  article comes from Kaikki.org's extract of Russian Wiktionary: Russian
-  definitions by sense, synonyms and IPA transcriptions. Recordings, when
-  there are any, play online from Wikimedia Commons. When Russian is your
-  language, Russian words are translated into the reading language.
-- **Offline translations** for the pairs that have a dictionary today:
-  English, Spanish and Catalan into Russian; Russian into English, Spanish
-  and Catalan; and English glosses of Spanish and Catalan words. For any other
-  pair, the window says that there is no offline dictionary for it yet.
-- **Online translations** from DeepL, between any two of the four languages:
-  a clicked word in the context of its sentence, the sentence itself, or a
-  chosen definition. Answers are cached on disk for up to 90 days after their
-  last use.
-- **Sentences at once.** A sentence read by the shortcut is translated as
-  soon as it appears. To translate it only after you click one of its words,
-  turn off Settings → Translate sentence at once.
-- **Top-bar icon** with Show, Settings, About and Exit.
+**From a sentence to a single word.** Click any word in the original
+sentence to see its translation in context alongside its dictionary entry.
 
-## Requirements
+For example, Spanish *banco* can mean a bench or a
+bank. Select *Me senté en un banco del parque* and press the shortcut to
+translate the sentence. Click **banco** in the original text and Addict
+sends the word to DeepL with that sentence as context. Try the same word in
+*Fui al banco a sacar dinero* and compare the two translations.
+
+- **Look up the word as you found it.** Addict checks inflected forms and
+  their dictionary entries. Explore meanings, synonyms, phonetic
+  transcriptions and recordings where available. If a definition is
+  unfamiliar, you can translate that too.
+- **Read offline.** Download dictionaries for English, Spanish, Catalan
+  and Russian. Word lookup and screen text recognition (OCR) run locally
+  without an API key.
+- **Read subtitles, scans and screenshots.** Pause a video, press the
+  capture shortcut and drag over a subtitle. You can edit the recognized
+  text and look up individual words just as you would with a selection.
+
+## Install
+
+Choose a file from the [latest release](https://github.com/doqhu/addict/releases/latest).
+Replace `<version>` below with the release number without the leading `v`.
+
+| Platform | Download | Setup |
+| --- | --- | --- |
+| macOS 15.2 or later, Apple silicon or Intel | `Addict-<version>.dmg` | [Mac](#mac) |
+| Linux x86_64 | `Addict-<version>-x86_64.AppImage` | [AppImage](#appimage) |
+| Linux x86_64 with Flatpak | `Addict-<version>-x86_64.flatpak` | [Flatpak bundle](#flatpak-bundle) |
+
+### Mac
+
+Open the notarized disk image, drag **Addict** to **Applications** and
+launch it. Use the menu bar icon to open **Settings…** or **Check for
+Updates…**.
+
+- Press **⌃⌥A** to read a selection or the clipboard. Allow Accessibility
+  for selection lookup. You can also copy text and look it up from the
+  permission prompt without granting access.
+- Press **⌃⌥⇧A** to capture a screen region. Allow screen recording when
+  prompted. Change either shortcut in **Settings → Shortcuts**.
+
+### Linux
+
+Check the [desktop requirements](#linux-requirements), then follow the
+[AppImage](#appimage) or [Flatpak](#flatpak-bundle) instructions below.
+On GNOME, confirm the [shortcuts](#shortcuts) on first launch. On Hyprland,
+[bind them in your configuration](#hyprland).
+
+## First lookup
+
+1. Download the dictionaries offered on first launch. You can also do this
+   later in **Settings → Dictionaries → Download dictionaries**.
+2. In **Settings → My language**, choose the language you want to translate
+   into (Russian by default). The three buttons in the lookup window
+   switch between the other languages. For English output, you can choose
+   US or British spelling in Settings.
+3. Select a word in your browser or document and press the lookup shortcut.
+   If the current dictionary has no match, Addict tries the other two
+   reading languages. With no selection, it can read the clipboard.
+4. For sentence translations, words in context and translated definitions,
+   add your own **DeepL API key** in Settings. Online translation works
+   between any two of the four languages.
+
+With a key configured, Addict automatically sends sentences from selections,
+the clipboard or screen captures to DeepL. Turn off **Translate sentence
+at once** to wait until you click a word. Addict caches translations on
+disk for up to 90 days after their last use. Pronunciation recordings from
+Wikimedia Commons also need an internet connection.
+
+## Linux requirements
 
 - Linux with GNOME 48 or later on Wayland, which has the GlobalShortcuts
   portal. Hyprland works with `xdg-desktop-portal-hyprland` and a few lines of
@@ -58,17 +104,11 @@ Tesseract OCR.
   bundle (see Install).
 - Tesseract, with the data of English, Spanish, Catalan and Russian, for
   Capture only.
-- A DeepL API key (the free plan is enough), for the online translations
-  only.
 - The top-bar icon needs a StatusNotifierItem host; on GNOME, the AppIndicator
-  extension. Without one, addict runs without the icon.
+  extension. Without one, Addict runs without the icon.
 
-## Install
-
-Each [release](https://github.com/doqhu/addict/releases) carries an AppImage
-and a Flatpak bundle for x86_64, each with a `.sha256` file; `<version>` below
-stands for the release's version, such as `0.5.0`. addict is not on Flathub
-yet. To build it yourself, see Build from source.
+Each Linux download has a matching `.sha256` file. Addict is not on
+Flathub yet.
 
 ### AppImage
 
@@ -99,7 +139,7 @@ build from source.
    `install` again.
 
 To update, download the new release's AppImage and use it in place of the old
-one. addict does not update itself. Settings, the dictionaries and the cache
+one. Addict does not update itself. Settings, the dictionaries and the cache
 stay where they are.
 
 On Ubuntu 24.04, whose desktop portal is older, the AppImage starts and looks
@@ -128,6 +168,9 @@ switch from a source build or an AppImage, see
 
 ## Build from source
 
+For macOS, follow the [Mac build and test instructions](macos/Tests/README.md).
+The steps below build the Linux app.
+
 On Fedora 43, install the build tools and Tesseract:
 
 ```sh
@@ -155,14 +198,14 @@ target/release/addict
 ```
 
 `addict install` writes a desktop entry and the app icons into your home
-directory, so addict appears among your applications. The entry names the
+directory, so Addict appears among your applications. The entry names the
 program by its full path, so run `install` again if you move the program.
 `addict uninstall` removes what `install` wrote, and turns off login startup
 first (see [Start at login](#start-at-login)).
 
-### Where addict finds Tesseract
+### Where Addict finds Tesseract
 
-addict runs the program named in `~/.config/addict/tesseract` if that file
+Addict runs the program named in `~/.config/addict/tesseract` if that file
 exists, else `tesseract` in the directory of the `addict` program, else
 `tesseract` on `PATH`. It reads the language data from the directory named in
 `~/.config/addict/tessdata` if that file exists, else from `../share/tessdata`
@@ -174,8 +217,8 @@ build from source with the system Tesseract needs neither file.
 
 ## Use
 
-A normal launch shows the main window, also when addict is already running.
-Closing the window or pressing Esc keeps addict running for its shortcuts.
+On Linux, launching Addict opens the main window even if the app is already running.
+Closing the window or pressing Esc keeps Addict running for its shortcuts.
 Open Settings from the window's main menu or from the top-bar menu; the
 top-bar icon is optional.
 
@@ -191,7 +234,7 @@ keys, and Settings shows any change at once.
 Some desktop portals, stock GNOME among them, have no dialog to reopen later.
 There, Configure shortcuts… registers both shortcuts again under new IDs, so
 the desktop shows its dialog again with the current keys filled in;
-cancelling it leaves the keys as they were. addict keeps the current IDs in
+cancelling it leaves the keys as they were. Addict keeps the current IDs in
 `shortcut-generation` in its configuration directory.
 
 The screenshot shortcut opens the area picker even while the window is
@@ -208,48 +251,62 @@ grant.
 
 ### Start at login
 
-Turn on Settings → Start at login. addict asks the desktop's Background
+Turn on Settings → Start at login. Addict asks the desktop's Background
 portal to start it silently at each login, both in the Flatpak and in a
 source build. A source build must run `addict install` first: the portal
-knows addict by the desktop entry it writes. The portal cannot be asked what
+knows Addict by the desktop entry it writes. The portal cannot be asked what
 is set, so the switch shows what the portal last confirmed. If the two drift
 apart, for instance after you move the program or delete the entry by hand,
 turn the switch off and on again.
 
-An older version of addict wrote its own login entry, which keeps starting
-addict and may open the window at each login. A source build then shows the
+An older version of Addict wrote its own login entry, which keeps starting
+Addict and may open the window at each login. A source build then shows the
 switch on, with a line saying so; turning it off and on replaces that entry
 with the portal's.
 
 `addict --background` (or `flatpak run io.github.doqhu.Addict --background`)
 is the silent launch used at login. It stays silent even if the shortcuts
-cannot be set up; launch addict normally to see the problem and Retry. The
+cannot be set up; launch Addict normally to see the problem and Retry. The
 flag does not set up login startup; the switch in Settings does.
 
-`addict uninstall` asks the portal to remove addict's login entry before it
+`addict uninstall` asks the portal to remove Addict's login entry before it
 removes anything else. If the portal is unavailable or refuses, it removes
-nothing and names the file. A file of that name that addict did not write,
+nothing and names the file. A file of that name that Addict did not write,
 or a symlink, is left alone, and the portal is not asked.
 
 ### Switching to the Flatpak
 
-Before you switch from a source build or an AppImage to a Flatpak of addict
+Before you switch from a source build or an AppImage to a Flatpak of Addict
 (a release bundle, Flathub, or a build from `packaging/flatpak`), run
 `addict uninstall` (for an AppImage, `./Addict-<version>-x86_64.AppImage
-uninstall`) and quit the running addict: choose Exit in its top-bar menu, or
+uninstall`) and quit the running Addict: choose Exit in its top-bar menu, or
 run `pkill -x addict` when there is no icon. Otherwise the entry `install`
-wrote hides the Flatpak's, and the running addict answers in place of the
+wrote hides the Flatpak's, and the running Addict answers in place of the
 Flatpak.
 
 ## Dictionaries
 
-addict looks words up in dictionary indexes. The first start offers to download
-the published indexes. Settings → Dictionaries → Download dictionaries checks
+Offline translation coverage depends on the language pair.
+
+| Reading language | Available offline |
+| --- | --- |
+| English | Russian translations |
+| Spanish or Catalan | Russian translations and English glosses |
+| Russian | English, Spanish and Catalan translations |
+
+For other pairs, you can still read dictionary definitions offline. When
+Russian is your language, looking up a Russian word translates it into
+the selected reading language.
+
+### Download or import dictionaries
+
+On first launch, Addict offers to download dictionary indexes.
+Settings → Dictionaries → Download dictionaries checks
 all published indexes and offers only missing or unreadable files. You can use
 it after choosing Not now, or to restore a deleted or damaged index; healthy
 files, including manually imported editions, are kept. To import an upstream
 file yourself, download one from the table below, open Settings →
-Dictionaries → Import file…, and choose it. addict builds its index in the
+Dictionaries → Import file…, and choose it. Addict builds its index in the
 background and shows the result beside the button. A new dictionary is used
 from the next lookup; a new edition of one already in use, after a restart.
 
@@ -261,15 +318,17 @@ permissions. The command line remains available for a build from source:
 target/release/addict import ~/Downloads/english-wordnet-2025.xml.gz
 ```
 
-addict accepts only these exact editions: it checks each file's size and
+Addict accepts only these exact editions: it checks each file's size and
 SHA-256 before it writes anything. The Kaikki files are the exception: Kaikki
-replaces them about every week, so addict accepts any edition of them by its
+replaces them about every week, so Addict accepts any edition of them by its
 content (it must read as a Kaikki file and hold at least 10,000 headwords),
 but only under its upstream name, as linked below; the older name
 `kaikki.org-dictionary-Español.jsonl.gz` is accepted too. Such an index is
 dated by the file's modification time. One index is enough to start, and the
-window says which ones are missing. The indexes are kept in
-`~/.local/share/addict`.
+window says which ones are missing. On macOS, indexes live in
+`~/Library/Application Support/addict/data`. On Linux, the default is
+`~/.local/share/addict` or `~/.var/app/io.github.doqhu.Addict/data/addict`
+for Flatpak.
 
 | Language | What it gives | File |
 |----------|---------------|------|
@@ -307,17 +366,23 @@ window says which ones are missing. The indexes are kept in
 
 ## Configuration
 
-addict keeps its settings as small files in `~/.config/addict`
+On macOS, Addict stores the DeepL key in Keychain, settings in
+`~/Library/Application Support/addict/config` and cached translations in
+`~/Library/Caches/addict`.
+
+### Linux settings
+
+Addict keeps its settings as small files in `~/.config/addict`
 (`$XDG_CONFIG_HOME/addict` when that is set; for the Flatpak,
 `~/.var/app/io.github.doqhu.Addict/config/addict`). Settings writes most of
 them, so you rarely need to edit one:
 
-- `deepl.key` -- the DeepL API key. addict loads it in the background at
+- `deepl.key` -- the DeepL API key. Addict loads it in the background at
   startup and refuses files with permissions beyond `0600`. Saving a key
   in Settings writes the file with mode `0600` and applies the key to the
-  next DeepL request. Restart addict after editing the file directly.
+  next DeepL request. Restart Addict after editing the file directly.
 - `tesseract`, `tessdata` -- where to find Tesseract and its data (see above).
-- `vulkan-drivers` -- which Vulkan driver GTK uses. By default addict picks
+- `vulkan-drivers` -- which Vulkan driver GTK uses. By default Addict picks
   the driver of the GPU that drives the display, so a sleeping discrete GPU
   stays asleep. `all` turns this off; any other line, such as `nvidia_icd*`,
   is used as is.
@@ -333,7 +398,7 @@ them, so you rarely need to edit one:
   Settings. Without the file it is `on`.
 - `login-startup`, `shortcut-generation`, `first-run-download` -- what the
   portal last confirmed for Start at login, the current shortcut IDs, and
-  whether the first-run download was declined. addict writes these itself.
+  whether the first-run download was declined. Addict writes these itself.
 
 DeepL answers are cached in `~/.cache/addict` (for the Flatpak,
 `~/.var/app/io.github.doqhu.Addict/cache/addict`); Settings shows the cache
@@ -342,7 +407,7 @@ size and clears it.
 ### Hyprland
 
 Hyprland's portal can't choose keys, and Hyprland tiles every window, so
-both are set in Hyprland's configuration. addict registers its two shortcuts
+both are set in Hyprland's configuration. Addict registers its two shortcuts
 under fixed names: `io.github.doqhu.Addict:invoke` (selection or clipboard)
 and `io.github.doqhu.Addict:screenshot` (Capture). Settings → Copy Hyprland
 lines puts these lines on the clipboard; add them to
@@ -354,13 +419,13 @@ hl.bind("SUPER + SHIFT + Q", hl.dsp.global("io.github.doqhu.Addict:screenshot"),
 hl.window_rule({ name = "addict", match = { class = "^io\\.github\\.doqhu\\.Addict$" }, float = true, center = true })
 ```
 
-The rule floats and centres every addict window at the size it opens with.
-`hyprctl globalshortcuts` lists the names addict registered. Capture needs
+The rule floats and centres every Addict window at the size it opens with.
+`hyprctl globalshortcuts` lists the names Addict registered. Capture needs
 `grim` and `slurp`, which the portal runs to choose the area.
 
 ## License
 
-addict is licensed under the [MIT License](LICENSE). The dictionary data and
+Addict is licensed under the [MIT License](LICENSE). The dictionary data and
 the OCR software and data it uses have their own licenses and credits, listed
 in [CREDITS](CREDITS) and in the app under About → Credits.
 The screenshot, `docs/screenshot.png`, shows dictionary data, so it is under
