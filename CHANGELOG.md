@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/doqhu/addict/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* add Spanish, Catalan and Russian interface languages ([#59](https://github.com/doqhu/addict/issues/59)) ([d2c053e](https://github.com/doqhu/addict/commit/d2c053ea1136bc43b51ef99a1c1541287afb300a))
+
 ## [0.7.0](https://github.com/doqhu/addict/compare/v0.6.0...v0.7.0) (2026-12-18)
 
 
