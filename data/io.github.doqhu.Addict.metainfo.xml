@@ -68,6 +68,6 @@
   </screenshots>
 
   <releases>
-    <release version="0.7.0" date="2026-12-18"/> <!-- x-release-please-version-date -->
+    <release version="0.8.0" date="2026-12-20"/> <!-- x-release-please-version-date -->
   </releases>
 </component>
