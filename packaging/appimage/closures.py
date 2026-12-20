@@ -98,6 +98,9 @@ DWARFS_LIBS = [
      'gcc-16.1.0.tar.xz', ['COPYING3', 'COPYING.RUNTIME']),
     ('musl', '1.2.6', 'MIT', 'https://musl.libc.org/releases/musl-1.2.6.tar.gz', 'musl-1.2.6.tar.gz', ['COPYRIGHT']),
 ]
+DWARFS_MIRRORS = {
+    'musl-1.2.6.tar.gz': ['https://sources.buildroot.net/musl/musl-1.2.6.tar.gz'],
+}
 # nlohmann/json is used as its single released header; the license is beside it in the repository.
 NLOHMANN = [('nlohmann-json-3.12.0.hpp', 'https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp'),
             ('nlohmann-json-3.12.0-LICENSE.MIT', 'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT')]
@@ -324,7 +327,7 @@ def main(argv):
     # dwarfs-fuse-extract's static libraries.
     build = pin(*DWARFS_BUILD)
     for name, version, spdx, url, file, licenses in DWARFS_LIBS:
-        pin(file, url)
+        pin(file, url, DWARFS_MIRRORS.get(file, ()))
         members = top_members(cache / file)
         add('static-' + name + '-' + version, version, spdx, ['dwarfs'], [(file, members[m], m) for m in licenses], [file, build])
     header, text = (pin(*item) for item in NLOHMANN)

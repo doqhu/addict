@@ -92,10 +92,11 @@ secret scan of the whole history, the tests of the release trigger and upload
 script (`scripts/release-tests.sh`), and builds the Flatpak and checks it with
 `flatpak-builder-lint`. It also runs the guards and standalone checks via
 `scripts/check.sh guard`. Run `scripts/check.sh`
-locally for a product build without test features. CI runs once for each commit
-of a pull request and for each commit on `main`; a push to another branch
-without a pull request starts no run, but "Run workflow" on the CI workflow's
-Actions page tests any branch.
+locally for a product build without test features. CI runs on pull requests and pushes
+to `main`. Changes limited to Markdown at the root, under `docs/` or directly
+in `macos/Tests/`, and the screenshot in `docs/`, run only the secret and
+license checks on pull requests and skip CI on `main`. Use "Run workflow"
+on the CI workflow's Actions page for a full run on any branch.
 
 To lint the Flatpak locally as CI and Flathub do, use the lint build and the
 `flatpak-builder-lint` commands in the header of
