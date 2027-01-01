@@ -86,6 +86,11 @@ struct LookupResultState: Equatable {
 
 struct LookupResultView: View {
     var state: LookupResultState?
+    /// False while the panel is closed, and for the first frame of an opened panel whose text is new. The card
+    /// is built all the same, but nobody can see it.
+    var showsCard = true
+    /// The state whose card is built although `state` is newer: the first frame does not wait for the new one.
+    var staleCard: LookupResultState?
     var dispatch: (LookupEvent) -> Void
     var restart: () -> Void
     var explainer: Explainer? = nil
@@ -123,15 +128,19 @@ struct LookupResultView: View {
                                 dispatch(.wordChosen(text: state.textNumber, index: index))
                             }
                         }
+                        let card = staleCard ?? state
                         ScrollViewReader { scroll in
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    LookupArticleView(state: state, dispatch: dispatch)
+                                    LookupArticleView(state: card, dispatch: dispatch)
+                                        .opacity(showsCard ? 1 : 0)
+                                        .accessibilityHidden(!showsCard)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .id("top")
                             }
-                            .onChange(of: state.articleId.generation) {
+                            .scrollIndicators(showsCard ? .automatic : .never)
+                            .onChange(of: card.articleId.generation) {
                                 scroll.scrollTo("top", anchor: .top)
                             }
                         }
@@ -175,6 +184,9 @@ struct LookupSentenceLine: View {
     let sentence: String
     let ranges: [ByteRange]
     let chosen: UInt64?
+    /// With "Keyboard navigation" on in macOS, Tab goes through the words and on into the article. Only the
+    /// buttons of SwiftUI pass the focus on, so that setting has them, although they take longer to appear.
+    var takesTab = NSApp.isFullKeyboardAccessEnabled
     let choose: (UInt64) -> Void
 
     struct Part: Equatable {
@@ -207,24 +219,30 @@ struct LookupSentenceLine: View {
     }
 
     var body: some View {
-        LookupFlow(horizontal: 0, vertical: 3) {
-            let parts = Self.parts(of: sentence, ranges: ranges)
-            ForEach(parts.indices, id: \.self) { position in
-                let part = parts[position]
-                if let index = part.index {
-                    Button { choose(index) } label: {
-                        Text(part.text)
-                            .fontWeight(chosen == index ? .bold : .regular)
+        let parts = Self.parts(of: sentence, ranges: ranges)
+        Group {
+            if takesTab {
+                LookupFlow(horizontal: 0, vertical: 3) {
+                    ForEach(parts.indices, id: \.self) { position in
+                        let part = parts[position]
+                        if let index = part.index {
+                            Button { choose(index) } label: {
+                                Text(part.text)
+                                    .fontWeight(chosen == index ? .bold : .regular)
+                            }
+                            .buttonStyle(LookupActionStyle(shape: .inline))
+                            .accessibilityLabel(part.text)
+                            .accessibilityAddTraits(chosen == index ? .isSelected : [])
+                        } else {
+                            Text(part.text)
+                        }
                     }
-                    .buttonStyle(LookupActionStyle(shape: .inline))
-                    .accessibilityLabel(part.text)
-                    .accessibilityAddTraits(chosen == index ? .isSelected : [])
-                } else {
-                    Text(part.text)
                 }
+                .font(.system(size: LookupType.sentence))
+            } else {
+                LookupSentenceWords(parts: parts, chosen: chosen, choose: choose)
             }
         }
-        .font(.system(size: LookupType.sentence))
         .padding(.horizontal, 4)
     }
 }

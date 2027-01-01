@@ -139,6 +139,10 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     private let controls = NSStackView()
     private let result: NSHostingView<LookupResultView>
     private var renderState: LookupResultState?
+    /// Closed by `hide()`. The result then keeps what it showed until the next `show()`, so that the layout of
+    /// a new one does not hold up the reading of the selection.
+    private var resting = false
+    private var header: LookupHeaderState?
     private var readingOptions: [ReadingOption] = []
     private var fieldRevision: UInt64 = 0
     private var fieldPlaceholder: String?
@@ -297,24 +301,15 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
             field.setAccessibilityLabel(snapshot.fieldPlaceholder)
             field.cell?.setAccessibilityLabel(snapshot.fieldPlaceholder)
         }
-        if panel.title != snapshot.panelLabels.title { panel.title = snapshot.panelLabels.title }
-        source.stringValue = snapshot.source
-        status.stringValue = snapshot.status
-        back.updateTitle("‹", enabled: snapshot.canBack, size: 17)
-        forward.updateTitle("›", enabled: snapshot.canForward, size: 17)
-        back.toolTip = snapshot.backTooltip
-        back.updateAccessibilityLabel(snapshot.backTooltip)
-        forward.toolTip = snapshot.forwardTooltip
-        forward.updateAccessibilityLabel(snapshot.forwardTooltip)
-        capture.updateTitle(snapshot.panelLabels.capture, enabled: snapshot.captureSensitive)
-        capture.updateAccessibilityLabel(snapshot.panelLabels.capture)
-        applyReading(snapshot)
+        if source.stringValue != snapshot.source { source.stringValue = snapshot.source }
+        if status.stringValue != snapshot.status { status.stringValue = snapshot.status }
+        applyHeader(snapshot)
 
         let state = LookupResultState(snapshot)
         if state != renderState {
             let previous = renderState
             renderState = state
-            result.rootView.state = state
+            if !resting { result.rootView.state = state }
             if (previous?.fatal == nil) != (state.fatal == nil) {
                 let isFatal = state.fatal != nil
                 meta.isHidden = isFatal
@@ -328,6 +323,24 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
                 announce(banner)
             }
         }
+    }
+
+    private func applyHeader(_ snapshot: LookupSnapshot) {
+        // The switch may hold a click that the controller did not accept.
+        let selected = snapshot.readingOptions.firstIndex { $0.language == snapshot.settings.reading } ?? -1
+        let header = LookupHeaderState(snapshot)
+        guard header != self.header || language.selectedSegment != selected else { return }
+        self.header = header
+        if panel.title != snapshot.panelLabels.title { panel.title = snapshot.panelLabels.title }
+        back.updateTitle("‹", enabled: snapshot.canBack, size: 17)
+        forward.updateTitle("›", enabled: snapshot.canForward, size: 17)
+        back.toolTip = snapshot.backTooltip
+        back.updateAccessibilityLabel(snapshot.backTooltip)
+        forward.toolTip = snapshot.forwardTooltip
+        forward.updateAccessibilityLabel(snapshot.forwardTooltip)
+        capture.updateTitle(snapshot.panelLabels.capture, enabled: snapshot.captureSensitive)
+        capture.updateAccessibilityLabel(snapshot.panelLabels.capture)
+        applyReading(snapshot)
     }
 
     private func applyReading(_ snapshot: LookupSnapshot) {
@@ -384,7 +397,11 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     func show(focusCapture: Bool = false) {
         let wasVisible = panel.isVisible
         let wasKey = panel.isKeyWindow
-        panel.orderFrontRegardless()
+        if wasVisible {
+            panel.orderFrontRegardless()
+        } else {
+            showFirstFrame(focusField: renderState?.fatal == nil && !(focusCapture && capture.isEnabled))
+        }
         panel.makeKey()
         if renderState?.fatal != nil {
             panel.makeFirstResponder(result)
@@ -403,10 +420,48 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         }
     }
 
+    /// Brings the closed panel to the screen with the field and the sentence. A hidden window puts its
+    /// layout off until it is ordered in, so the card, the slow part of a new result, and the work of
+    /// becoming key follow in the next frame.
+    private func showFirstFrame(focusField: Bool) {
+        resting = false
+        var view = result.rootView
+        // A panel that is opened again with the same text keeps its card, its open parts and its place.
+        let shown = view.state
+        if shown?.textNumber != renderState?.textNumber || shown?.articleId != renderState?.articleId {
+            view.staleCard = shown
+            view.showsCard = false
+        } else {
+            view.showsCard = true
+        }
+        view.state = renderState
+        result.rootView = view
+        if focusField {
+            // `show()` focuses the field next. This frame already looks like it.
+            field.currentEditor()?.selectAll(nil)
+            fieldFrame.editing = true
+        }
+        panel.orderFrontRegardless()
+        panel.displayIfNeeded()
+        CATransaction.flush()
+        if !view.showsCard {
+            view.showsCard = true
+            view.staleCard = nil
+            result.rootView = view
+        }
+    }
+
     func hide() {
         panel.orderOut(nil)
+        resting = true
         setExplainer(nil)
         dispatch(.panelClosed)
+        // The next text needs the card out of sight, and now nobody waits for that.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, resting else { return }
+            result.rootView.showsCard = false
+            panel.contentView?.layoutSubtreeIfNeeded()
+        }
     }
 
     /// Hides the floating panel so a normal window (Settings, About, first run) or a macOS
@@ -418,6 +473,9 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
 
     /// Whether the field draws its focus ring and halo.
     var fieldShowsFocus: Bool { fieldFrame.editing }
+
+    /// Whether the card with the answer and the article can be seen.
+    var showsCard: Bool { result.rootView.showsCard }
 
     private var fieldIsFirstResponder: Bool {
         let responder = panel.firstResponder
@@ -461,6 +519,30 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         dispatch(.dismissPressed)
         return false
+    }
+}
+
+/// What the buttons and the language switch show. Most snapshots leave it as it is, and setting every
+/// tooltip and label again would take more than a millisecond of each Read.
+private struct LookupHeaderState: Equatable {
+    let labels: PanelLabels
+    let canBack: Bool
+    let canForward: Bool
+    let backTooltip: String
+    let forwardTooltip: String
+    let captureSensitive: Bool
+    let readingOptions: [ReadingOption]
+    let reading: Language
+
+    init(_ snapshot: LookupSnapshot) {
+        labels = snapshot.panelLabels
+        canBack = snapshot.canBack
+        canForward = snapshot.canForward
+        backTooltip = snapshot.backTooltip
+        forwardTooltip = snapshot.forwardTooltip
+        captureSensitive = snapshot.captureSensitive
+        readingOptions = snapshot.readingOptions
+        reading = snapshot.settings.reading
     }
 }
 

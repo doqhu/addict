@@ -51,6 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Each time the field gets the focus, AppKit looks for the field before it, to see whether this one asks
+        // for a password. That makes SwiftUI lay out the result just before the entry of the dictionary comes,
+        // which then shows about 5 ms later. There is no API to turn this off. macOS 15 reads the first name and
+        // macOS 27 the second; a system that knows neither ignores them.
+        UserDefaults.standard.register(defaults: [
+            "NSAutoFillHeuristicControllerEnabled": false, "NSAutoFillHeuristicsEnabled": false,
+        ])
         let environment = ProcessInfo.processInfo.environment
         let hosted = environment["ADDICT_HOSTED_TEST"] == "1"
         // Before the first text; a hosted test stays in English.

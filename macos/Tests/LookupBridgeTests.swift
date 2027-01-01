@@ -2709,6 +2709,189 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testAClosedPanelOpensWithTheTextOfTheLastRead() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let clipboard = NamedSelectionPasteboard()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        let sentences = ["The bank opens early.", "A heron stood on the far shore, waiting."]
+        let selected = OSAllocatedUnfairLock(initialState: "")
+        var controller: LookupController?
+        let panel = LookupPanelController { event in
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        let reader = SelectionReader(makeProbe: { _ in
+            let text = selected.withLock { $0 }
+            return FakeAXSelectionProbe(focused: { .text(text) })
+        }, accessibilityTrusted: { true }, makePasteboard: clipboard.acquire) { event in
+            XCTAssertEqual(controller?.dispatch(event: event), true)
+        }
+        let handlers = EffectHandlers(selectionReader: reader) { _ in }
+        var opened: [String] = []
+        controller = try startLookup(in: Profile.fixture(at: profile), keyStore: FakeKeyStore(),
+                                     renderer: MainQueueRenderer { snapshot, effects, _ in
+            guard controller != nil else { return }
+            panel.apply(snapshot)
+            for effect in effects {
+                handlers.perform(effect, panel: panel)
+                // Read at the moment show() ends, before any later snapshot.
+                if case .showPanel = effect { opened.append(panel.field.stringValue) }
+            }
+        })
+        defer {
+            panel.window.orderOut(nil)
+            controller = nil
+        }
+        for (index, sentence) in sentences.enumerated() {
+            selected.withLock { $0 = sentence }
+            XCTAssertEqual(controller?.dispatch(event: .readPressed(sequence: UInt64(index + 1))), true)
+            try await waitFor { opened.count == index + 1 }
+            XCTAssertEqual(opened.last, sentence)
+            XCTAssertTrue(panel.window.isKeyWindow)
+            XCTAssertTrue(panel.fieldShowsFocus)
+            XCTAssertEqual(panel.field.currentEditor()?.selectedRange,
+                           NSRange(location: 0, length: sentence.utf16.count), "The whole text is selected")
+            XCTAssertTrue(panel.showsCard)
+            initializeHostedAccessibility(in: panel)
+            XCTAssertNotNil(accessibilityElement(in: panel.window) {
+                $0.accessibilityLabel?() == (index == 0 ? "opens" : "heron")
+            })
+            XCTAssertNil(accessibilityElement(in: panel.window) {
+                $0.accessibilityLabel?() == (index == 0 ? "heron" : "opens")
+            })
+            panel.hide()
+            XCTAssertFalse(panel.window.isVisible)
+        }
+    }
+
+    @MainActor
+    func testAClosedPanelKeepsItsCardForTheSameTextOnly() async throws {
+        let bank = try await fixtureSnapshot(typing: "bank")
+        // Only the card has these, the second one after the reader opened the other pronunciations.
+        let play = bank.panelLabels.play
+        let pronunciations = try XCTUnwrap(bank.article?.contents.pronunciations)
+        let transcription = try XCTUnwrap(pronunciations.last?.transcription)
+        let more = try XCTUnwrap(bank.article?.contents.pronunciationMore)
+        let panel = LookupPanelController { _ in }
+        defer { panel.window.orderOut(nil) }
+        panel.apply(bank)
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+        XCTAssertNotNil(swiftUIElement(in: panel.window, label: play))
+        XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
+        try clickSwiftUIControl(in: panel.window, label: more)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: transcription) != nil }
+
+        // Closed and opened with the same text: what changed meanwhile is shown, and the card stays as it was.
+        panel.hide()
+        try await waitFor { !panel.showsCard }
+        panel.apply(bank.withPanelState(banner: PanelBanner(text: "Fixture warning", detail: nil, action: nil)))
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+        XCTAssertNotNil(swiftUIElement(in: panel.window, label: "Fixture warning"))
+        XCTAssertNotNil(swiftUIElement(in: panel.window, label: transcription))
+
+        // A Read clears the text before it brings the next one. The old card must not come back.
+        panel.hide()
+        panel.apply(bank.withPanelState(article: .some(nil), answer: .some(nil), textNumber: bank.textNumber + 1))
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+        XCTAssertTrue(panel.showsCard)
+        XCTAssertNil(swiftUIElement(in: panel.window, label: play))
+
+        // The answer comes with a card in which nothing is open.
+        panel.apply(bank)
+        initializeHostedAccessibility(in: panel)
+        XCTAssertNotNil(swiftUIElement(in: panel.window, label: play))
+        XCTAssertNil(swiftUIElement(in: panel.window, label: transcription))
+    }
+
+    @MainActor
+    func testALongArticleShowsItsFirstSensesAndThenTheRest() async throws {
+        let bank = try await fixtureSnapshot(typing: "bank")
+        let article = try XCTUnwrap(bank.article)
+        let sense = try XCTUnwrap(article.contents.senses.first)
+        let senses = (1...30).map { number in
+            SenseText(number: number, pos: sense.pos, definition: "Meaning \(number)", count: sense.count, explained: nil)
+        }
+        let panel = LookupPanelController { _ in }
+        defer { panel.window.orderOut(nil) }
+        panel.apply(bank.withPanelState(article: article.with(contents: article.contents.with(senses: senses))))
+        panel.show()
+        initializeHostedAccessibility(in: panel)
+        func row(_ sense: SenseText) -> AnyObject? {
+            accessibilityElement(in: panel.window) { $0.accessibilityLabel?()?.contains(sense.definition + ",") == true
+                || $0.accessibilityLabel?()?.hasSuffix(sense.definition) == true }
+        }
+        XCTAssertNotNil(row(senses[8]), "The senses that the panel can show are there at once")
+        try await waitFor { row(senses[29]) != nil }
+        XCTAssertTrue(senses.allSatisfy { row($0) != nil })
+    }
+
+    @MainActor
+    func testSentenceWordsWrapAndKeepTheirAccessibilityAndActions() throws {
+        let sentence = "Café, 2027: two banks"
+        let ranges = [ByteRange(start: 0, end: 5), ByteRange(start: 13, end: 16), ByteRange(start: 17, end: 22)]
+        let view = LookupSentenceView()
+        // One window for both views below: sizes are rounded to the pixels of its screen.
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 100), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(view)
+        var chosen: [UInt64] = []
+        view.choose = { chosen.append($0) }
+        view.show(LookupSentenceLine.parts(of: sentence, ranges: ranges), chosen: 2)
+
+        let line = view.arrange(width: 1_000)
+        XCTAssertEqual(Set(line.frames.map(\.minY)), [0])
+        for (left, right) in zip(line.frames, line.frames.dropFirst()) { XCTAssertEqual(left.maxX, right.minX) }
+        // The card below must not move, so the rows are as high as those of the SwiftUI buttons.
+        let narrow = view.arrange(width: line.size.width / 2)
+        for (width, size) in [(1_000, line.size), (line.size.width / 2, narrow.size)] {
+            let buttons = NSHostingView(rootView: LookupSentenceLine(
+                sentence: sentence, ranges: ranges, chosen: 2, takesTab: true) { _ in }
+                .frame(width: width + 8, alignment: .leading).fixedSize())
+            window.contentView?.addSubview(buttons)
+            XCTAssertEqual(buttons.fittingSize.height, size.height)
+        }
+        XCTAssertGreaterThan(narrow.size.height, line.size.height)
+        XCTAssertLessThanOrEqual(narrow.size.width, line.size.width / 2)
+
+        view.frame = CGRect(origin: .zero, size: line.size)
+        view.layoutSubtreeIfNeeded()
+        let children = (view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
+        XCTAssertEqual(children.map { $0.accessibilityLabel() ?? $0.accessibilityValue() as? String },
+                       ["Café", ", 2027: ", "two", "banks"])
+        XCTAssertEqual(children.map { $0.accessibilityRole() }, [.button, .staticText, .button, .button])
+        XCTAssertEqual(children.filter { $0.accessibilityRole() == .button }.map { $0.isAccessibilitySelected() },
+                       [false, false, true])
+        _ = children[2].accessibilityPerformPress()
+        XCTAssertEqual(chosen, [1])
+
+        // A word beside a text that wraps stands in the middle of that text, as in the SwiftUI buttons.
+        view.show(LookupSentenceLine.parts(of: "I, as he said to them, go",
+                                           ranges: [ByteRange(start: 0, end: 1), ByteRange(start: 23, end: 25)]),
+                  chosen: nil)
+        var mixedRows = 0
+        for width in stride(from: CGFloat(40), to: 200, by: 2) {
+            let frames = view.arrange(width: width).frames
+            for (left, right) in zip(frames, frames.dropFirst()) where right.minX > 0 && left.height != right.height {
+                mixedRows += 1
+                XCTAssertEqual(left.midY, right.midY)
+            }
+        }
+        XCTAssertGreaterThan(mixedRows, 0)
+
+        // Another sentence uses the same buttons for its own words.
+        view.show(LookupSentenceLine.parts(of: "one", ranges: [ByteRange(start: 0, end: 3)]), chosen: nil)
+        let next = (view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
+        XCTAssertEqual(next.map { $0.accessibilityLabel() }, ["one"])
+        XCTAssertFalse(next[0].isAccessibilitySelected())
+        _ = next[0].accessibilityPerformPress()
+        XCTAssertEqual(chosen, [1, 0])
+    }
+
+    @MainActor
     func testPlaybackReplacementCancellationAndBadFileEachCompleteOnce() async throws {
         let profile = try fixtureProfile()
         defer { try? FileManager.default.removeItem(at: profile) }
@@ -2952,8 +3135,8 @@ private extension LookupSnapshot {
     func withPanelState(
         canBack: Bool? = nil, canForward: Bool? = nil, fatal: Fatal? = nil, article: Article?? = nil,
         playback: Playback?? = nil, sentence: String? = nil, words: [ByteRange]? = nil, chosen: UInt64?? = nil,
-        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil, answer: Answer? = nil,
-        downloads: Downloads? = nil
+        banner: PanelBanner?? = nil, definitionAction: DefinitionAction?? = nil, answer: Answer?? = nil,
+        downloads: Downloads? = nil, textNumber: UInt64? = nil
     ) -> Self {
         Self(
             revision: revision, fieldText: fieldText, fieldRevision: fieldRevision,
@@ -2965,7 +3148,7 @@ private extension LookupSnapshot {
             keyLocation: keyLocation, online: online, sentence: sentence ?? self.sentence,
             words: words ?? self.words, chosen: chosen ?? self.chosen,
             canBack: canBack ?? self.canBack, canForward: canForward ?? self.canForward,
-            backTooltip: backTooltip, forwardTooltip: forwardTooltip, textNumber: textNumber,
+            backTooltip: backTooltip, forwardTooltip: forwardTooltip, textNumber: textNumber ?? self.textNumber,
             readingSource: readingSource, input: input, context: context, lookingUp: lookingUp,
             answered: answered, settings: settings, settingsLabels: settingsLabels, offerLabels: offerLabels,
             downloads: downloads ?? self.downloads, playback: playback ?? self.playback,
