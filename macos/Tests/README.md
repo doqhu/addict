@@ -322,6 +322,11 @@ are on **System & App Protection Override**, which has no switch per app.
    interface language that macOS has too.
 5. Return to TextEdit, select `bank` and press Read. The panel should show the
    fixture article.
+6. In the list, click Addict, turn off full control and allow only TextEdit.
+   Check that Read still works in TextEdit. Select a word in Safari and press
+   Read. The panel should show **Let Addict read in Safari**, and its steps
+   should match the page. Repeat with Safari on **Ask First**: macOS should ask,
+   and after you allow it the next Read should work.
 
 ## Check Read without Accessibility on both Macs
 

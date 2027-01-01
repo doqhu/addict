@@ -1961,6 +1961,10 @@ msgid "Let Addict read an area of the screen"
 msgstr "Deixeu que l'Addict llegeixi una àrea de la pantalla"
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "Let Addict read in {app}"
+msgstr "Permeteu que l'Addict llegeixi a {app}"
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Let Addict read what you select"
 msgstr "Deixeu que l'Addict llegeixi el que seleccioneu"
 
@@ -2003,6 +2007,14 @@ msgstr "Activeu l'interruptor del costat de l'Addict"
 #: macos/Addict/PermissionExplainer.swift
 msgid "Until then, copy the text with ⌘C and look it up from the clipboard."
 msgstr "Mentrestant, copieu el text amb ⌘C i cerqueu-lo des del porta-retalls."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps."
+msgstr "Només heu permès l'Addict en algunes aplicacions. Feu clic a l'Addict a la llista que s'obre i després afegiu {app} o activeu «Control complet del Mac i de totes les apps»."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps. Then press {shortcut} again on your selection."
+msgstr "Només heu permès l'Addict en algunes aplicacions. Feu clic a l'Addict a la llista que s'obre i després afegiu {app} o activeu «Control complet del Mac i de totes les apps». Tot seguit torneu a prémer {shortcut} sobre la selecció."
 
 #: macos/Addict/Profile.swift
 msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."

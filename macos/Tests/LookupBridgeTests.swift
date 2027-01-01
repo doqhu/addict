@@ -63,6 +63,12 @@ private final class FakeDictionaryChooser {
 @MainActor
 final class FakePermissionProbe: PermissionProbe {
     private let accessibilityState = OSAllocatedUnfairLock(initialState: (trusted: false, samples: 0))
+    private let refused = OSAllocatedUnfairLock(initialState: Set<String>())
+    /// The apps in which the user did not allow Addict.
+    var refusedApps: Set<String> {
+        get { refused.withLock { $0 } }
+        set { refused.withLock { $0 = newValue } }
+    }
     var accessibility: Bool {
         get { accessibilityState.withLock { $0.trusted } }
         set { accessibilityState.withLock { $0.trusted = newValue } }
@@ -79,6 +85,7 @@ final class FakePermissionProbe: PermissionProbe {
             return state.trusted
         }
     }
+    nonisolated func accessibilityTrusted(for bundleID: String) -> Bool { refused.withLock { !$0.contains(bundleID) } }
     func screenRecordingPreflight() -> Bool { screen }
     func requestAccessibility() { accessibilityRequests += 1 }
     func requestScreenRecording() { screenRequests += 1 }
@@ -2303,6 +2310,107 @@ final class LookupBridgeTests: XCTestCase {
         try await waitFor { !results.isEmpty }
         XCTAssertEqual(results, [.failed(failure: .noPermission)])
         XCTAssertEqual(probe.accessibilitySamples, 1)
+    }
+
+    @MainActor
+    func testOnlyAFailedReadAsksWhetherItsAppIsAllowed() async throws {
+        let clipboard = NamedSelectionPasteboard()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        let front = FrontApp(bundleID: "com.example.reader", name: "Reader")
+        let copies: @Sendable (NSPasteboard) -> Void = {
+            $0.clearContents()
+            $0.setString("shore", forType: .string)
+        }
+        let shore = SelectionResult.success(text: SelectionText(selection: "shore", clipboard: nil))
+        let cases: [(String, AXSelection, Bool, Bool, FrontApp?, SelectionResult, Bool)] = [
+            // label, accessibility answer, ⌘C works, app allowed, front app, result, asked about the app
+            ("selected text", .text("shore"), false, false, front, shore, false),
+            ("copied text", .unsupported, true, false, front, shore, false),
+            ("not allowed", .unsupported, false, false, front, .failed(failure: .noPermission), true),
+            ("allowed", .unsupported, false, true, front, .failed(failure: .copyUnverified), true),
+            ("unknown app", .unsupported, false, false, nil, .failed(failure: .copyUnverified), false),
+        ]
+        for (label, answer, copyWorks, allowed, app, expected, asks) in cases {
+            clipboard.pasteboard.clearContents()
+            let asked = OSAllocatedUnfairLock(initialState: [String]())
+            let copier = FakeSelectionCopier(clipboard: clipboard, commandC: { if copyWorks { copies($0) } })
+            var result: SelectionResult?
+            var denied: [String?] = []
+            let trustedForApp: @Sendable (String) -> Bool = { id in
+                asked.withLock { $0.append(id) }
+                return allowed
+            }
+            let reader = SelectionReader(makeProbe: { _ in
+                FakeAXSelectionProbe(focused: { answer }, webArea: { .unsupported })
+            }, accessibilityTrusted: { true }, trustedForApp: trustedForApp, frontApp: { app },
+               makeCopier: { _ in copier }, makePasteboard: clipboard.acquire) { event in
+                if case let .selectionRead(_, outcome) = event { result = outcome }
+            }
+            reader.read(id: 1) { denied.append($0?.name) }
+            try await waitFor { result != nil }
+            XCTAssertEqual(result, expected, label)
+            XCTAssertEqual(asked.withLock { $0 }, asks ? [front.bundleID] : [], label)
+            XCTAssertEqual(denied, expected == .failed(failure: .noPermission) ? ["Reader"] : [], label)
+        }
+    }
+
+    @MainActor
+    func testAReadInAnAppThatIsNotAllowedNamesThatApp() async throws {
+        let profile = try fixtureProfile()
+        defer { try? FileManager.default.removeItem(at: profile) }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clipboard = NamedSelectionPasteboard()
+        defer { clipboard.pasteboard.releaseGlobally() }
+        clipboard.pasteboard.clearContents()
+        let copier = FakeSelectionCopier(clipboard: clipboard)
+        let probe = FakePermissionProbe()
+        probe.accessibility = true
+        probe.refusedApps = ["com.example.reader"]
+        let permissions = PermissionService(probe: probe, defaults: defaults)
+        let panel = LookupPanelController { _ in }
+        defer { panel.hide() }
+        var controller: LookupController?
+        var opened: [URL] = []
+        let dispatch: (LookupEvent) -> Void = { XCTAssertEqual(controller?.dispatch(event: $0), true) }
+        let answer = OSAllocatedUnfairLock(initialState: "")
+        let reader = SelectionReader(makeProbe: { _ in
+            FakeAXSelectionProbe(focused: {
+                let text = answer.withLock { $0 }
+                return text.isEmpty ? .unsupported : .text(text)
+            }, webArea: { .unsupported })
+        }, accessibilityTrusted: { true }, trustedForApp: { permissions.accessibilityTrusted(for: $0) },
+           frontApp: { FrontApp(bundleID: "com.example.reader", name: "Reader") },
+           makeCopier: { _ in copier }, makePasteboard: clipboard.acquire, dispatch: dispatch)
+        let handlers = EffectHandlers(openURL: { opened.append($0) }, permissions: permissions,
+                                      selectionReader: reader, dispatch: dispatch)
+        controller = try startLookup(in: Profile.fixture(at: profile), keyStore: FakeKeyStore(),
+                                     renderer: MainQueueRenderer { state, effects, _ in
+            panel.apply(state)
+            for effect in effects { handlers.perform(effect, panel: panel) }
+        })
+        defer { controller = nil }
+        _ = handlers.observePermissions(for: panel)
+
+        handlers.shortcutPressed(.read, panel: panel)
+        try await waitFor { panel.explainer == .readApp(name: "Reader") && panel.window.isVisible }
+        // Another app that comes to the front checks the permission again. Addict has one, but still not for this app.
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(panel.explainer, .readApp(name: "Reader"))
+        initializeHostedAccessibility(in: panel)
+        try await waitFor { self.swiftUIElement(in: panel.window, label: "Let Addict read in Reader") != nil }
+        XCTAssertNotNil(swiftUIElement(in: panel.window, label: "Look up copied text"))
+        XCTAssertNil(swiftUIElement(in: panel.window, label: "The Addict row with its switch turned on"))
+        try pressSwiftUIControl(in: panel, label: "Open System Settings")
+        XCTAssertEqual(opened, [PermissionAction.read.settingsURL])
+        XCTAssertFalse(panel.window.isVisible)
+
+        answer.withLock { $0 = "bank" }
+        handlers.shortcutPressed(.read, panel: panel)
+        try await waitFor { panel.window.isVisible && panel.field.stringValue == "bank" }
+        XCTAssertNil(panel.explainer)
     }
 
     @MainActor

@@ -318,7 +318,7 @@ final class EffectHandlers: NSObject {
     private weak var permissionPanel: LookupPanelController?
     private var lastPermissionStatus: PermissionSample.Status?
     private var readSequence: UInt64 = 0
-    private var deniedRead: (id: UInt64, sequence: UInt64)?
+    private var deniedRead: (id: UInt64, sequence: UInt64, app: FrontApp?)?
     private var deniedCapture: (id: UInt64, sequence: UInt64)?
     private let log = Logger(subsystem: "app.addict", category: "PanelEffects")
     private(set) var restarting = false
@@ -350,6 +350,7 @@ final class EffectHandlers: NSObject {
         playback = PlaybackAdapter(dispatch: dispatch)
         self.selectionReader = selectionReader ?? SelectionReader(
             accessibilityTrusted: { permissions.accessibilityTrusted() },
+            trustedForApp: { permissions.accessibilityTrusted(for: $0) },
             makeCopier: { SystemSelectionCopier(deadline: $0) },
             dispatch: dispatch
         )
@@ -404,7 +405,8 @@ final class EffectHandlers: NSObject {
             if let deniedRead, sequence == deniedRead.sequence {
                 self.deniedRead = nil
                 let sample = recheckPermissions(panel: panel)
-                updateExplainer(sample.explainer(for: .read), panel: panel)
+                let appOnly = deniedRead.app.map { Explainer.readApp(name: $0.name) }
+                updateExplainer(sample.explainer(for: .read) ?? appOnly, panel: panel)
             }
             panel.show()
         case let .presentCapture(sequence, retry):
@@ -427,8 +429,8 @@ final class EffectHandlers: NSObject {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case let .readSelection(id, sequence, mode):
-            selectionReader.read(id: id, mode: mode) { [weak self] in
-                self?.deniedRead = (id, sequence)
+            selectionReader.read(id: id, mode: mode) { [weak self] app in
+                self?.deniedRead = (id, sequence, app)
             }
         case let .captureArea(id, sequence, _):
             captureCoordinator.captureArea(id: id) { [weak self] id in
@@ -579,8 +581,13 @@ final class EffectHandlers: NSObject {
         }
         // ScreenCaptureKit can refuse even when preflight continues to report a grant.
         let captureStillGranted = previous?.screenRecording == .granted && sample.status.screenRecording == .granted
-        if let current = panel.explainer, current != .captureSwitch || !captureStillGranted {
-            updateExplainer(sample.explainer(for: current.action), panel: panel)
+        if let current = panel.explainer {
+            switch current {
+            case .captureSwitch where captureStillGranted: break
+            // Addict has access, but not in this app. The next Read finds out whether that changed.
+            case .readApp where sample.status.accessibility == .granted: break
+            default: updateExplainer(sample.explainer(for: current.action), panel: panel)
+            }
         }
         return sample
     }
@@ -599,7 +606,7 @@ final class EffectHandlers: NSObject {
                     permissions.request(explainer.action)
                     recheckPermissions(panel: panel)
                 }
-            case .readSwitch, .captureSwitch:
+            case .readSwitch, .readApp, .captureSwitch:
                 panel.hideIfVisible()
                 openURL(explainer.action.settingsURL)
             case .captureRestart:

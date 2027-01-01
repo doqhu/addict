@@ -2,10 +2,12 @@ import SwiftUI
 
 enum Explainer: Equatable {
     case readAsk, readSwitch, captureAsk, captureSwitch, captureRestart
+    /// Addict may read in some apps, and this is not one of them.
+    case readApp(name: String)
 
     var action: PermissionAction {
         switch self {
-        case .readAsk, .readSwitch: .read
+        case .readAsk, .readSwitch, .readApp: .read
         case .captureAsk, .captureSwitch, .captureRestart: .capture
         }
     }
@@ -18,6 +20,7 @@ enum Explainer: Equatable {
             case .accessibility: tr("Turn on the switch next to Addict")
             case .protectionOverride: tr("Add Addict to the list")
             }
+        case let .readApp(name): tr("Let Addict read in {app}", ["app": name])
         case .captureAsk, .captureSwitch: tr("Let Addict read an area of the screen")
         case .captureRestart: tr("Screen Recording is on. Restart Addict once so macOS lets it read the screen.")
         }
@@ -43,6 +46,10 @@ enum Explainer: Equatable {
                     tr("Click + on the page that opens, choose Addict, then Override System Protections. Then press {shortcut} again on your selection.", ["shortcut": $0])
                 } ?? tr("Click + on the page that opens, choose Addict, then Override System Protections.")
             }
+        case let .readApp(name):
+            readShortcut.map {
+                tr("You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps. Then press {shortcut} again on your selection.", ["app": name, "shortcut": $0])
+            } ?? tr("You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps.", ["app": name])
         case .captureAsk, .captureSwitch:
             tr("To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture.")
         case .captureRestart: nil
@@ -57,14 +64,15 @@ enum Explainer: Equatable {
             case .protectionOverride: tr("Allow Access…")
             }
         case .captureAsk: tr("Allow Screen Recording…")
-        case .readSwitch, .captureSwitch: tr("Open System Settings")
+        case .readSwitch, .readApp, .captureSwitch: tr("Open System Settings")
         case .captureRestart: tr("Restart Addict")
         }
     }
 
     /// Whether the page that opens has a switch for Addict, as the picture shows.
     func hasSwitch(on page: SelectionPage = .current) -> Bool {
-        action == .capture || page == .accessibility
+        if case .readApp = self { return false }
+        return action == .capture || page == .accessibility
     }
 
     var copyHint: String? {

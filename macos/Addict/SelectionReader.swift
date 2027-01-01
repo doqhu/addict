@@ -112,6 +112,17 @@ nonisolated struct SelectionAXAccess {
     }
 }
 
+nonisolated struct FrontApp {
+    let bundleID: String
+    let name: String
+
+    @MainActor static var current: FrontApp? {
+        guard let app = NSWorkspace.shared.frontmostApplication, let bundleID = app.bundleIdentifier,
+              app.processIdentifier != getpid() else { return nil }
+        return FrontApp(bundleID: bundleID, name: app.localizedName ?? bundleID)
+    }
+}
+
 @MainActor
 final class SelectionReader {
     private let queue = DispatchQueue(label: "io.github.doqhu.Addict.Selection", qos: .userInitiated)
@@ -119,6 +130,8 @@ final class SelectionReader {
     private let makeCopier: @Sendable (ContinuousClock.Instant) -> any SelectionCopier
     private let makePasteboard: @Sendable () -> NSPasteboard
     private let accessibilityTrusted: @Sendable () -> Bool
+    private let trustedForApp: @Sendable (String) -> Bool
+    private let frontApp: () -> FrontApp?
     private let enableManualAccessibility: @Sendable (pid_t) -> Void
     private let dispatch: (LookupEvent) -> Void
     private let outstanding = OSAllocatedUnfairLock(initialState: Set<UInt64>())
@@ -127,6 +140,8 @@ final class SelectionReader {
              SystemAXSelectionProbe(deadline: $0)
          },
          accessibilityTrusted: @escaping @Sendable () -> Bool,
+         trustedForApp: @escaping @Sendable (String) -> Bool = { _ in true },
+         frontApp: @escaping () -> FrontApp? = { .current },
          enableManualAccessibility: @escaping @Sendable (pid_t) -> Void = SystemAXSelectionProbe.enableManualAccessibility,
          makeCopier: @escaping @Sendable (ContinuousClock.Instant) -> any SelectionCopier = {
              SystemSelectionCopier(deadline: $0)
@@ -137,16 +152,20 @@ final class SelectionReader {
         self.makeCopier = makeCopier
         self.makePasteboard = makePasteboard
         self.accessibilityTrusted = accessibilityTrusted
+        self.trustedForApp = trustedForApp
+        self.frontApp = frontApp
         self.enableManualAccessibility = enableManualAccessibility
         self.dispatch = dispatch
     }
 
     nonisolated deinit {}
 
-    func read(id: UInt64, mode: ReadMode = .selection, onNoPermission: @escaping @MainActor () -> Void = {}) {
+    /// `onNoPermission` gets the front app if Addict may read in other apps and only not in this one.
+    func read(id: UInt64, mode: ReadMode = .selection, onNoPermission: @escaping @MainActor (FrontApp?) -> Void = { _ in }) {
         guard outstanding.withLock({ $0.insert(id).inserted }) else { return }
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(900))
-        queue.async { [makeProbe, makeCopier, makePasteboard, accessibilityTrusted, outstanding] in
+        let front = frontApp()
+        queue.async { [makeProbe, makeCopier, makePasteboard, accessibilityTrusted, trustedForApp, outstanding] in
             let isPending = { outstanding.withLock { $0.contains(id) } }
             guard isPending() else { return }
             if mode == .clipboardOnly {
@@ -158,7 +177,7 @@ final class SelectionReader {
             }
             guard accessibilityTrusted() else {
                 DispatchQueue.main.async {
-                    self.finish(id, with: .failed(failure: .noPermission), beforeDispatch: onNoPermission)
+                    self.finish(id, with: .failed(failure: .noPermission)) { onNoPermission(nil) }
                 }
                 return
             }
@@ -182,6 +201,15 @@ final class SelectionReader {
             case .unsupported:
                 Self.copySelection(using: makeCopier(deadline), on: makePasteboard(),
                                    deadline: deadline, isPending: isPending)
+            }
+            // Only a failed read asks whether this app is allowed: the answer of macOS is advisory, and with
+            // "Ask First" the reading itself is what makes macOS ask the user.
+            if result == .failed(failure: .copyUnverified) || result == .failed(failure: .unavailable),
+               let front, !trustedForApp(front.bundleID) {
+                DispatchQueue.main.async {
+                    self.finish(id, with: .failed(failure: .noPermission)) { onNoPermission(front) }
+                }
+                return
             }
             DispatchQueue.main.async { self.finish(id, with: result) }
         }
