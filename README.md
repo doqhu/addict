@@ -60,7 +60,8 @@ launch it. Use the menu bar icon to open **Settings…** or **Check for
 Updates…**.
 
 - Press **⌃⌥A** to read a selection or the clipboard. Allow Accessibility
-  for selection lookup. You can also copy text and look it up from the
+  for selection lookup; since macOS 27.3 this page is called System & App
+  Protection Override. You can also copy text and look it up from the
   permission prompt without granting access.
 - Press **⌃⌥⇧A** to capture a screen region. Allow screen recording when
   prompted. Change either shortcut in **Settings → Shortcuts**.

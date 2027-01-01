@@ -377,7 +377,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         view.lookUpCopiedText = lookUpCopiedText
         result.rootView = view
         if explainer == .captureRestart, previous != .captureRestart, panel.isVisible, renderState?.fatal == nil {
-            announce(Explainer.captureRestart.heading)
+            announce(Explainer.captureRestart.heading())
         }
     }
 
@@ -396,7 +396,7 @@ final class LookupPanelController: NSObject, NSTextFieldDelegate, NSWindowDelega
         updateFieldFocus()
         if !wasVisible, renderState?.fatal == nil {
             if explainer == .captureRestart {
-                announce(Explainer.captureRestart.heading)
+                announce(Explainer.captureRestart.heading())
             } else if explainer == nil, let banner = renderState?.banner {
                 announce(banner)
             }

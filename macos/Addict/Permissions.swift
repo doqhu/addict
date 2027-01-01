@@ -17,6 +17,17 @@ enum PermissionAction {
     }
 }
 
+/// The page of System Settings that lets Addict read a selection. Since 27.3 macOS keeps its Accessibility page
+/// for assistive apps and has another one for the rest. The link in `PermissionAction` opens the right one on both.
+enum SelectionPage {
+    case accessibility
+    case protectionOverride
+
+    static var current: SelectionPage {
+        if #available(macOS 27.3, *) { .protectionOverride } else { .accessibility }
+    }
+}
+
 @MainActor
 protocol PermissionProbe: Sendable {
     nonisolated func accessibilityTrusted() -> Bool

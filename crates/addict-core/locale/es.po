@@ -1925,12 +1925,28 @@ msgid "Update available…"
 msgstr "Actualización disponible…"
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "Add Addict to the list"
+msgstr "Añade Addict a la lista"
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Allow Accessibility…"
 msgstr "Permitir Accesibilidad…"
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "Allow Access…"
+msgstr "Permitir acceso…"
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Allow Screen Recording…"
 msgstr "Permitir Grabación de pantalla…"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Click + on the page that opens, choose Addict, then Override System Protections."
+msgstr "Haz clic en + en la página que se abre, elige Addict y luego «Anular protecciones del sistema»."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Click + on the page that opens, choose Addict, then Override System Protections. Then press {shortcut} again on your selection."
+msgstr "Haz clic en + en la página que se abre, elige Addict y luego «Anular protecciones del sistema». Después vuelve a pulsar {shortcut} sobre tu selección."
 
 #: macos/Addict/PermissionExplainer.swift
 msgid "It's in the list that opens."
@@ -1977,6 +1993,10 @@ msgid "To read the word you selected in another app, macOS needs you to allow Ad
 msgstr "Para leer la palabra que seleccionaste en otra aplicación, macOS necesita que des permiso a Addict una vez en Accesibilidad. Addict lee solo la selección, y solo cuando pulsas el atajo."
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "To read the word you selected in another app, macOS needs you to allow Addict once in System & App Protection Override. Addict reads only the selection, and only when you press the shortcut."
+msgstr "Para leer la palabra que seleccionaste en otra aplicación, macOS necesita que des permiso a Addict una vez en «Anulación de las protecciones del sistema y las apps». Addict lee solo la selección, y solo cuando pulsas el atajo."
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Turn on the switch next to Addict"
 msgstr "Activa el interruptor junto a Addict"
 
@@ -1987,6 +2007,10 @@ msgstr "Mientras tanto, copia el texto con ⌘C y búscalo desde el portapapeles
 #: macos/Addict/Profile.swift
 msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
 msgstr "Addict pide cada permiso, con una explicación, la primera vez que usas Leer o Capturar: Accesibilidad para leer la selección y Grabación de pantalla para leer una zona. Addict lee solo lo que seleccionas o dibujas, en este Mac."
+
+#: macos/Addict/Profile.swift
+msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: System & App Protection Override for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
+msgstr "Addict pide cada permiso, con una explicación, la primera vez que usas Leer o Capturar: «Anulación de las protecciones del sistema y las apps» para leer la selección y Grabación de pantalla para leer una zona. Addict lee solo lo que seleccionas o dibujas, en este Mac."
 
 #: macos/Addict/Profile.swift
 msgid "Addict lives in the menu bar."

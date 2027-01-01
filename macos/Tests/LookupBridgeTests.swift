@@ -924,7 +924,8 @@ final class LookupBridgeTests: XCTestCase {
         XCTAssertEqual(capabilities.ocrLanguages, [.en, .es, .ru, .ca])
         let wording = capabilities.firstRun
         let permissionNote = try XCTUnwrap(wording.permissionNote)
-        XCTAssertEqual(permissionNote, "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")
+        XCTAssertEqual(permissionNote, Profile.permissionNote())
+        XCTAssertEqual(Profile.permissionNote(on: .accessibility), "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")
         let total = "For My language: Russian · about 2 MB in all."
         let ready = "Addict lives in the menu bar."
         let recoveryEyebrow = "Fixture recovery eyebrow"
@@ -1418,9 +1419,9 @@ final class LookupBridgeTests: XCTestCase {
         // Handing over to macOS hides the panel: it would cover the system dialog and,
         // as the key window, take typing meant for macOS. The next press shows the next step.
         handlers.shortcutPressed(.read, panel: panel)
-        try await waitFor { self.swiftUIElement(in: panel.window, label: "Allow Accessibility…") != nil }
+        try await waitFor { self.swiftUIElement(in: panel.window, label: Explainer.readAsk.button()) != nil }
         var closes = panelCloses()
-        try pressSwiftUIControl(in: panel, label: "Allow Accessibility…")
+        try pressSwiftUIControl(in: panel, label: Explainer.readAsk.button())
         try await waitFor { probe.accessibilityRequests == 1 }
         XCTAssertFalse(panel.window.isVisible)
         XCTAssertNil(panel.explainer)
@@ -2261,6 +2262,35 @@ final class LookupBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testReadExplainerNamesThePageOfThisMacOS() throws {
+        let old = [Explainer.readAsk, .readSwitch].map {
+            [$0.heading(on: .accessibility), $0.explanation(readShortcut: "⌃⌥A", on: .accessibility) ?? "",
+             $0.button(on: .accessibility)].joined(separator: "\n")
+        }
+        let new = [Explainer.readAsk, .readSwitch].map {
+            [$0.heading(on: .protectionOverride), $0.explanation(readShortcut: "⌃⌥A", on: .protectionOverride) ?? "",
+             $0.button(on: .protectionOverride)].joined(separator: "\n")
+        }
+        XCTAssertTrue(old[0].contains("Accessibility"))
+        XCTAssertTrue(old[1].contains("switch"))
+        XCTAssertTrue(new[0].contains("System & App Protection Override"))
+        XCTAssertTrue(new[1].contains("Override System Protections"))
+        XCTAssertTrue(new[1].contains("⌃⌥A"))
+        for text in new + [Profile.permissionNote(on: .protectionOverride)] {
+            XCTAssertFalse(text.contains("Accessibility"), text)
+            XCTAssertFalse(text.contains("switch"), text)
+        }
+        XCTAssertTrue(Explainer.readSwitch.hasSwitch(on: .accessibility))
+        XCTAssertFalse(Explainer.readSwitch.hasSwitch(on: .protectionOverride))
+        XCTAssertTrue(Explainer.captureSwitch.hasSwitch(on: .protectionOverride))
+        if #available(macOS 27.3, *) {
+            XCTAssertEqual(SelectionPage.current, .protectionOverride)
+        } else {
+            XCTAssertEqual(SelectionPage.current, .accessibility)
+        }
+    }
+
+    @MainActor
     func testDefaultSelectionReaderUsesInjectedPermissionProbe() async throws {
         let probe = FakePermissionProbe()
         var results: [SelectionResult] = []
@@ -2340,7 +2370,7 @@ final class LookupBridgeTests: XCTestCase {
         let button = "Look up copied text"
 
         for (sequence, state, defaultButton) in [
-            (UInt64(1), Explainer.readAsk, "Allow Accessibility…"),
+            (UInt64(1), Explainer.readAsk, Explainer.readAsk.button()),
             (2, .readSwitch, "Open System Settings"),
         ] {
             XCTAssertEqual(panel.explainer, state)
