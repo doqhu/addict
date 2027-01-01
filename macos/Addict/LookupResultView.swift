@@ -399,7 +399,7 @@ struct LookupActionStyle: ButtonStyle {
 /// A rounded rectangle whose radius never passes half its height, or with no
 /// `corner` a capsule with circular ends: a continuous corner as large as half
 /// the height cannot round the ends and leaves them flat and notched.
-struct LookupOutline: InsettableShape {
+nonisolated struct LookupOutline: InsettableShape {
     var corner: CGFloat?
     var inset: CGFloat = 0
 
