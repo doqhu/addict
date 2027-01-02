@@ -12,25 +12,35 @@ private enum LookupRow {
 }
 
 struct LookupArticleDetails: View {
+    /// As many senses as the panel can show in its first size, below the headword and the answer.
+    private static let firstSenses = 9
+
     let contents: ArticleContents
     let state: LookupResultState
     let dispatch: (LookupEvent) -> Void
+    /// False until the top of a new article is on the screen. What is below the edge of the panel comes right
+    /// after that, as building it would hold up the rest: a word can have dozens of senses.
+    @State private var isWhole = false
 
     var body: some View {
+        let isLong = contents.senses.count > Self.firstSenses
         if !contents.senses.isEmpty || contents.hint != nil {
             VStack(alignment: .leading, spacing: 2) {
                 LookupCaption(contents.sensesLabel).padding(.top, 6)
                 if let hint = contents.hint { LookupHint(hint).padding(.top, 4).padding(.bottom, 4) }
-                ForEach(contents.senses, id: \.number) { sense in
+                ForEach(contents.senses.prefix(isWhole ? .max : Self.firstSenses), id: \.number) { sense in
                     senseRow(sense)
                 }
             }
+            .onAppear { DispatchQueue.main.async { isWhole = true } }
         }
-        if let synonyms = contents.wordSynonyms {
-            synonymGroups(synonyms)
-        }
-        if let glosses = contents.glosses {
-            glossSection(glosses)
+        if isWhole || !isLong {
+            if let synonyms = contents.wordSynonyms {
+                synonymGroups(synonyms)
+            }
+            if let glosses = contents.glosses {
+                glossSection(glosses)
+            }
         }
     }
 
