@@ -193,7 +193,9 @@ A defaults key may already be absent on a fresh account.
    without clicking. Verify the caret receives the keys and the next shortcut
    press reopens its explainer. Resize the panel to check the illustration
    stacks under the text.
-3. Press **Allow Accessibility…** once. Check that the panel hides and the
+3. Press **Allow Accessibility…** once. Since macOS 27.3 the button is **Allow
+   Access…** and the page is **System & App Protection Override**: see
+   [Allow Read since macOS 27.3](#allow-read-since-macos-273). Check that the panel hides and the
    system permission dialog appears in front of every other window. Close that
    dialog without opening System Settings, then press Read again. While access
    is off, the panel should show **Turn on the switch next to Addict**. Press
@@ -304,6 +306,27 @@ on the relevant epic in [macos-27-verdicts.md](macos-27-verdicts.md).
    reauthorization prompt on first use, after relaunch, and on later dates.
    Record elapsed time since the initial grant and previous observation.
    A single session establishes behavior during that session.
+
+## Allow Read since macOS 27.3
+
+macOS keeps its Accessibility page for assistive apps. Other apps, Addict too,
+are on **System & App Protection Override**, which has no switch per app.
+
+1. Reset the permission as below, press Read and choose **Allow Access…**.
+2. Press Read again. Check that the panel shows **Add Addict to the list**
+   without the picture of a switch.
+3. Press **Open System Settings**. Check that System & App Protection Override
+   opens, and not Accessibility.
+4. Click **+**, choose Addict, then **Override System Protections**, and confirm.
+   Check that the names in Addict are the same as on the page, in each
+   interface language that macOS has too.
+5. Return to TextEdit, select `bank` and press Read. The panel should show the
+   fixture article.
+6. In the list, click Addict, turn off full control and allow only TextEdit.
+   Check that Read still works in TextEdit. Select a word in Safari and press
+   Read. The panel should show **Let Addict read in Safari**, and its steps
+   should match the page. Repeat with Safari on **Ask First**: macOS should ask,
+   and after you allow it the next Read should work.
 
 ## Check Read without Accessibility on both Macs
 

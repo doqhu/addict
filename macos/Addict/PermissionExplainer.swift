@@ -2,44 +2,77 @@ import SwiftUI
 
 enum Explainer: Equatable {
     case readAsk, readSwitch, captureAsk, captureSwitch, captureRestart
+    /// Addict may read in some apps, and this is not one of them.
+    case readApp(name: String)
 
     var action: PermissionAction {
         switch self {
-        case .readAsk, .readSwitch: .read
+        case .readAsk, .readSwitch, .readApp: .read
         case .captureAsk, .captureSwitch, .captureRestart: .capture
         }
     }
 
-    var heading: String {
+    func heading(on page: SelectionPage = .current) -> String {
         switch self {
         case .readAsk: tr("Let Addict read what you select")
-        case .readSwitch: tr("Turn on the switch next to Addict")
+        case .readSwitch:
+            switch page {
+            case .accessibility: tr("Turn on the switch next to Addict")
+            case .protectionOverride: tr("Add Addict to the list")
+            }
+        case let .readApp(name): tr("Let Addict read in {app}", ["app": name])
         case .captureAsk, .captureSwitch: tr("Let Addict read an area of the screen")
         case .captureRestart: tr("Screen Recording is on. Restart Addict once so macOS lets it read the screen.")
         }
     }
 
-    func explanation(readShortcut: String?) -> String? {
+    func explanation(readShortcut: String?, on page: SelectionPage = .current) -> String? {
         switch self {
         case .readAsk:
-            tr("To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut.")
+            switch page {
+            case .accessibility:
+                tr("To read the word you selected in another app, macOS needs you to allow Addict once in Accessibility. Addict reads only the selection, and only when you press the shortcut.")
+            case .protectionOverride:
+                tr("To read the word you selected in another app, macOS needs you to allow Addict once in System & App Protection Override. Addict reads only the selection, and only when you press the shortcut.")
+            }
         case .readSwitch:
+            switch page {
+            case .accessibility:
+                readShortcut.map {
+                    tr("It's in the list that opens. Then press {shortcut} again on your selection.", ["shortcut": $0])
+                } ?? tr("It's in the list that opens.")
+            case .protectionOverride:
+                readShortcut.map {
+                    tr("Click + on the page that opens, choose Addict, then Override System Protections. Then press {shortcut} again on your selection.", ["shortcut": $0])
+                } ?? tr("Click + on the page that opens, choose Addict, then Override System Protections.")
+            }
+        case let .readApp(name):
             readShortcut.map {
-                tr("It's in the list that opens. Then press {shortcut} again on your selection.", ["shortcut": $0])
-            } ?? tr("It's in the list that opens.")
+                tr("You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps. Then press {shortcut} again on your selection.", ["app": name, "shortcut": $0])
+            } ?? tr("You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps.", ["app": name])
         case .captureAsk, .captureSwitch:
             tr("To read text from the area you draw, macOS needs you to allow Addict once in Screen Recording. Addict looks only at that area, on this Mac, and keeps no picture.")
         case .captureRestart: nil
         }
     }
 
-    var button: String {
+    func button(on page: SelectionPage = .current) -> String {
         switch self {
-        case .readAsk: tr("Allow Accessibility…")
+        case .readAsk:
+            switch page {
+            case .accessibility: tr("Allow Accessibility…")
+            case .protectionOverride: tr("Allow Access…")
+            }
         case .captureAsk: tr("Allow Screen Recording…")
-        case .readSwitch, .captureSwitch: tr("Open System Settings")
+        case .readSwitch, .readApp, .captureSwitch: tr("Open System Settings")
         case .captureRestart: tr("Restart Addict")
         }
+    }
+
+    /// Whether the page that opens has a switch for Addict, as the picture shows.
+    func hasSwitch(on page: SelectionPage = .current) -> Bool {
+        if case .readApp = self { return false }
+        return action == .capture || page == .accessibility
     }
 
     var copyHint: String? {
@@ -77,11 +110,11 @@ struct PermissionExplainer: View {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 14) {
                             guidance.frame(minWidth: 260)
-                            switchIllustration
+                            if state.hasSwitch() { switchIllustration }
                         }
                         VStack(alignment: .leading, spacing: 14) {
                             guidance
-                            switchIllustration
+                            if state.hasSwitch() { switchIllustration }
                         }
                     }
                     .padding(16)
@@ -99,15 +132,15 @@ struct PermissionExplainer: View {
 
     private var guidance: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(state.heading)
+            Text(state.heading())
                 .font(.system(size: 20, weight: .semibold, design: .serif))
                 .accessibilityAddTraits(.isHeader)
             if let explanation = state.explanation(readShortcut: readShortcut) {
                 Text(explanation)
             }
-            Button(state.button, action: perform)
+            Button(state.button(), action: perform)
                 .buttonStyle(LookupActionStyle(prominent: true))
-                .accessibilityLabel(state.button)
+                .accessibilityLabel(state.button())
                 .keyboardShortcut(.defaultAction)
             if let hint = state.copyHint {
                 Text(hint)
@@ -123,14 +156,14 @@ struct PermissionExplainer: View {
     }
 
     private var restartMessage: some View {
-        Label(state.heading, systemImage: "arrow.clockwise")
+        Label(state.heading(), systemImage: "arrow.clockwise")
             .foregroundStyle(Color(nsColor: LookupPalette.warn))
     }
 
     private var restartButton: some View {
-        Button(state.button, action: perform)
+        Button(state.button(), action: perform)
             .buttonStyle(LookupActionStyle())
-            .accessibilityLabel(state.button)
+            .accessibilityLabel(state.button())
     }
 
     private var switchIllustration: some View {

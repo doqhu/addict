@@ -1940,12 +1940,28 @@ msgid "Update available…"
 msgstr "Доступно обновление…"
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "Add Addict to the list"
+msgstr "Добавьте Addict в список"
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Allow Accessibility…"
 msgstr "Разрешить Универсальный доступ…"
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "Allow Access…"
+msgstr "Разрешить доступ…"
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Allow Screen Recording…"
 msgstr "Разрешить запись экрана…"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Click + on the page that opens, choose Addict, then Override System Protections."
+msgstr "На открывшейся странице нажмите +, выберите Addict, затем «Обойти защиту системы»."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Click + on the page that opens, choose Addict, then Override System Protections. Then press {shortcut} again on your selection."
+msgstr "На открывшейся странице нажмите +, выберите Addict, затем «Обойти защиту системы». После этого снова нажмите {shortcut} на выделенном тексте."
 
 #: macos/Addict/PermissionExplainer.swift
 msgid "It's in the list that opens."
@@ -1958,6 +1974,10 @@ msgstr "Он есть в списке, который откроется. Зат
 #: macos/Addict/PermissionExplainer.swift
 msgid "Let Addict read an area of the screen"
 msgstr "Разрешите Addict читать область экрана"
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "Let Addict read in {app}"
+msgstr "Разрешите Addict читать текст в {app}"
 
 #: macos/Addict/PermissionExplainer.swift
 msgid "Let Addict read what you select"
@@ -1992,6 +2012,10 @@ msgid "To read the word you selected in another app, macOS needs you to allow Ad
 msgstr "Чтобы Addict мог читать слово, выделенное в другом приложении, один раз разрешите ему доступ в разделе «Универсальный доступ» macOS. Addict читает только выделенный текст и только при нажатии сочетания клавиш."
 
 #: macos/Addict/PermissionExplainer.swift
+msgid "To read the word you selected in another app, macOS needs you to allow Addict once in System & App Protection Override. Addict reads only the selection, and only when you press the shortcut."
+msgstr "Чтобы Addict мог читать слово, выделенное в другом приложении, один раз разрешите ему доступ в разделе «Обход защиты системы и приложений» macOS. Addict читает только выделенный текст и только при нажатии сочетания клавиш."
+
+#: macos/Addict/PermissionExplainer.swift
 msgid "Turn on the switch next to Addict"
 msgstr "Включите переключатель рядом с Addict"
 
@@ -1999,9 +2023,21 @@ msgstr "Включите переключатель рядом с Addict"
 msgid "Until then, copy the text with ⌘C and look it up from the clipboard."
 msgstr "А пока скопируйте текст с помощью ⌘C и найдите его из буфера обмена."
 
+#: macos/Addict/PermissionExplainer.swift
+msgid "You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps."
+msgstr "Вы разрешили Addict доступ только к некоторым приложениям. В открывшемся списке нажмите Addict, затем добавьте {app} или включите «Управление Mac и всеми приложениями»."
+
+#: macos/Addict/PermissionExplainer.swift
+msgid "You allowed Addict in some apps only. Click Addict in the list that opens, then add {app} or turn on Control Your Entire Mac and All Apps. Then press {shortcut} again on your selection."
+msgstr "Вы разрешили Addict доступ только к некоторым приложениям. В открывшемся списке нажмите Addict, затем добавьте {app} или включите «Управление Mac и всеми приложениями». После этого снова нажмите {shortcut} на выделенном тексте."
+
 #: macos/Addict/Profile.swift
 msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
 msgstr "При первом чтении выделения или захвате Addict объяснит и запросит нужное разрешение: «Универсальный доступ» — чтобы читать выделенный текст, «Запись экрана» — чтобы читать область. Addict читает только то, что вы выделили или обвели, и только на этом Mac."
+
+#: macos/Addict/Profile.swift
+msgid "Addict asks for each permission from its explainer the first time you use Read or Capture: System & App Protection Override for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."
+msgstr "При первом чтении выделения или захвате Addict объяснит и запросит нужное разрешение: «Обход защиты системы и приложений» — чтобы читать выделенный текст, «Запись экрана» — чтобы читать область. Addict читает только то, что вы выделили или обвели, и только на этом Mac."
 
 #: macos/Addict/Profile.swift
 msgid "Addict lives in the menu bar."

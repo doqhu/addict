@@ -17,9 +17,21 @@ enum PermissionAction {
     }
 }
 
+/// The page of System Settings that lets Addict read a selection. Since 27.3 macOS keeps its Accessibility page
+/// for assistive apps and has another one for the rest. The link in `PermissionAction` opens the right one on both.
+enum SelectionPage {
+    case accessibility
+    case protectionOverride
+
+    static var current: SelectionPage {
+        if #available(macOS 27.3, *) { .protectionOverride } else { .accessibility }
+    }
+}
+
 @MainActor
 protocol PermissionProbe: Sendable {
     nonisolated func accessibilityTrusted() -> Bool
+    nonisolated func accessibilityTrusted(for bundleID: String) -> Bool
     func screenRecordingPreflight() -> Bool
     func requestAccessibility()
     func requestScreenRecording()
@@ -28,6 +40,16 @@ protocol PermissionProbe: Sendable {
 
 struct SystemPermissionProbe: PermissionProbe {
     nonisolated func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
+
+    /// Since 27.3 the user can allow Addict in some apps only, and `AXIsProcessTrusted` is true for that too.
+    /// Without an answer from macOS the app counts as allowed.
+    nonisolated func accessibilityTrusted(for bundleID: String) -> Bool {
+        // Releases are built with an older SDK, which does not have this name.
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let option = symbol.assumingMemoryBound(to: CFString?.self).pointee else { return true }
+        return AXIsProcessTrustedWithOptions([option as String: bundleID] as CFDictionary)
+    }
+
     func screenRecordingPreflight() -> Bool { CGPreflightScreenCaptureAccess() }
 
     func requestAccessibility() {
@@ -93,6 +115,10 @@ final class PermissionService {
 
     nonisolated func accessibilityTrusted() -> Bool {
         probe.accessibilityTrusted()
+    }
+
+    nonisolated func accessibilityTrusted(for bundleID: String) -> Bool {
+        probe.accessibilityTrusted(for: bundleID)
     }
 
     func screenRecordingPreflight() -> Bool {

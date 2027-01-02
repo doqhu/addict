@@ -93,7 +93,7 @@ The two read intents share the one-second deadline, supersede the active request
 | `BindShortcuts` | — | Fire-and-forget. The shortcut worker reports binding success or failure as `ShortcutChanged`. |
 | `ConfigureShortcuts` | — | Fire-and-forget. Opens the shell's configuration UI. The shell reports configuration and binding changes as `ShortcutChanged`. |
 
-On macOS, `Selection` mode runs the Accessibility and verified Copy chain. It supplies clipboard text for lookup only when the selection is confirmed empty. `ClipboardOnly` mode bypasses the Accessibility check, AX probes and the copier. The Mac shell rechecks permission on a `NoPermission` result and shows the Read explainer when Accessibility is missing.
+On macOS, `Selection` mode runs the Accessibility and verified Copy chain. It supplies clipboard text for lookup only when the selection is confirmed empty. `ClipboardOnly` mode bypasses the Accessibility check, AX probes and the copier. The Mac shell rechecks permission on a `NoPermission` result and shows the Read explainer when Accessibility is missing. Since macOS 27.3 the user can allow Addict in some apps only. The shell then reports `NoPermission` for a read that failed in another app, and the explainer names that app.
 The Mac shell shows the Capture explainer when `PresentCapture` presents a capture that ended in `NoPermission`.
 
 ## ViewState

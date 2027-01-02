@@ -38,10 +38,19 @@ enum Profile {
                 shortcutsBody: tr("They work in every app. Keep these or click one and press new keys."),
                 readFallback: tr("the Selection or clipboard shortcut"),
                 captureFallback: tr("the Screen region shortcut"),
-                permissionNote: tr("Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac."),
+                permissionNote: permissionNote(),
                 home: tr("Addict lives in the menu bar.")
             )
         )
+    }
+
+    static func permissionNote(on page: SelectionPage = .current) -> String {
+        switch page {
+        case .accessibility:
+            tr("Addict asks for each permission from its explainer the first time you use Read or Capture: Accessibility for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")
+        case .protectionOverride:
+            tr("Addict asks for each permission from its explainer the first time you use Read or Capture: System & App Protection Override for reading the selection, Screen Recording for reading an area. Addict reads only what you select or draw, on this Mac.")
+        }
     }
 }
 
