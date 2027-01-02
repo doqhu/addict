@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.0](https://github.com/doqhu/addict/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+
+### Features
+
+* add Spanish, Catalan and Russian interface languages ([#59](https://github.com/doqhu/addict/issues/59)) ([d2c053e](https://github.com/doqhu/addict/commit/d2c053ea1136bc43b51ef99a1c1541287afb300a))
+
+
+### Bug Fixes
+
+* **macos:** follow the permissions and the compiler of macOS 27.3 ([#62](https://github.com/doqhu/addict/issues/62)) ([7534908](https://github.com/doqhu/addict/commit/7534908808390d30a9aff96d6fe820e4c2aa37bf))
+
+
+### Performance Improvements
+
+* **macos:** show the lookup panel within 60 ms ([#61](https://github.com/doqhu/addict/issues/61)) ([63b9b7f](https://github.com/doqhu/addict/commit/63b9b7fd3808bc990d3203291b72621f88757a8f))
+
 ## [0.7.0](https://github.com/doqhu/addict/compare/v0.6.0...v0.7.0) (2026-12-18)
 
 
